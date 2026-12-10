@@ -1,0 +1,3137 @@
+{
+  "stage:caching": {
+    "simple": {
+      "oneLiner": "Reusing the unchanged start of each request so you pay much less every turn.",
+      "eli5": "If you send the same long letter every day with one new line at the end, the post office can keep a copy and only charge you for the new line. But change one word at the top and they charge for the whole letter again.",
+      "plain": "Every request resends the system prompt, the tool list and the whole conversation so far. Providers offer a prompt cache: they remember the start of a request, called the prefix, and charge far less when the next request starts the same way. This stage is about keeping that cache working. Harnesses keep the top of the request exactly stable, place cache markers where needed, choose how long the cache lives, send a session id so requests reach the server holding the cache, keep it warm during long pauses, and notice when a turn missed the cache.",
+      "terms": [
+        {
+          "term": "Prompt cache",
+          "meaning": "The provider's memory of a request's start. Reading it is much cheaper than sending it fresh."
+        },
+        {
+          "term": "Prefix",
+          "meaning": "The start of the request, from the top down to some point."
+        },
+        {
+          "term": "Cache miss",
+          "meaning": "When the start did not match, so everything was billed at full price."
+        }
+      ]
+    },
+    "zones": [
+      {
+        "id": "cloud",
+        "label": "AI provider",
+        "from": [
+          4,
+          0
+        ],
+        "to": [
+          6,
+          4
+        ],
+        "tone": "cloud"
+      }
+    ],
+    "actors": [
+      {
+        "id": "you",
+        "prop": "user",
+        "label": "You",
+        "at": [
+          0,
+          2
+        ],
+        "note": "You are an hour into a session with a long conversation."
+      },
+      {
+        "id": "prefix",
+        "prop": "prompt",
+        "label": "Stable prefix",
+        "at": [
+          2,
+          0
+        ],
+        "note": "System prompt, tools and older messages, unchanged since last turn."
+      },
+      {
+        "id": "harness",
+        "prop": "harness",
+        "label": "Harness",
+        "at": [
+          2,
+          2
+        ],
+        "note": "Builds each request so its start matches the last one."
+      },
+      {
+        "id": "new",
+        "prop": "message",
+        "label": "New message",
+        "at": [
+          2,
+          4
+        ],
+        "note": "The only genuinely new part of this turn."
+      },
+      {
+        "id": "provider",
+        "prop": "provider",
+        "label": "Provider",
+        "at": [
+          4,
+          2
+        ],
+        "note": "Compares the request with its cache from the very first character."
+      },
+      {
+        "id": "cache",
+        "prop": "cache",
+        "label": "Prompt cache",
+        "at": [
+          6,
+          1
+        ],
+        "level": 0,
+        "note": "The saved prefix from earlier turns."
+      },
+      {
+        "id": "bill",
+        "prop": "budget",
+        "label": "Your bill",
+        "at": [
+          6,
+          3
+        ],
+        "level": 0,
+        "note": "What each turn costs."
+      }
+    ],
+    "flows": [
+      {
+        "id": "ask",
+        "from": "you",
+        "to": "harness",
+        "label": "next question",
+        "kind": "request"
+      },
+      {
+        "id": "p",
+        "from": "prefix",
+        "to": "harness",
+        "label": "same start",
+        "kind": "data"
+      },
+      {
+        "id": "n",
+        "from": "new",
+        "to": "harness",
+        "label": "new part",
+        "kind": "data"
+      },
+      {
+        "id": "send",
+        "from": "harness",
+        "to": "provider",
+        "label": "request",
+        "kind": "request"
+      },
+      {
+        "id": "save",
+        "from": "provider",
+        "to": "cache",
+        "label": "save prefix",
+        "kind": "data"
+      },
+      {
+        "id": "hit",
+        "from": "cache",
+        "to": "provider",
+        "label": "cache read",
+        "kind": "result"
+      },
+      {
+        "id": "pay",
+        "from": "provider",
+        "to": "bill",
+        "label": "charge",
+        "kind": "data"
+      }
+    ],
+    "scenarios": [
+      {
+        "id": "normal",
+        "title": "How it works",
+        "kind": "normal",
+        "steps": [
+          {
+            "title": "First turn writes",
+            "text": "On the first turn nothing is cached. The provider bills everything and saves the start of the request.",
+            "show": [
+              "you",
+              "harness",
+              "prefix",
+              "provider",
+              "cache",
+              "bill"
+            ],
+            "focus": [
+              "provider",
+              "cache"
+            ],
+            "flows": [
+              "ask",
+              "send",
+              "save",
+              "pay"
+            ],
+            "levels": {
+              "cache": 0.6,
+              "bill": 0.7
+            }
+          },
+          {
+            "title": "Same start, one new line",
+            "text": "Next turn, the harness keeps the start byte for byte the same and adds only your new message at the end.",
+            "show": [
+              "new"
+            ],
+            "focus": [
+              "prefix",
+              "new",
+              "harness"
+            ],
+            "flows": [
+              "p",
+              "n"
+            ],
+            "states": {
+              "prefix": "ok"
+            },
+            "levels": {
+              "cache": 0.6,
+              "bill": 0.7
+            }
+          },
+          {
+            "title": "Read from cache",
+            "text": "The provider finds the matching start in its cache and reads it instead of processing it again.",
+            "focus": [
+              "cache",
+              "provider"
+            ],
+            "flows": [
+              "send",
+              "hit"
+            ],
+            "states": {
+              "cache": "ok",
+              "prefix": "ok"
+            },
+            "levels": {
+              "cache": 0.8,
+              "bill": 0.7
+            }
+          },
+          {
+            "title": "Much cheaper",
+            "text": "Only the new message is billed at full price. Over a long session that is a big saving.",
+            "focus": [
+              "bill"
+            ],
+            "flows": [
+              "pay"
+            ],
+            "states": {
+              "bill": "ok",
+              "cache": "ok"
+            },
+            "levels": {
+              "cache": 0.8,
+              "bill": 0.15
+            },
+            "say": {
+              "actor": "bill",
+              "text": "Most tokens from cache"
+            }
+          }
+        ]
+      },
+      {
+        "id": "broken",
+        "title": "When it breaks",
+        "kind": "failure",
+        "steps": [
+          {
+            "title": "Something changes at the top",
+            "text": "Something early in the request changes: a timestamp, a new tool, a setting.",
+            "show": [
+              "you",
+              "harness",
+              "prefix",
+              "new",
+              "provider",
+              "cache",
+              "bill"
+            ],
+            "focus": [
+              "prefix"
+            ],
+            "flows": [
+              "p"
+            ],
+            "states": {
+              "prefix": "bad"
+            },
+            "levels": {
+              "cache": 0.8,
+              "bill": 0.15
+            }
+          },
+          {
+            "title": "No match",
+            "text": "The provider compares from the first character. Everything after the change no longer matches.",
+            "focus": [
+              "provider",
+              "cache"
+            ],
+            "flows": [
+              "send"
+            ],
+            "states": {
+              "prefix": "bad",
+              "cache": "bad"
+            },
+            "levels": {
+              "cache": 0.1,
+              "bill": 0.15
+            }
+          },
+          {
+            "title": "Full price again",
+            "text": "The whole long conversation is billed again. The reply still works, so only the bill shows it.",
+            "focus": [
+              "bill"
+            ],
+            "flows": [
+              "pay"
+            ],
+            "states": {
+              "cache": "bad",
+              "bill": "bad"
+            },
+            "levels": {
+              "cache": 0.1,
+              "bill": 0.95
+            },
+            "say": {
+              "actor": "bill",
+              "text": "Whole prompt billed again"
+            }
+          }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": {
+        "note": "Pi places cache markers per provider, keeps its prompt free of dates, warms the cache during long runs, and can report misses each turn.",
+        "highlight": [
+          "prefix",
+          "cache"
+        ],
+        "missing": []
+      },
+      "opencode": {
+        "note": "Opencode sorts tools, caps cache markers at four, and its newer design freezes the system context until compaction.",
+        "highlight": [
+          "prefix"
+        ],
+        "missing": []
+      },
+      "codex": {
+        "note": "Codex relies on automatic caching keyed by the session id, makes its prefix identical every time, and appends changes instead of rewriting.",
+        "highlight": [
+          "harness",
+          "provider"
+        ],
+        "missing": []
+      }
+    }
+  },
+  "cache-breakpoint-placement": {
+    "simple": {
+      "oneLiner": "Putting 'save up to here' markers in the request so the provider can reuse that part cheaply.",
+      "eli5": "When you photocopy a long report every day, you put bookmarks where nothing changes, so the copier can reuse those pages. Put the bookmarks in the wrong place and it reprints everything.",
+      "plain": "Prompt caching lets a provider remember the start of a request and charge much less when the same start is sent again. Some providers, such as Anthropic, only cache up to explicit markers called breakpoints, and allow only about four per request. So the harness must choose where to put them: usually after the system prompt, after the last tool definition, and after the latest message. Then each part that has not changed since last time is read from cache. Miss a stable part, or send markers to a model that does not support them, and you pay full price or get an error.",
+      "terms": [
+        {
+          "term": "Prompt cache",
+          "meaning": "The provider's memory of a request's start. Reusing it is much cheaper and faster."
+        },
+        {
+          "term": "Breakpoint",
+          "meaning": "A marker in the request saying 'cache everything up to here'."
+        },
+        {
+          "term": "Prefix",
+          "meaning": "The start of the request, from the top down to some point."
+        }
+      ]
+    },
+    "zones": [
+      {
+        "id": "req",
+        "label": "The request",
+        "from": [
+          0,
+          0
+        ],
+        "to": [
+          0,
+          4
+        ],
+        "tone": "local"
+      },
+      {
+        "id": "cloud",
+        "label": "AI provider",
+        "from": [
+          4,
+          0
+        ],
+        "to": [
+          6,
+          4
+        ],
+        "tone": "cloud"
+      }
+    ],
+    "actors": [
+      {
+        "id": "sys",
+        "prop": "prompt",
+        "label": "System prompt",
+        "at": [
+          0,
+          0
+        ],
+        "note": "Instructions that are the same every turn."
+      },
+      {
+        "id": "tools",
+        "prop": "tool",
+        "label": "Tool list",
+        "at": [
+          0,
+          2
+        ],
+        "note": "Descriptions of every tool. Long, and usually the same every turn."
+      },
+      {
+        "id": "chat",
+        "prop": "log",
+        "label": "Conversation",
+        "at": [
+          0,
+          4
+        ],
+        "note": "Grows by a message or two each turn."
+      },
+      {
+        "id": "placer",
+        "prop": "harness",
+        "label": "Marker placer",
+        "at": [
+          2,
+          2
+        ],
+        "note": "Decides where the up-to-four cache markers go."
+      },
+      {
+        "id": "provider",
+        "prop": "provider",
+        "label": "Provider",
+        "at": [
+          4,
+          2
+        ],
+        "note": "Reads cached parts cheaply and bills the rest at full price."
+      },
+      {
+        "id": "cache",
+        "prop": "cache",
+        "label": "Prompt cache",
+        "at": [
+          6,
+          0
+        ],
+        "level": 0,
+        "note": "Saved prefixes, up to each marker."
+      },
+      {
+        "id": "bill",
+        "prop": "budget",
+        "label": "Your bill",
+        "at": [
+          6,
+          4
+        ],
+        "level": 0.2,
+        "note": "What this turn costs."
+      }
+    ],
+    "flows": [
+      {
+        "id": "s",
+        "from": "sys",
+        "to": "placer",
+        "label": "system",
+        "kind": "data"
+      },
+      {
+        "id": "t",
+        "from": "tools",
+        "to": "placer",
+        "label": "tools",
+        "kind": "data"
+      },
+      {
+        "id": "c",
+        "from": "chat",
+        "to": "placer",
+        "label": "messages",
+        "kind": "data"
+      },
+      {
+        "id": "send",
+        "from": "placer",
+        "to": "provider",
+        "label": "marked request",
+        "kind": "request"
+      },
+      {
+        "id": "save",
+        "from": "provider",
+        "to": "cache",
+        "label": "save prefix",
+        "kind": "data"
+      },
+      {
+        "id": "hit",
+        "from": "cache",
+        "to": "provider",
+        "label": "cache read",
+        "kind": "result"
+      },
+      {
+        "id": "pay",
+        "from": "provider",
+        "to": "bill",
+        "label": "charge",
+        "kind": "data"
+      }
+    ],
+    "scenarios": [
+      {
+        "id": "normal",
+        "title": "How it works",
+        "kind": "normal",
+        "steps": [
+          {
+            "title": "Three parts",
+            "text": "Each request has a system prompt, a long tool list, and the conversation so far.",
+            "show": [
+              "sys",
+              "tools",
+              "chat",
+              "placer"
+            ],
+            "focus": [
+              "sys",
+              "tools",
+              "chat"
+            ],
+            "flows": [
+              "s",
+              "t",
+              "c"
+            ]
+          },
+          {
+            "title": "Place the markers",
+            "text": "The harness puts a marker after the system prompt, after the last tool and after the latest message. That is within the limit of four.",
+            "focus": [
+              "placer"
+            ],
+            "states": {
+              "placer": "busy"
+            },
+            "say": {
+              "actor": "placer",
+              "text": "3 markers, cap is 4"
+            }
+          },
+          {
+            "title": "First turn writes",
+            "text": "On the first turn nothing is cached yet. The provider saves each marked prefix.",
+            "show": [
+              "provider",
+              "cache",
+              "bill"
+            ],
+            "focus": [
+              "provider",
+              "cache"
+            ],
+            "flows": [
+              "send",
+              "save",
+              "pay"
+            ],
+            "states": {
+              "placer": "ok"
+            },
+            "levels": {
+              "cache": 0.7,
+              "bill": 0.6
+            }
+          },
+          {
+            "title": "Next turn reads",
+            "text": "Next turn, the system prompt, tools and old messages match their markers and are read from cache.",
+            "focus": [
+              "cache",
+              "provider"
+            ],
+            "flows": [
+              "send",
+              "hit"
+            ],
+            "states": {
+              "cache": "ok"
+            },
+            "levels": {
+              "cache": 0.9,
+              "bill": 0.6
+            }
+          },
+          {
+            "title": "Pay only for new",
+            "text": "Only the new message is billed at full price. The turn costs a fraction of the first one.",
+            "focus": [
+              "bill"
+            ],
+            "flows": [
+              "pay"
+            ],
+            "states": {
+              "bill": "ok"
+            },
+            "levels": {
+              "cache": 0.9,
+              "bill": 0.15
+            }
+          }
+        ]
+      },
+      {
+        "id": "broken",
+        "title": "When it breaks",
+        "kind": "failure",
+        "steps": [
+          {
+            "title": "Tools left unmarked",
+            "text": "An older layout marked only the system prompt and the last message. The tool list had no marker of its own.",
+            "show": [
+              "sys",
+              "tools",
+              "chat",
+              "placer",
+              "provider",
+              "cache",
+              "bill"
+            ],
+            "focus": [
+              "tools",
+              "placer"
+            ],
+            "flows": [
+              "t"
+            ],
+            "states": {
+              "tools": "bad"
+            },
+            "levels": {
+              "cache": 0.5,
+              "bill": 0.2
+            }
+          },
+          {
+            "title": "Conversation moves on",
+            "text": "Each turn the conversation changes, so the last-message marker covers a new prefix every time.",
+            "focus": [
+              "chat",
+              "provider"
+            ],
+            "flows": [
+              "c",
+              "send"
+            ],
+            "levels": {
+              "cache": 0.5,
+              "bill": 0.4
+            }
+          },
+          {
+            "title": "Tools re-billed",
+            "text": "The unchanged tool list was not cached on its own, so it was billed at full price on every turn.",
+            "focus": [
+              "bill",
+              "tools"
+            ],
+            "flows": [
+              "pay"
+            ],
+            "states": {
+              "tools": "bad",
+              "bill": "bad"
+            },
+            "levels": {
+              "cache": 0.3,
+              "bill": 0.9
+            },
+            "say": {
+              "actor": "bill",
+              "text": "Same tools, full price again"
+            }
+          }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": {
+        "note": "Pi places markers per provider: for Anthropic after the system prompt, last tool and last message; for Bedrock after the system prompt and last user message. Google and OpenAI cache automatically, so no markers.",
+        "highlight": [
+          "placer"
+        ],
+        "missing": []
+      },
+      "opencode": {
+        "note": "Older opencode marks the first two system parts and the last two messages. The newer design uses a cache policy, last tool plus system plus latest user message, and drops markers beyond four.",
+        "highlight": [
+          "placer",
+          "tools"
+        ],
+        "missing": []
+      }
+    }
+  },
+  "cache-miss-accounting": {
+    "simple": {
+      "oneLiner": "After each turn, check how much was paid twice because the cache missed, and say why.",
+      "eli5": "Your phone bill doubles but every call worked fine. A good bill shows each extra charge and why: 'you were away too long, so the discount expired'.",
+      "plain": "Cache problems are silent. The request still works; only the bill grows. Cache-miss accounting catches this. After each turn, the harness reads the provider's usage report, which says how many prompt tokens were read from cache. Most of this turn's prompt was already in the last one, so it should have been cached. The tokens that were in both but were not read from cache are a miss. Small differences below a noise floor are ignored. The harness can show a notice with the cost and a likely cause, such as being idle past the cache lifetime or switching models.",
+      "terms": [
+        {
+          "term": "Cache miss",
+          "meaning": "Tokens that could have been read cheaply from cache but were billed at full price."
+        },
+        {
+          "term": "Usage report",
+          "meaning": "Numbers the provider sends back: tokens read, tokens from cache, tokens written."
+        }
+      ]
+    },
+    "actors": [
+      {
+        "id": "provider",
+        "prop": "provider",
+        "label": "Provider",
+        "at": [
+          0,
+          1
+        ],
+        "note": "Sends back a usage report with every reply."
+      },
+      {
+        "id": "usage",
+        "prop": "budget",
+        "label": "Usage report",
+        "at": [
+          2,
+          0
+        ],
+        "level": 0.5,
+        "note": "This turn: 82,000 prompt tokens, of which 0 were read from cache."
+      },
+      {
+        "id": "idle",
+        "prop": "clock",
+        "label": "Idle time",
+        "at": [
+          1,
+          4
+        ],
+        "level": 0,
+        "note": "How long since the previous request. Caches expire after a few minutes."
+      },
+      {
+        "id": "detect",
+        "prop": "harness",
+        "label": "Miss detector",
+        "at": [
+          3,
+          2
+        ],
+        "note": "Compares this turn with the last and works out what was re-billed."
+      },
+      {
+        "id": "notice",
+        "prop": "message",
+        "label": "Miss notice",
+        "at": [
+          5,
+          3
+        ],
+        "note": "An optional note in the chat: how much was re-billed and the likely cause."
+      },
+      {
+        "id": "you",
+        "prop": "user",
+        "label": "You",
+        "at": [
+          6,
+          1
+        ],
+        "note": "You see the notice and can fix the cause."
+      }
+    ],
+    "flows": [
+      {
+        "id": "rep",
+        "from": "provider",
+        "to": "usage",
+        "label": "usage",
+        "kind": "result"
+      },
+      {
+        "id": "cmp",
+        "from": "usage",
+        "to": "detect",
+        "label": "compare",
+        "kind": "data"
+      },
+      {
+        "id": "gap",
+        "from": "idle",
+        "to": "detect",
+        "label": "idle gap",
+        "kind": "data"
+      },
+      {
+        "id": "tell",
+        "from": "detect",
+        "to": "notice",
+        "label": "re-billed",
+        "kind": "data"
+      },
+      {
+        "id": "see",
+        "from": "notice",
+        "to": "you",
+        "label": "why",
+        "kind": "data"
+      }
+    ],
+    "scenarios": [
+      {
+        "id": "normal",
+        "title": "How it works",
+        "kind": "normal",
+        "steps": [
+          {
+            "title": "A reply comes back",
+            "text": "You came back from lunch and asked a question. The reply works fine and carries a usage report.",
+            "show": [
+              "provider",
+              "usage"
+            ],
+            "focus": [
+              "provider",
+              "usage"
+            ],
+            "flows": [
+              "rep"
+            ],
+            "levels": {
+              "usage": 0.5
+            }
+          },
+          {
+            "title": "Compare with last turn",
+            "text": "Last turn's prompt was 80,000 tokens and this one is 82,000. About 80,000 should have come from cache, but the report says 0 did.",
+            "show": [
+              "detect"
+            ],
+            "focus": [
+              "detect"
+            ],
+            "flows": [
+              "cmp"
+            ],
+            "states": {
+              "detect": "busy"
+            },
+            "levels": {
+              "usage": 0.5
+            }
+          },
+          {
+            "title": "Big enough to matter?",
+            "text": "Misses under 1,024 tokens are treated as noise. 80,000 is far above that.",
+            "focus": [
+              "detect"
+            ],
+            "states": {
+              "detect": "bad"
+            },
+            "levels": {
+              "usage": 0.5
+            },
+            "say": {
+              "actor": "detect",
+              "text": "80,000 tokens re-billed"
+            }
+          },
+          {
+            "title": "Find the likely cause",
+            "text": "More than five minutes passed since the last request, so the cache had probably expired.",
+            "show": [
+              "idle"
+            ],
+            "focus": [
+              "idle"
+            ],
+            "flows": [
+              "gap"
+            ],
+            "states": {
+              "idle": "busy"
+            },
+            "levels": {
+              "usage": 0.5,
+              "idle": 0.9
+            }
+          },
+          {
+            "title": "Tell you",
+            "text": "If you turned notices on, a note shows the miss, its cost, and the idle gap.",
+            "show": [
+              "notice",
+              "you"
+            ],
+            "focus": [
+              "notice",
+              "you"
+            ],
+            "flows": [
+              "tell",
+              "see"
+            ],
+            "states": {
+              "notice": "ok"
+            },
+            "levels": {
+              "usage": 0.5,
+              "idle": 0.9
+            }
+          }
+        ]
+      },
+      {
+        "id": "broken",
+        "title": "Without it",
+        "kind": "failure",
+        "steps": [
+          {
+            "title": "A changing prompt",
+            "text": "A harness bug puts today's date and time in the system prompt, so the start of the request changes every time.",
+            "show": [
+              "provider",
+              "usage",
+              "you"
+            ],
+            "focus": [
+              "provider"
+            ],
+            "flows": [
+              "rep"
+            ],
+            "levels": {
+              "usage": 0.5
+            }
+          },
+          {
+            "title": "Every turn misses",
+            "text": "The cache never matches. Each request is billed in full, but every reply still works.",
+            "focus": [
+              "usage"
+            ],
+            "flows": [
+              "rep"
+            ],
+            "states": {
+              "usage": "bad"
+            },
+            "levels": {
+              "usage": 0.9
+            }
+          },
+          {
+            "title": "Nobody notices",
+            "text": "With no per-turn check, the only sign is a much bigger bill weeks later.",
+            "focus": [
+              "you"
+            ],
+            "states": {
+              "usage": "bad",
+              "you": "bad"
+            },
+            "levels": {
+              "usage": 1
+            },
+            "say": {
+              "actor": "you",
+              "text": "Why did costs triple?"
+            }
+          }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": {
+        "note": "Pi computes each turn's miss from usage, ignores misses under 1,024 tokens, blames gaps over 5 minutes on cache expiry, resets after compaction, and shows notices only if you turn them on.",
+        "highlight": [
+          "detect",
+          "notice"
+        ],
+        "missing": []
+      }
+    }
+  },
+  "cache-preserving-config-update": {
+    "simple": {
+      "oneLiner": "Change a setting mid-chat with a note in the history, so the cached start stays valid.",
+      "eli5": "A shop gives you a discount if your order starts exactly like yesterday's. Instead of changing the first line, you add 'and make it spicy' at the end. You keep the discount and still get what you want.",
+      "plain": "With automatic caching, the request's settings are part of what must match for the cache to work. Change a setting like reasoning effort, how hard the model thinks, in the middle of a conversation, and the whole cached start is billed again. This technique avoids that. The setting in the request stays pinned to the value the cache was built with. The harness appends a short 'configuration update' item to the history saying the effort is now high. Only items the harness wrote itself count, so no one can sneak in fake updates. The pin is released at the next compaction.",
+      "terms": [
+        {
+          "term": "Reasoning effort",
+          "meaning": "A setting for how much the model thinks before answering: low, medium or high."
+        },
+        {
+          "term": "Pin",
+          "meaning": "Keep a value fixed even though you asked for a new one."
+        }
+      ]
+    },
+    "zones": [
+      {
+        "id": "cloud",
+        "label": "AI provider",
+        "from": [
+          5,
+          0
+        ],
+        "to": [
+          6,
+          4
+        ],
+        "tone": "cloud"
+      }
+    ],
+    "actors": [
+      {
+        "id": "you",
+        "prop": "user",
+        "label": "You",
+        "at": [
+          0,
+          2
+        ],
+        "note": "Halfway through a hard bug, you raise reasoning effort from medium to high."
+      },
+      {
+        "id": "harness",
+        "prop": "harness",
+        "label": "Harness",
+        "at": [
+          2,
+          2
+        ],
+        "note": "Builds each request and decides how to apply your change."
+      },
+      {
+        "id": "pin",
+        "prop": "lock",
+        "label": "Pinned: medium",
+        "at": [
+          2,
+          0
+        ],
+        "note": "The request setting stays at the value the cache was built with."
+      },
+      {
+        "id": "update",
+        "prop": "message",
+        "label": "Config update",
+        "at": [
+          3,
+          4
+        ],
+        "note": "A harness-written item in history: effort is now high."
+      },
+      {
+        "id": "provider",
+        "prop": "provider",
+        "label": "Provider",
+        "at": [
+          5,
+          2
+        ],
+        "note": "Checks that the request matches the cached one before reusing it."
+      },
+      {
+        "id": "cache",
+        "prop": "cache",
+        "label": "Prompt cache",
+        "at": [
+          6,
+          0
+        ],
+        "level": 0.8,
+        "note": "The cached start of this conversation."
+      },
+      {
+        "id": "bill",
+        "prop": "budget",
+        "label": "Your bill",
+        "at": [
+          6,
+          4
+        ],
+        "level": 0.2,
+        "note": "What this turn costs."
+      }
+    ],
+    "flows": [
+      {
+        "id": "ask",
+        "from": "you",
+        "to": "harness",
+        "label": "effort: high",
+        "kind": "control"
+      },
+      {
+        "id": "keep",
+        "from": "harness",
+        "to": "pin",
+        "label": "keep medium",
+        "kind": "control"
+      },
+      {
+        "id": "add",
+        "from": "harness",
+        "to": "update",
+        "label": "append note",
+        "kind": "data"
+      },
+      {
+        "id": "send",
+        "from": "harness",
+        "to": "provider",
+        "label": "request",
+        "kind": "request"
+      },
+      {
+        "id": "hit",
+        "from": "cache",
+        "to": "provider",
+        "label": "cache read",
+        "kind": "result"
+      },
+      {
+        "id": "pay",
+        "from": "provider",
+        "to": "bill",
+        "label": "charge",
+        "kind": "data"
+      }
+    ],
+    "scenarios": [
+      {
+        "id": "normal",
+        "title": "How it works",
+        "kind": "normal",
+        "steps": [
+          {
+            "title": "You raise effort",
+            "text": "Mid-conversation you switch reasoning effort from medium to high. The cached start was built with medium.",
+            "show": [
+              "you",
+              "harness",
+              "cache"
+            ],
+            "focus": [
+              "you"
+            ],
+            "flows": [
+              "ask"
+            ],
+            "levels": {
+              "cache": 0.8
+            }
+          },
+          {
+            "title": "Setting stays pinned",
+            "text": "The request still says medium, so it matches the cached request exactly.",
+            "show": [
+              "pin"
+            ],
+            "focus": [
+              "pin"
+            ],
+            "flows": [
+              "keep"
+            ],
+            "states": {
+              "pin": "closed"
+            },
+            "levels": {
+              "cache": 0.8
+            }
+          },
+          {
+            "title": "A note in history",
+            "text": "The harness appends a configuration update item: effort is now high. It is flagged as written by the harness.",
+            "show": [
+              "update"
+            ],
+            "focus": [
+              "update"
+            ],
+            "flows": [
+              "add"
+            ],
+            "states": {
+              "pin": "closed",
+              "update": "ok"
+            },
+            "levels": {
+              "cache": 0.8
+            }
+          },
+          {
+            "title": "Cache still matches",
+            "text": "The provider reuses the whole cached start and bills only the new part.",
+            "show": [
+              "provider",
+              "bill"
+            ],
+            "focus": [
+              "provider",
+              "cache",
+              "bill"
+            ],
+            "flows": [
+              "send",
+              "hit",
+              "pay"
+            ],
+            "states": {
+              "cache": "ok",
+              "pin": "closed"
+            },
+            "levels": {
+              "cache": 0.9,
+              "bill": 0.2
+            }
+          },
+          {
+            "title": "Forgeries ignored",
+            "text": "Update items pasted in from outside are stripped. At the next compaction the cache starts fresh, so the pin is released.",
+            "focus": [
+              "update",
+              "pin"
+            ],
+            "states": {
+              "update": "ok",
+              "pin": "open"
+            },
+            "levels": {
+              "cache": 0.9,
+              "bill": 0.2
+            }
+          }
+        ]
+      },
+      {
+        "id": "broken",
+        "title": "Without it",
+        "kind": "failure",
+        "steps": [
+          {
+            "title": "Change the setting",
+            "text": "The usual way: change the effort field in the request from medium to high.",
+            "show": [
+              "you",
+              "harness",
+              "provider",
+              "cache",
+              "bill"
+            ],
+            "focus": [
+              "you",
+              "harness"
+            ],
+            "flows": [
+              "ask"
+            ],
+            "levels": {
+              "cache": 0.8,
+              "bill": 0.2
+            }
+          },
+          {
+            "title": "No longer matches",
+            "text": "Request settings are part of the cache identity. The new request does not match the cached one.",
+            "focus": [
+              "provider",
+              "cache"
+            ],
+            "flows": [
+              "send"
+            ],
+            "states": {
+              "cache": "bad"
+            },
+            "levels": {
+              "cache": 0.1,
+              "bill": 0.2
+            }
+          },
+          {
+            "title": "Everything re-billed",
+            "text": "The whole long conversation is billed again at full price, for a one-word change.",
+            "focus": [
+              "bill"
+            ],
+            "flows": [
+              "pay"
+            ],
+            "states": {
+              "cache": "bad",
+              "bill": "bad"
+            },
+            "levels": {
+              "cache": 0.1,
+              "bill": 0.95
+            },
+            "say": {
+              "actor": "bill",
+              "text": "Whole prefix billed again"
+            }
+          }
+        ]
+      }
+    ],
+    "lens": {
+      "codex": {
+        "note": "Codex pins reasoning effort per context window and appends a configuration update item marked as harness-written. It is behind a feature flag, for the OpenAI provider on models that support it.",
+        "highlight": [
+          "pin",
+          "update"
+        ],
+        "missing": []
+      }
+    }
+  },
+  "cache-retention-control": {
+    "simple": {
+      "oneLiner": "One simple knob for how long the provider keeps your cache, and 'none' for one-off requests.",
+      "eli5": "A coat check can hold your coat for five minutes or an hour, and the hour costs more. You pick the time that fits. You do not pay to check a coat you are leaving with straight away.",
+      "plain": "Providers can keep a cached prompt for a short time or a long time, and each spells that setting differently. Keeping it longer costs more to write. Cache retention control gives the harness one neutral knob, none, short or long, and translates it into each provider's own field. The main session uses short by default. One-off side requests, like writing a compaction summary, use none and a fresh id. They will never be repeated, so saving them only adds cost and can push the main session's cache aside.",
+      "terms": [
+        {
+          "term": "Retention",
+          "meaning": "How long the provider keeps a cached prompt before deleting it."
+        },
+        {
+          "term": "Side request",
+          "meaning": "A one-off model call made for the harness's own work, like writing a summary."
+        }
+      ]
+    },
+    "zones": [
+      {
+        "id": "cloud",
+        "label": "AI providers",
+        "from": [
+          4,
+          0
+        ],
+        "to": [
+          6,
+          4
+        ],
+        "tone": "cloud"
+      }
+    ],
+    "actors": [
+      {
+        "id": "knob",
+        "prop": "checklist",
+        "label": "Retention knob",
+        "at": [
+          0,
+          0
+        ],
+        "note": "One setting: none, short or long. The default is short."
+      },
+      {
+        "id": "side",
+        "prop": "compressor",
+        "label": "Summary request",
+        "at": [
+          0,
+          3
+        ],
+        "note": "A one-off compaction summary. It will never be sent again."
+      },
+      {
+        "id": "map",
+        "prop": "router",
+        "label": "Translator",
+        "at": [
+          2,
+          2
+        ],
+        "note": "Turns the neutral knob into each provider's own field."
+      },
+      {
+        "id": "anth",
+        "prop": "provider",
+        "label": "Anthropic",
+        "at": [
+          4,
+          0
+        ],
+        "note": "Wants a time-to-live on each cache marker."
+      },
+      {
+        "id": "oai",
+        "prop": "provider",
+        "label": "OpenAI",
+        "at": [
+          4,
+          4
+        ],
+        "note": "Uses its own retention field name."
+      },
+      {
+        "id": "cache",
+        "prop": "cache",
+        "label": "Session cache",
+        "at": [
+          6,
+          2
+        ],
+        "level": 0.6,
+        "note": "The main conversation's cached prefix."
+      },
+      {
+        "id": "bill",
+        "prop": "budget",
+        "label": "Write cost",
+        "at": [
+          6,
+          4
+        ],
+        "level": 0.2,
+        "note": "Writing to cache costs extra, more for long retention."
+      }
+    ],
+    "flows": [
+      {
+        "id": "set",
+        "from": "knob",
+        "to": "map",
+        "label": "short",
+        "kind": "control"
+      },
+      {
+        "id": "toA",
+        "from": "map",
+        "to": "anth",
+        "label": "5-minute ttl",
+        "kind": "request"
+      },
+      {
+        "id": "toO",
+        "from": "map",
+        "to": "oai",
+        "label": "own field",
+        "kind": "request"
+      },
+      {
+        "id": "write",
+        "from": "anth",
+        "to": "cache",
+        "label": "save",
+        "kind": "data"
+      },
+      {
+        "id": "none",
+        "from": "side",
+        "to": "map",
+        "label": "none, new id",
+        "kind": "control"
+      },
+      {
+        "id": "cost",
+        "from": "anth",
+        "to": "bill",
+        "label": "write fee",
+        "kind": "data"
+      }
+    ],
+    "scenarios": [
+      {
+        "id": "normal",
+        "title": "How it works",
+        "kind": "normal",
+        "steps": [
+          {
+            "title": "One knob",
+            "text": "The session's retention is set to short, the default. You never deal with provider field names.",
+            "show": [
+              "knob",
+              "map"
+            ],
+            "focus": [
+              "knob"
+            ],
+            "flows": [
+              "set"
+            ]
+          },
+          {
+            "title": "Translated per provider",
+            "text": "The translator turns 'short' into a 5-minute time-to-live for Anthropic and the matching field for OpenAI.",
+            "show": [
+              "anth",
+              "oai"
+            ],
+            "focus": [
+              "map",
+              "anth",
+              "oai"
+            ],
+            "flows": [
+              "toA",
+              "toO"
+            ],
+            "states": {
+              "map": "busy"
+            }
+          },
+          {
+            "title": "Session cache saved",
+            "text": "The main conversation's prefix is cached for the next turn.",
+            "show": [
+              "cache"
+            ],
+            "focus": [
+              "cache"
+            ],
+            "flows": [
+              "write"
+            ],
+            "states": {
+              "map": "ok",
+              "cache": "ok"
+            },
+            "levels": {
+              "cache": 0.7
+            }
+          },
+          {
+            "title": "Summary asks for none",
+            "text": "Later, a one-off compaction summary is sent with retention none and a fresh id.",
+            "show": [
+              "side",
+              "bill"
+            ],
+            "focus": [
+              "side"
+            ],
+            "flows": [
+              "none",
+              "toA"
+            ],
+            "states": {
+              "side": "busy"
+            },
+            "levels": {
+              "cache": 0.7,
+              "bill": 0.1
+            }
+          },
+          {
+            "title": "Nothing wasted",
+            "text": "No write fee is paid for the summary, and the session's cache is left alone.",
+            "focus": [
+              "cache",
+              "bill"
+            ],
+            "states": {
+              "side": "ok",
+              "cache": "ok",
+              "bill": "ok"
+            },
+            "levels": {
+              "cache": 0.7,
+              "bill": 0.1
+            }
+          }
+        ]
+      },
+      {
+        "id": "broken",
+        "title": "When it breaks",
+        "kind": "failure",
+        "steps": [
+          {
+            "title": "Summary inherits settings",
+            "text": "Before the fix, the summary request used the session's retention and the session's id.",
+            "show": [
+              "knob",
+              "side",
+              "map",
+              "anth",
+              "cache",
+              "bill"
+            ],
+            "focus": [
+              "side"
+            ],
+            "flows": [
+              "set",
+              "toA"
+            ],
+            "states": {
+              "side": "busy"
+            },
+            "levels": {
+              "cache": 0.7,
+              "bill": 0.1
+            }
+          },
+          {
+            "title": "Pays to save junk",
+            "text": "The provider writes the one-off summary prompt to cache and charges the write fee. It will never be reused.",
+            "focus": [
+              "bill"
+            ],
+            "flows": [
+              "cost"
+            ],
+            "states": {
+              "bill": "bad"
+            },
+            "levels": {
+              "cache": 0.7,
+              "bill": 0.7
+            }
+          },
+          {
+            "title": "Main cache pushed aside",
+            "text": "Sharing the session's id, the summary also displaced the main conversation's cache, so its next turn missed.",
+            "focus": [
+              "cache"
+            ],
+            "flows": [
+              "write"
+            ],
+            "states": {
+              "cache": "bad",
+              "bill": "bad"
+            },
+            "levels": {
+              "cache": 0.2,
+              "bill": 0.8
+            },
+            "say": {
+              "actor": "cache",
+              "text": "Session cache displaced"
+            }
+          }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": {
+        "note": "Pi has a neutral none, short or long setting, short by default and switchable by environment variable. Compaction and branch summaries use none with a fresh id.",
+        "highlight": [
+          "knob",
+          "side"
+        ],
+        "missing": []
+      },
+      "opencode": {
+        "note": "Opencode's newer cache policy has a lifetime in seconds, rounded to 5 minutes or 1 hour. The session never sets it, so everything is 5 minutes and summaries are not separated.",
+        "highlight": [
+          "map"
+        ],
+        "missing": []
+      }
+    },
+    "numbers": [
+      {
+        "label": "Short cache lifetime",
+        "unit": "seconds",
+        "values": {
+          "pi": 300,
+          "opencode": 300
+        },
+        "note": "How long Anthropic keeps a cache at the default setting. Codex has no retention field at all."
+      },
+      {
+        "label": "Long cache lifetime",
+        "unit": "seconds",
+        "values": {
+          "pi": 3600,
+          "opencode": 3600
+        },
+        "note": "The one-hour option. Writing at this length costs more."
+      }
+    ]
+  },
+  "cache-stable-prompt-prefix": {
+    "simple": {
+      "oneLiner": "Keep the start of every request exactly the same, byte for byte, so the cache keeps working.",
+      "eli5": "A librarian finds your saved book by its first page. If you scribble today's date on the first page, they cannot find it and print a new copy every time.",
+      "plain": "Prompt caches match from the very first character. If anything near the top of the request changes, even one character, everything after it is billed again at full price. The top is the system prompt and the tool list, so they must stay exactly the same across turns, restarts and days. That means no current time or date in them, no counts that change, tools always in the same order, and no server lists that grow as plugins connect. Facts that do change go into a later message or a tool the model can call.",
+      "terms": [
+        {
+          "term": "Prefix",
+          "meaning": "The start of the request: system prompt, then tools, then older messages."
+        },
+        {
+          "term": "Byte-stable",
+          "meaning": "Exactly the same, character for character, every time it is sent."
+        }
+      ]
+    },
+    "zones": [
+      {
+        "id": "top",
+        "label": "Must never change",
+        "from": [
+          0,
+          0
+        ],
+        "to": [
+          1,
+          2
+        ],
+        "tone": "safe"
+      },
+      {
+        "id": "cloud",
+        "label": "AI provider",
+        "from": [
+          4,
+          0
+        ],
+        "to": [
+          6,
+          4
+        ],
+        "tone": "cloud"
+      }
+    ],
+    "actors": [
+      {
+        "id": "sys",
+        "prop": "prompt",
+        "label": "System prompt",
+        "at": [
+          0,
+          0
+        ],
+        "note": "The instructions at the very top of every request."
+      },
+      {
+        "id": "tools",
+        "prop": "tool",
+        "label": "Tools, sorted",
+        "at": [
+          0,
+          2
+        ],
+        "note": "Tool descriptions, always in the same order."
+      },
+      {
+        "id": "date",
+        "prop": "clock",
+        "label": "Today's date",
+        "at": [
+          0,
+          4
+        ],
+        "level": 0.5,
+        "note": "A fact that changes every day."
+      },
+      {
+        "id": "late",
+        "prop": "message",
+        "label": "Context message",
+        "at": [
+          2,
+          4
+        ],
+        "note": "A message after the prefix where changing facts can live safely."
+      },
+      {
+        "id": "provider",
+        "prop": "provider",
+        "label": "Provider",
+        "at": [
+          4,
+          2
+        ],
+        "note": "Compares the request with its cache from the first character."
+      },
+      {
+        "id": "cache",
+        "prop": "cache",
+        "label": "Prompt cache",
+        "at": [
+          6,
+          0
+        ],
+        "level": 0.8,
+        "note": "The saved start of yesterday's and earlier requests."
+      },
+      {
+        "id": "bill",
+        "prop": "budget",
+        "label": "Your bill",
+        "at": [
+          6,
+          4
+        ],
+        "level": 0.2,
+        "note": "What this request costs."
+      }
+    ],
+    "flows": [
+      {
+        "id": "s",
+        "from": "sys",
+        "to": "provider",
+        "label": "same bytes",
+        "kind": "request"
+      },
+      {
+        "id": "t",
+        "from": "tools",
+        "to": "provider",
+        "label": "same order",
+        "kind": "request"
+      },
+      {
+        "id": "d",
+        "from": "date",
+        "to": "late",
+        "label": "date",
+        "kind": "data"
+      },
+      {
+        "id": "l",
+        "from": "late",
+        "to": "provider",
+        "label": "after prefix",
+        "kind": "data"
+      },
+      {
+        "id": "hit",
+        "from": "cache",
+        "to": "provider",
+        "label": "cache hit",
+        "kind": "result"
+      },
+      {
+        "id": "pay",
+        "from": "provider",
+        "to": "bill",
+        "label": "charge",
+        "kind": "data"
+      },
+      {
+        "id": "bad",
+        "from": "date",
+        "to": "sys",
+        "label": "date in prompt",
+        "kind": "data"
+      }
+    ],
+    "scenarios": [
+      {
+        "id": "normal",
+        "title": "How it works",
+        "kind": "normal",
+        "steps": [
+          {
+            "title": "The top stays fixed",
+            "text": "The system prompt contains no date, no time and no counts. It is identical on every turn and every day.",
+            "show": [
+              "sys",
+              "tools"
+            ],
+            "focus": [
+              "sys"
+            ],
+            "states": {
+              "sys": "ok"
+            }
+          },
+          {
+            "title": "Tools in one order",
+            "text": "Tools are always sorted by name, so their list comes out the same even when they load in a different order.",
+            "focus": [
+              "tools"
+            ],
+            "states": {
+              "tools": "ok"
+            },
+            "say": {
+              "actor": "tools",
+              "text": "bash, edit, grep, read"
+            }
+          },
+          {
+            "title": "Changing facts go later",
+            "text": "Today's date goes in a context message after the prefix, not in the system prompt.",
+            "show": [
+              "date",
+              "late"
+            ],
+            "focus": [
+              "date",
+              "late"
+            ],
+            "flows": [
+              "d"
+            ],
+            "levels": {
+              "date": 0.5
+            }
+          },
+          {
+            "title": "Provider finds a match",
+            "text": "The provider compares from the first character. The whole prefix matches yesterday's cache.",
+            "show": [
+              "provider",
+              "cache"
+            ],
+            "focus": [
+              "provider",
+              "cache"
+            ],
+            "flows": [
+              "s",
+              "t",
+              "hit"
+            ],
+            "states": {
+              "cache": "ok"
+            },
+            "levels": {
+              "cache": 0.8,
+              "date": 0.5
+            }
+          },
+          {
+            "title": "Cheap request",
+            "text": "Only the new part is billed at full price.",
+            "show": [
+              "bill"
+            ],
+            "focus": [
+              "bill"
+            ],
+            "flows": [
+              "l",
+              "pay"
+            ],
+            "states": {
+              "bill": "ok"
+            },
+            "levels": {
+              "cache": 0.8,
+              "bill": 0.2,
+              "date": 0.5
+            }
+          }
+        ]
+      },
+      {
+        "id": "broken",
+        "title": "When it breaks",
+        "kind": "failure",
+        "steps": [
+          {
+            "title": "Date in the prompt",
+            "text": "An early version added 'current date and time' to the system prompt.",
+            "show": [
+              "sys",
+              "tools",
+              "date",
+              "provider",
+              "cache",
+              "bill"
+            ],
+            "focus": [
+              "date",
+              "sys"
+            ],
+            "flows": [
+              "bad"
+            ],
+            "states": {
+              "sys": "bad"
+            },
+            "levels": {
+              "date": 0.6,
+              "cache": 0.8
+            }
+          },
+          {
+            "title": "The first line changes",
+            "text": "Every reload, and later every new day, the top of the request was different.",
+            "focus": [
+              "provider",
+              "cache"
+            ],
+            "flows": [
+              "s"
+            ],
+            "states": {
+              "sys": "bad",
+              "cache": "bad"
+            },
+            "levels": {
+              "date": 0.8,
+              "cache": 0.1
+            }
+          },
+          {
+            "title": "Full price every time",
+            "text": "The cache never matched, so the whole prompt and history were billed in full again and again.",
+            "focus": [
+              "bill"
+            ],
+            "flows": [
+              "pay"
+            ],
+            "states": {
+              "bill": "bad",
+              "cache": "bad"
+            },
+            "levels": {
+              "date": 0.8,
+              "cache": 0.1,
+              "bill": 0.95
+            },
+            "say": {
+              "actor": "bill",
+              "text": "Cache miss on every reload"
+            }
+          }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": {
+        "note": "Pi removed the date in three steps, keeps tool descriptions fixed, and adds a never-callable placeholder tool from the first request, because adding tools mid-conversation otherwise causes a full miss.",
+        "highlight": [
+          "sys",
+          "tools"
+        ],
+        "missing": []
+      },
+      "opencode": {
+        "note": "Older opencode sorts tools by name and keeps exactly two system blocks, but still has a daily date in the system prompt. The newer design freezes the system context until compaction.",
+        "highlight": [
+          "tools"
+        ],
+        "missing": []
+      },
+      "codex": {
+        "note": "Codex rebuilds the prefix every request but makes it identical: stable ids, tools sorted by name, and the date kept in a separate environment message.",
+        "highlight": [
+          "tools",
+          "late"
+        ],
+        "missing": []
+      }
+    }
+  },
+  "cache-warming": {
+    "simple": {
+      "oneLiner": "Shortly before the cache expires, send a tiny request to keep it alive, if that saves money.",
+      "eli5": "A parking meter runs out in five minutes and a new ticket costs a lot. Right before it runs out, you add a coin. You only bother if you are likely to come back soon.",
+      "plain": "Some providers keep a cache for only about five minutes. A long test run, a slow reply from you, or a long thinking pause can outlast that, and then the next request pays to write the whole cache again. Cache warming sends a tiny refresh shortly before expiry: the last request again, but with only one output token allowed. That keeps the cache alive cheaply. Because each refresh costs money, the harness only does it when the expected saving is worth it, and must check the cache is still alive, because a late refresh is a full write.",
+      "terms": [
+        {
+          "term": "TTL",
+          "meaning": "Time to live: how long the provider keeps a cache entry before deleting it."
+        },
+        {
+          "term": "Expected saving",
+          "meaning": "What you would save if you come back, times how likely you are to come back."
+        }
+      ]
+    },
+    "actors": [
+      {
+        "id": "run",
+        "prop": "terminal",
+        "label": "Long test run",
+        "at": [
+          0,
+          2
+        ],
+        "note": "A tool that takes seven minutes, longer than the cache lives."
+      },
+      {
+        "id": "timer",
+        "prop": "clock",
+        "label": "Cache timer",
+        "at": [
+          2,
+          0
+        ],
+        "level": 0,
+        "note": "Counts toward the five-minute expiry."
+      },
+      {
+        "id": "warm",
+        "prop": "harness",
+        "label": "Warmer",
+        "at": [
+          2,
+          3
+        ],
+        "note": "Decides whether a refresh is worth it, and sends it."
+      },
+      {
+        "id": "provider",
+        "prop": "provider",
+        "label": "Provider",
+        "at": [
+          4,
+          2
+        ],
+        "note": "Holds the cache and charges for writes and reads."
+      },
+      {
+        "id": "cache",
+        "prop": "cache",
+        "label": "Prompt cache",
+        "at": [
+          6,
+          1
+        ],
+        "level": 0.8,
+        "note": "The conversation's cached prefix."
+      },
+      {
+        "id": "bill",
+        "prop": "budget",
+        "label": "Your bill",
+        "at": [
+          6,
+          4
+        ],
+        "level": 0.1,
+        "note": "What the session has cost so far."
+      }
+    ],
+    "flows": [
+      {
+        "id": "tick",
+        "from": "timer",
+        "to": "warm",
+        "label": "nearly expired",
+        "kind": "control"
+      },
+      {
+        "id": "ping",
+        "from": "warm",
+        "to": "provider",
+        "label": "1-token replay",
+        "kind": "request"
+      },
+      {
+        "id": "refresh",
+        "from": "provider",
+        "to": "cache",
+        "label": "refresh",
+        "kind": "data"
+      },
+      {
+        "id": "pay",
+        "from": "provider",
+        "to": "bill",
+        "label": "charge",
+        "kind": "data"
+      },
+      {
+        "id": "hit",
+        "from": "cache",
+        "to": "provider",
+        "label": "cache hit",
+        "kind": "result"
+      },
+      {
+        "id": "back",
+        "from": "run",
+        "to": "warm",
+        "label": "run finished",
+        "kind": "data"
+      }
+    ],
+    "scenarios": [
+      {
+        "id": "normal",
+        "title": "How it works",
+        "kind": "normal",
+        "steps": [
+          {
+            "title": "A long tool run",
+            "text": "The agent starts the full test suite. It will take about seven minutes. The cache lives for five.",
+            "show": [
+              "run",
+              "timer",
+              "cache"
+            ],
+            "focus": [
+              "run",
+              "timer"
+            ],
+            "states": {
+              "run": "busy"
+            },
+            "levels": {
+              "timer": 0.2,
+              "cache": 0.8
+            }
+          },
+          {
+            "title": "Nearly expired",
+            "text": "At 270 seconds, shortly before the five-minute mark, the warmer wakes up.",
+            "show": [
+              "warm"
+            ],
+            "focus": [
+              "timer",
+              "warm"
+            ],
+            "flows": [
+              "tick"
+            ],
+            "states": {
+              "run": "busy",
+              "warm": "busy"
+            },
+            "levels": {
+              "timer": 0.9,
+              "cache": 0.8
+            }
+          },
+          {
+            "title": "Worth it?",
+            "text": "A run is in progress, so the next turn will surely come. The saving beats the refresh cost by more than five cents.",
+            "focus": [
+              "warm"
+            ],
+            "states": {
+              "run": "busy",
+              "warm": "ok"
+            },
+            "levels": {
+              "timer": 0.9,
+              "cache": 0.8
+            },
+            "say": {
+              "actor": "warm",
+              "text": "Refresh saves money: go"
+            }
+          },
+          {
+            "title": "Tiny refresh",
+            "text": "The warmer replays the last request with a one-token output limit. The cache timer restarts.",
+            "show": [
+              "provider",
+              "bill"
+            ],
+            "focus": [
+              "provider",
+              "cache"
+            ],
+            "flows": [
+              "ping",
+              "refresh",
+              "pay"
+            ],
+            "states": {
+              "run": "busy",
+              "cache": "ok"
+            },
+            "levels": {
+              "timer": 0.05,
+              "cache": 0.8,
+              "bill": 0.15
+            }
+          },
+          {
+            "title": "Next turn is cheap",
+            "text": "The tests finish at seven minutes. The next real request still hits the cache.",
+            "focus": [
+              "cache",
+              "bill"
+            ],
+            "flows": [
+              "back",
+              "hit"
+            ],
+            "states": {
+              "run": "ok",
+              "cache": "ok",
+              "bill": "ok"
+            },
+            "levels": {
+              "timer": 0.4,
+              "cache": 0.8,
+              "bill": 0.18
+            }
+          }
+        ]
+      },
+      {
+        "id": "broken",
+        "title": "When it breaks",
+        "kind": "failure",
+        "steps": [
+          {
+            "title": "Laptop goes to sleep",
+            "text": "The refresh is planned for 270 seconds, but your laptop sleeps and the timer fires late.",
+            "show": [
+              "timer",
+              "warm",
+              "provider",
+              "cache",
+              "bill"
+            ],
+            "focus": [
+              "timer"
+            ],
+            "states": {
+              "warm": "off"
+            },
+            "levels": {
+              "timer": 1,
+              "cache": 0.8,
+              "bill": 0.1
+            }
+          },
+          {
+            "title": "The cache already died",
+            "text": "By the time the refresh is sent, the cache has expired. Nothing checked first.",
+            "focus": [
+              "cache",
+              "warm"
+            ],
+            "flows": [
+              "ping"
+            ],
+            "states": {
+              "cache": "bad",
+              "warm": "busy"
+            },
+            "levels": {
+              "timer": 1,
+              "cache": 0,
+              "bill": 0.1
+            }
+          },
+          {
+            "title": "Keep-alive costs most",
+            "text": "The so-called refresh rebuilds the whole cache at full write price. It cost more than it saved.",
+            "focus": [
+              "bill"
+            ],
+            "flows": [
+              "refresh",
+              "pay"
+            ],
+            "states": {
+              "bill": "bad",
+              "warm": "bad"
+            },
+            "levels": {
+              "timer": 0.05,
+              "cache": 0.8,
+              "bill": 0.7
+            },
+            "say": {
+              "actor": "bill",
+              "text": "Full write, not a refresh"
+            }
+          }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": {
+        "note": "Pi refreshes at 90% of the lifetime or 10 seconds before it, whichever is sooner, only for direct Anthropic models, and only when the expected saving is at least five cents. By default it warms only during runs.",
+        "highlight": [
+          "warm",
+          "timer"
+        ],
+        "missing": []
+      },
+      "codex": {
+        "note": "Codex does a different warm-up: at turn or thread start it sends a no-output request over its live connection, so the next request can continue it. There is no cost model and no expiry timer.",
+        "highlight": [
+          "provider"
+        ],
+        "missing": [
+          "timer"
+        ]
+      }
+    }
+  },
+  "session-affinity-cache-routing": {
+    "simple": {
+      "oneLiner": "Tag every request with the same session id so it reaches the server that holds your cache.",
+      "eli5": "A big restaurant has many cooks. Your half-made dish is on one cook's station. If you say your table number, the waiter brings your order back to that same cook.",
+      "plain": "Providers run many copies of their servers, called replicas, and each keeps its own cache. If your next request lands on a different replica, that replica has nothing cached for you and you pay full price. Session affinity fixes this by sending a stable id for the conversation with every request, as a cache key or a header. The provider uses it to route your requests to the same replica. The id must stay the same after restarts and compaction, but change for forks and one-off side requests so they do not disturb the main cache.",
+      "terms": [
+        {
+          "term": "Replica",
+          "meaning": "One of many identical servers that share the provider's traffic."
+        },
+        {
+          "term": "Cache key",
+          "meaning": "An id sent with the request that tells the provider which cache to use."
+        }
+      ]
+    },
+    "zones": [
+      {
+        "id": "cloud",
+        "label": "AI provider",
+        "from": [
+          2,
+          0
+        ],
+        "to": [
+          6,
+          4
+        ],
+        "tone": "cloud"
+      }
+    ],
+    "actors": [
+      {
+        "id": "key",
+        "prop": "key",
+        "label": "Session id",
+        "at": [
+          0,
+          0
+        ],
+        "note": "One stable id for this conversation, kept across restarts."
+      },
+      {
+        "id": "harness",
+        "prop": "harness",
+        "label": "Harness",
+        "at": [
+          0,
+          2
+        ],
+        "note": "Attaches the session id to every request."
+      },
+      {
+        "id": "lb",
+        "prop": "router",
+        "label": "Traffic router",
+        "at": [
+          2,
+          2
+        ],
+        "note": "The provider's front door. It picks which replica handles a request."
+      },
+      {
+        "id": "a",
+        "prop": "server",
+        "label": "Replica A",
+        "at": [
+          4,
+          0
+        ],
+        "note": "Handled your last request and holds your cached prefix."
+      },
+      {
+        "id": "b",
+        "prop": "server",
+        "label": "Replica B",
+        "at": [
+          4,
+          4
+        ],
+        "note": "Another copy, with nothing cached for you."
+      },
+      {
+        "id": "cache",
+        "prop": "cache",
+        "label": "Your cache",
+        "at": [
+          6,
+          0
+        ],
+        "level": 0.8,
+        "note": "The cached conversation prefix, stored on replica A."
+      },
+      {
+        "id": "bill",
+        "prop": "budget",
+        "label": "Your bill",
+        "at": [
+          6,
+          4
+        ],
+        "level": 0.2,
+        "note": "What this turn costs."
+      }
+    ],
+    "flows": [
+      {
+        "id": "tag",
+        "from": "key",
+        "to": "harness",
+        "label": "same id",
+        "kind": "data"
+      },
+      {
+        "id": "send",
+        "from": "harness",
+        "to": "lb",
+        "label": "request",
+        "kind": "request"
+      },
+      {
+        "id": "toA",
+        "from": "lb",
+        "to": "a",
+        "label": "same replica",
+        "kind": "request"
+      },
+      {
+        "id": "toB",
+        "from": "lb",
+        "to": "b",
+        "label": "any replica",
+        "kind": "request"
+      },
+      {
+        "id": "hit",
+        "from": "cache",
+        "to": "a",
+        "label": "cache hit",
+        "kind": "result"
+      },
+      {
+        "id": "pay",
+        "from": "b",
+        "to": "bill",
+        "label": "full price",
+        "kind": "data"
+      }
+    ],
+    "scenarios": [
+      {
+        "id": "normal",
+        "title": "How it works",
+        "kind": "normal",
+        "steps": [
+          {
+            "title": "One id per session",
+            "text": "When the session starts, it gets an id that is saved with it, so it survives restarts.",
+            "show": [
+              "key",
+              "harness"
+            ],
+            "focus": [
+              "key"
+            ],
+            "flows": [
+              "tag"
+            ],
+            "states": {
+              "key": "ok"
+            }
+          },
+          {
+            "title": "First turn lands on A",
+            "text": "The first request carries the id. The router sends it to replica A, which caches the prefix.",
+            "show": [
+              "lb",
+              "a",
+              "cache"
+            ],
+            "focus": [
+              "lb",
+              "a"
+            ],
+            "flows": [
+              "send",
+              "toA"
+            ],
+            "states": {
+              "a": "busy"
+            },
+            "levels": {
+              "cache": 0.6
+            }
+          },
+          {
+            "title": "Same id, same place",
+            "text": "Your next request has the same id, so the router sends it back to replica A.",
+            "show": [
+              "b"
+            ],
+            "focus": [
+              "lb",
+              "a"
+            ],
+            "flows": [
+              "send",
+              "toA"
+            ],
+            "states": {
+              "b": "off"
+            },
+            "levels": {
+              "cache": 0.6
+            },
+            "say": {
+              "actor": "lb",
+              "text": "Known session, to A"
+            }
+          },
+          {
+            "title": "Cache hit",
+            "text": "Replica A already has the prefix, so it is read cheaply.",
+            "show": [
+              "bill"
+            ],
+            "focus": [
+              "cache",
+              "bill"
+            ],
+            "flows": [
+              "hit"
+            ],
+            "states": {
+              "cache": "ok",
+              "bill": "ok",
+              "b": "off"
+            },
+            "levels": {
+              "cache": 0.8,
+              "bill": 0.2
+            }
+          },
+          {
+            "title": "Side jobs get new ids",
+            "text": "A one-off summary request gets its own fresh id, so it does not disturb your main cache.",
+            "focus": [
+              "key",
+              "harness"
+            ],
+            "states": {
+              "key": "ok",
+              "b": "off"
+            },
+            "levels": {
+              "cache": 0.8,
+              "bill": 0.2
+            }
+          }
+        ]
+      },
+      {
+        "id": "broken",
+        "title": "Without it",
+        "kind": "failure",
+        "steps": [
+          {
+            "title": "No id sent",
+            "text": "The harness sends requests with no session id. The router only sees the content.",
+            "show": [
+              "harness",
+              "lb",
+              "a",
+              "b",
+              "cache",
+              "bill"
+            ],
+            "focus": [
+              "harness",
+              "lb"
+            ],
+            "flows": [
+              "send"
+            ],
+            "levels": {
+              "cache": 0.8,
+              "bill": 0.2
+            }
+          },
+          {
+            "title": "Lands somewhere else",
+            "text": "Your second turn goes to replica B. Your cache is sitting on replica A.",
+            "focus": [
+              "b"
+            ],
+            "flows": [
+              "toB"
+            ],
+            "states": {
+              "b": "busy",
+              "cache": "off"
+            },
+            "levels": {
+              "cache": 0.8,
+              "bill": 0.2
+            }
+          },
+          {
+            "title": "Cold start, full price",
+            "text": "Replica B has nothing cached, so the whole prompt is billed again.",
+            "focus": [
+              "bill",
+              "b"
+            ],
+            "flows": [
+              "pay"
+            ],
+            "states": {
+              "b": "bad",
+              "bill": "bad",
+              "cache": "off"
+            },
+            "levels": {
+              "cache": 0.8,
+              "bill": 0.9
+            },
+            "say": {
+              "actor": "b",
+              "text": "Never seen this session"
+            }
+          }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": {
+        "note": "Pi sends the session file's id as the cache key plus provider-specific headers, clamped to 64 characters, and gives side requests a fresh id.",
+        "highlight": [
+          "key"
+        ],
+        "missing": []
+      },
+      "opencode": {
+        "note": "Opencode sends the session id as the cache key and affinity headers, with parent-session headers for helpers. Side requests keep the same id, so they are not separated.",
+        "highlight": [
+          "key",
+          "harness"
+        ],
+        "missing": []
+      },
+      "codex": {
+        "note": "Codex shares one session id across the main session, its helpers and forks, adds a routing token within a turn, and over a live connection can send only the new items.",
+        "highlight": [
+          "key",
+          "lb"
+        ],
+        "missing": []
+      }
+    }
+  },
+  "transcript-carried-system-prompt": {
+    "simple": {
+      "oneLiner": "The instructions and tool list live inside the chat, and changes are added at the end.",
+      "eli5": "Instead of reprinting the rulebook every time a rule changes, the class keeps one rulebook and staples a 'new rule' page to the back. The front pages never change.",
+      "plain": "Most harnesses rebuild the system prompt and tool list before every request. If anything in them changes, like a plugin adding tools mid-session, the top of the request changes and the whole cache is lost. Here the system prompt, split into named sections, and the tool declarations are stored as the first message of the transcript. Later changes are appended as small update messages: 'tools added', 'this section now says'. The top stays the same, so the cache keeps working. Replaying the transcript rebuilds the current instructions exactly, which also makes resumed sessions behave as recorded.",
+      "terms": [
+        {
+          "term": "Transcript",
+          "meaning": "The saved, ordered list of every message in the session."
+        },
+        {
+          "term": "Delta",
+          "meaning": "A small change note, instead of a full new copy."
+        }
+      ]
+    },
+    "actors": [
+      {
+        "id": "sys",
+        "prop": "prompt",
+        "label": "System message",
+        "at": [
+          0,
+          0
+        ],
+        "note": "The first transcript item: prompt sections and the starting tools."
+      },
+      {
+        "id": "tools",
+        "prop": "tool",
+        "label": "Starting tools",
+        "at": [
+          0,
+          2
+        ],
+        "note": "The tools declared at session start, part of the first message."
+      },
+      {
+        "id": "mcp",
+        "prop": "plugin",
+        "label": "New tool server",
+        "at": [
+          1,
+          4
+        ],
+        "note": "A tool server that connects mid-session and adds three tools."
+      },
+      {
+        "id": "delta",
+        "prop": "message",
+        "label": "Tools added",
+        "at": [
+          3,
+          3
+        ],
+        "note": "A small appended update: these three tools are now available."
+      },
+      {
+        "id": "log",
+        "prop": "log",
+        "label": "Transcript",
+        "at": [
+          3,
+          1
+        ],
+        "note": "Head first, then messages, then any update notes, in order."
+      },
+      {
+        "id": "provider",
+        "prop": "provider",
+        "label": "Provider",
+        "at": [
+          5,
+          2
+        ],
+        "note": "Reads the transcript and checks its cache from the top."
+      },
+      {
+        "id": "cache",
+        "prop": "cache",
+        "label": "Prompt cache",
+        "at": [
+          6,
+          0
+        ],
+        "level": 0.8,
+        "note": "The cached start of the transcript."
+      }
+    ],
+    "flows": [
+      {
+        "id": "head",
+        "from": "sys",
+        "to": "log",
+        "label": "head",
+        "kind": "data"
+      },
+      {
+        "id": "tl",
+        "from": "tools",
+        "to": "log",
+        "label": "tools",
+        "kind": "data"
+      },
+      {
+        "id": "connect",
+        "from": "mcp",
+        "to": "delta",
+        "label": "3 new tools",
+        "kind": "data"
+      },
+      {
+        "id": "append",
+        "from": "delta",
+        "to": "log",
+        "label": "appended",
+        "kind": "data"
+      },
+      {
+        "id": "send",
+        "from": "log",
+        "to": "provider",
+        "label": "request",
+        "kind": "request"
+      },
+      {
+        "id": "hit",
+        "from": "cache",
+        "to": "provider",
+        "label": "prefix hit",
+        "kind": "result"
+      },
+      {
+        "id": "rewrite",
+        "from": "mcp",
+        "to": "tools",
+        "label": "rewrite list",
+        "kind": "data"
+      }
+    ],
+    "scenarios": [
+      {
+        "id": "normal",
+        "title": "How it works",
+        "kind": "normal",
+        "steps": [
+          {
+            "title": "Head of the transcript",
+            "text": "The session starts with one system message holding the prompt sections and the starting tools.",
+            "show": [
+              "sys",
+              "tools",
+              "log"
+            ],
+            "focus": [
+              "sys",
+              "tools"
+            ],
+            "flows": [
+              "head",
+              "tl"
+            ]
+          },
+          {
+            "title": "Cached from the top",
+            "text": "After a few turns, the provider has cached the head and the early messages.",
+            "show": [
+              "provider",
+              "cache"
+            ],
+            "focus": [
+              "cache"
+            ],
+            "flows": [
+              "send",
+              "hit"
+            ],
+            "states": {
+              "cache": "ok"
+            },
+            "levels": {
+              "cache": 0.8
+            }
+          },
+          {
+            "title": "New tools arrive",
+            "text": "Mid-session, a tool server connects and adds three tools.",
+            "show": [
+              "mcp"
+            ],
+            "focus": [
+              "mcp"
+            ],
+            "states": {
+              "mcp": "busy"
+            },
+            "levels": {
+              "cache": 0.8
+            }
+          },
+          {
+            "title": "Append, don't rewrite",
+            "text": "The harness appends a 'tools added' note at the end. The head is left exactly as it was.",
+            "show": [
+              "delta"
+            ],
+            "focus": [
+              "delta",
+              "log"
+            ],
+            "flows": [
+              "connect",
+              "append"
+            ],
+            "states": {
+              "mcp": "ok",
+              "delta": "ok"
+            },
+            "levels": {
+              "cache": 0.8
+            },
+            "say": {
+              "actor": "delta",
+              "text": "Added: 3 database tools"
+            }
+          },
+          {
+            "title": "Cache still hits",
+            "text": "The top of the request is unchanged, so the cached prefix is reused and the model can use the new tools.",
+            "focus": [
+              "provider",
+              "cache"
+            ],
+            "flows": [
+              "send",
+              "hit"
+            ],
+            "states": {
+              "cache": "ok",
+              "provider": "ok"
+            },
+            "levels": {
+              "cache": 0.9
+            }
+          }
+        ]
+      },
+      {
+        "id": "broken",
+        "title": "Without it",
+        "kind": "failure",
+        "steps": [
+          {
+            "title": "Prompt rebuilt each time",
+            "text": "The usual design rebuilds the prompt and tool list at the top of every request.",
+            "show": [
+              "sys",
+              "tools",
+              "log",
+              "provider",
+              "cache"
+            ],
+            "focus": [
+              "sys",
+              "tools"
+            ],
+            "flows": [
+              "send",
+              "hit"
+            ],
+            "states": {
+              "cache": "ok"
+            },
+            "levels": {
+              "cache": 0.8
+            }
+          },
+          {
+            "title": "Top changes",
+            "text": "When the new tool server connects, its tools are written into the list at the top.",
+            "show": [
+              "mcp"
+            ],
+            "focus": [
+              "mcp",
+              "tools"
+            ],
+            "flows": [
+              "rewrite"
+            ],
+            "states": {
+              "tools": "bad"
+            },
+            "levels": {
+              "cache": 0.8
+            }
+          },
+          {
+            "title": "Whole cache lost",
+            "text": "Everything after the changed list no longer matches. The full conversation is billed again.",
+            "focus": [
+              "cache",
+              "provider"
+            ],
+            "flows": [
+              "send"
+            ],
+            "states": {
+              "tools": "bad",
+              "cache": "bad"
+            },
+            "levels": {
+              "cache": 0.05
+            },
+            "say": {
+              "actor": "cache",
+              "text": "Prefix changed: full miss"
+            }
+          }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": {
+        "note": "Pi stores a system message with named sections and tool additions and removals, appends changes, and collapses them into one head for models that cannot take system messages mid-conversation.",
+        "highlight": [
+          "sys",
+          "delta"
+        ],
+        "missing": []
+      },
+      "opencode": {
+        "note": "Only opencode's newer design does this: a frozen baseline per context epoch plus appended updates. The older design rebuilds the prompt every step.",
+        "highlight": [
+          "delta"
+        ],
+        "missing": []
+      },
+      "codex": {
+        "note": "Codex partly does this: the base prompt is a fixed first input item with a stable id, and new tools and instruction changes are appended as update items.",
+        "highlight": [
+          "sys",
+          "delta"
+        ],
+        "missing": []
+      }
+    }
+  }
+}

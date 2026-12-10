@@ -1,0 +1,1122 @@
+{
+  "stage:prompting": {
+    "simple": {
+      "oneLiner": "Everything the harness tells the model before and around your message.",
+      "eli5": "Before a new helper starts work, someone hands them a short briefing, the house rules and a list of tools. The harness does the same for the model every time you send a message.",
+      "plain": "The model only knows what is in front of it. So before each request the harness builds a stack of text: a short base prompt, notes from each loaded tool, your project's rules files such as AGENTS.md, a menu of skills, and then your message. Prompting is about building that stack well. Keep the standing part small, because it is paid for on every request. Fence each piece so the model knows where it came from. Put changing facts outside the stable part so the cache keeps working.",
+      "terms": [
+        { "term": "System prompt", "meaning": "The standing instructions the harness sends before your message on every request." },
+        { "term": "AGENTS.md", "meaning": "A plain text file in your project with rules for coding agents, like a note on the fridge." },
+        { "term": "Context", "meaning": "Everything the model can see in one request: instructions, history and your message." }
+      ]
+    },
+    "zones": [
+      { "id": "local", "label": "Your computer", "from": [0, 0], "to": [4, 4], "tone": "local" },
+      { "id": "cloud", "label": "AI provider", "from": [6, 1], "to": [6, 3], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 3], "note": "You type a request: fix the failing login test." },
+      { "id": "base", "prop": "prompt", "label": "Base prompt", "at": [1, 0], "note": "The harness's own short briefing, the same on every request." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [2, 2], "note": "The program that collects every piece of text and stacks it in order." },
+      { "id": "rules", "prop": "book", "label": "AGENTS.md", "at": [3, 0], "note": "Your project's rules file, read from disk and added to the stack." },
+      { "id": "skills", "prop": "checklist", "label": "Skill menu", "at": [3, 4], "note": "Names and one-line descriptions of skills; the full text waits on disk." },
+      { "id": "desk", "prop": "context", "label": "Context", "at": [4, 2], "level": 0, "note": "The finished stack: everything the model will read for this request." },
+      { "id": "model", "prop": "model", "label": "Model", "at": [6, 2], "note": "The AI model at the provider, which reads the stack and answers." }
+    ],
+    "flows": [
+      { "id": "ask", "from": "you", "to": "harness", "label": "your request", "kind": "request" },
+      { "id": "baseIn", "from": "base", "to": "harness", "label": "house rules", "kind": "data" },
+      { "id": "rulesIn", "from": "rules", "to": "harness", "label": "project rules", "kind": "data" },
+      { "id": "skillsIn", "from": "skills", "to": "harness", "label": "skill names", "kind": "data" },
+      { "id": "pack", "from": "harness", "to": "desk", "label": "fenced stack", "kind": "data" },
+      { "id": "send", "from": "desk", "to": "model", "label": "one request", "kind": "request" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "You ask", "text": "You type: fix the failing login test. The harness catches the message before the model sees anything.",
+            "show": ["you", "harness"], "focus": ["you"], "flows": ["ask"], "states": { "harness": "busy" },
+            "say": { "actor": "you", "text": "Fix the failing login test" } },
+          { "title": "Start with a short base", "text": "The harness starts the stack with its own base prompt: who it is and a few rules that always apply.",
+            "show": ["base"], "focus": ["base"], "flows": ["baseIn"], "states": { "harness": "busy" } },
+          { "title": "Add project rules", "text": "It reads your AGENTS.md from disk and adds it, fenced with its file path so the model knows where the rules came from.",
+            "show": ["rules"], "focus": ["rules"], "flows": ["rulesIn"], "states": { "harness": "busy" } },
+          { "title": "Add a skill menu", "text": "It adds only the names and short descriptions of your skills. The model can open one later if it needs it.",
+            "show": ["skills"], "focus": ["skills"], "flows": ["skillsIn"], "states": { "harness": "busy" } },
+          { "title": "Stack it up", "text": "All pieces land in the context in a fixed order, with your message last.",
+            "show": ["desk"], "focus": ["desk"], "flows": ["pack"], "levels": { "desk": 0.5 }, "states": { "harness": "ok" } },
+          { "title": "The model reads it", "text": "The whole stack goes to the model as one request. It now knows the rules, the tools and your task.",
+            "show": ["model"], "focus": ["model"], "flows": ["send"], "levels": { "desk": 0.5 }, "states": { "model": "busy" } }
+        ]
+      },
+      {
+        "id": "pileup", "title": "When it piles up", "kind": "failure",
+        "steps": [
+          { "title": "A fix becomes a rule", "text": "The model misbehaves once, so someone adds a line to the base prompt. Then another, and another.",
+            "show": ["base", "harness", "desk", "model"], "focus": ["base"], "flows": ["baseIn", "pack"], "levels": { "desk": 0.7 }, "states": { "base": "busy" } },
+          { "title": "Paid every time", "text": "Every one of those lines is sent with every request, whether it matters today or not.",
+            "focus": ["desk"], "flows": ["pack", "send"], "levels": { "desk": 0.9 } },
+          { "title": "Stale rules mislead", "text": "A rule names a tool that is not loaded today. The model trusts the rule, reaches for the missing tool and fails.",
+            "focus": ["model"], "flows": ["send"], "levels": { "desk": 0.9 }, "states": { "model": "bad", "base": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "Pi keeps one small prompt for every model, built from tagged sections that tools, docs, project files and skills fill in.", "highlight": ["base", "desk"], "missing": [] },
+      "opencode": { "note": "OpenCode picks a prompt per model family, then appends environment, instruction files and skills.", "highlight": ["harness"], "missing": [] },
+      "codex": { "note": "Codex stores a large prompt per model and sends policy, project rules and time as separate messages with fixed roles.", "highlight": ["base", "rules"], "missing": [] }
+    }
+  },
+  "minimal-system-prompt": {
+    "simple": {
+      "oneLiner": "Keep the standing instructions short and let tools and docs carry the details.",
+      "eli5": "On your first day at a job, you get two house rules and a shelf of manuals, not a hundred-page speech. You read a manual only when you need it.",
+      "plain": "The system prompt is the briefing the harness sends before your message, and it is sent again on every request. Each line costs money and time every time. Rules written to fix one model's habit also go stale when the model changes, and a rule that names a missing tool misleads. So the core stays tiny: an opening line and the few rules that always apply. Each tool brings its own short note, and long reference text lives in documents the model opens only when a task needs them.",
+      "terms": [
+        { "term": "System prompt", "meaning": "The standing instructions sent before your message on every request." },
+        { "term": "Token", "meaning": "A small chunk of text, about three quarters of a word. Models read and bill by tokens." }
+      ]
+    },
+    "actors": [
+      { "id": "core", "prop": "prompt", "label": "Core prompt", "at": [0, 1], "note": "A short opening and a couple of rules that always apply." },
+      { "id": "tools", "prop": "tool", "label": "Tools", "at": [0, 3], "note": "Each loaded tool adds its own short usage note." },
+      { "id": "desk", "prop": "context", "label": "Context", "at": [2, 2], "level": 0, "note": "What the model sees on this request." },
+      { "id": "cost", "prop": "budget", "label": "Cost per request", "at": [4, 0], "level": 0, "note": "Every standing line is paid for again on every request." },
+      { "id": "model", "prop": "model", "label": "Model", "at": [5, 2], "note": "The AI model that reads the context." },
+      { "id": "docs", "prop": "book", "label": "Docs", "at": [4, 4], "note": "Long reference text the model opens only when a task needs it." }
+    ],
+    "flows": [
+      { "id": "coreIn", "from": "core", "to": "desk", "label": "two rules", "kind": "data" },
+      { "id": "toolIn", "from": "tools", "to": "desk", "label": "tool notes", "kind": "data" },
+      { "id": "send", "from": "desk", "to": "model", "label": "every request", "kind": "request" },
+      { "id": "open", "from": "model", "to": "docs", "label": "read on demand", "kind": "request" },
+      { "id": "docText", "from": "docs", "to": "model", "label": "doc text", "kind": "result" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "A tiny core", "text": "The harness starts with a short core: who the model is working for and a few rules that always apply.",
+            "show": ["core", "desk"], "focus": ["core"], "flows": ["coreIn"], "levels": { "desk": 0.15 } },
+          { "title": "Tools add their notes", "text": "Each loaded tool adds its own one-line note. A tool that is not loaded adds nothing.",
+            "show": ["tools"], "focus": ["tools"], "flows": ["toolIn"], "levels": { "desk": 0.25 } },
+          { "title": "Sent every time", "text": "This text rides along with every request, so keeping it small keeps every request cheap.",
+            "show": ["model", "cost"], "focus": ["cost"], "flows": ["send"], "levels": { "desk": 0.25, "cost": 0.2 }, "states": { "model": "busy" } },
+          { "title": "Docs wait on the shelf", "text": "Long how-to text sits in a document. The prompt only says where it is.",
+            "show": ["docs"], "focus": ["docs"], "levels": { "desk": 0.25, "cost": 0.2 } },
+          { "title": "Opened when needed", "text": "You ask how to write an extension, so the model opens that doc. Other requests never pay for it.",
+            "focus": ["model", "docs"], "flows": ["open", "docText"], "levels": { "desk": 0.4, "cost": 0.2 }, "states": { "model": "ok", "docs": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "When it piles up", "kind": "failure",
+        "steps": [
+          { "title": "Every fix adds a rule", "text": "A model misbehaves once, so someone adds a rule. Then another. One harness's prompt grew about four times this way.",
+            "show": ["core", "desk", "cost", "model"], "focus": ["core"], "flows": ["coreIn"], "levels": { "desk": 0.6, "cost": 0.5 }, "states": { "core": "busy" } },
+          { "title": "Paid on every request", "text": "Every rule is sent again with every message, even ones that do not matter today.",
+            "focus": ["cost"], "flows": ["send"], "levels": { "desk": 0.85, "cost": 0.9 } },
+          { "title": "Rules outlive the model", "text": "A newer model never had the old habit, but the rule stays and keeps pushing it around.",
+            "focus": ["core"], "flows": ["send"], "levels": { "desk": 0.85, "cost": 0.9 }, "states": { "core": "bad" } },
+          { "title": "A rule names a missing tool", "text": "One rule mentions a tool that is not loaded. The model reaches for it anyway and the call fails.",
+            "show": ["tools"], "focus": ["model"], "flows": ["send"], "levels": { "desk": 0.85, "cost": 0.9 }, "states": { "model": "bad", "tools": "off" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "Pi's default prompt is about 680 tokens: an opening, a few rules, and tagged sections that tools, docs and skills fill in. Much of it is a map to docs.", "highlight": ["core", "docs"], "missing": [] },
+      "opencode": { "note": "Older OpenCode builds used long prompts per model family, dozens to over a hundred lines. The newer build starts from a short base plus tool guidance.", "highlight": ["core"], "missing": [] },
+      "codex": { "note": "Codex goes the other way: about five thousand tokens of standing prompt per model, kept in check by dropping sections for disabled tools and moving policy into separate messages.", "highlight": ["core", "cost"], "missing": [] }
+    },
+    "numbers": [
+      { "label": "Standing prompt size", "unit": "tokens", "values": { "pi": 680, "codex": 5000 },
+        "note": "Rough size of the default prompt each harness sends before your message." }
+    ]
+  },
+  "dynamic-tool-guidelines": {
+    "simple": {
+      "oneLiner": "The usage rules are built from the tools actually loaded, so they never mention missing ones.",
+      "eli5": "Each tool in a toolbox has a small tag tied to it saying how to use it. When you pack the box, the tags come along. Leave a tool at home and its tag stays home too.",
+      "plain": "A model needs short tips on how to use its tools, such as prefer the read tool over printing a file in the shell. If those tips are written once by hand, they drift: they mention tools that are switched off or miss new ones from plugins. Then the model reaches for tools that are not there. Instead, each tool carries its own tip. Before every request the harness collects tips only from the tools that are loaded, removes duplicates, and writes the rules list from them.",
+      "terms": [
+        { "term": "Tool", "meaning": "An action the model can ask the harness to run, like reading a file or running a command." },
+        { "term": "Extension", "meaning": "An add-on that gives the harness new tools without changing its code." }
+      ]
+    },
+    "actors": [
+      { "id": "read", "prop": "tool", "label": "Read tool", "at": [0, 0], "note": "Loaded today, and it carries its own usage tip." },
+      { "id": "shell", "prop": "terminal", "label": "Shell tool", "at": [0, 2], "note": "Switched off in this session, so it should not appear in the rules." },
+      { "id": "ext", "prop": "plugin", "label": "Extension tool", "at": [0, 4], "note": "A tool added by a plugin, with its own tip." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [2, 2], "note": "Collects tips from loaded tools and writes the rules list." },
+      { "id": "rules", "prop": "checklist", "label": "Rules list", "at": [4, 2], "note": "The tool rules part of the prompt, rebuilt for each request." },
+      { "id": "model", "prop": "model", "label": "Model", "at": [6, 2], "note": "Reads the rules and picks which tool to call." }
+    ],
+    "flows": [
+      { "id": "readTip", "from": "read", "to": "harness", "label": "own tip", "kind": "data" },
+      { "id": "extTip", "from": "ext", "to": "harness", "label": "own tip", "kind": "data" },
+      { "id": "build", "from": "harness", "to": "rules", "label": "build list", "kind": "data" },
+      { "id": "send", "from": "rules", "to": "model", "label": "tool rules", "kind": "request" },
+      { "id": "tryShell", "from": "model", "to": "shell", "label": "call shell", "kind": "request" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Tools carry their tips", "text": "Each tool comes with a one-line tip on how to use it. Today the shell tool is switched off.",
+            "show": ["read", "shell", "ext", "harness"], "focus": ["read", "ext"], "states": { "shell": "off" } },
+          { "title": "Collect from loaded tools", "text": "The harness gathers tips only from tools that are loaded: the read tool and the extension tool.",
+            "focus": ["harness"], "flows": ["readTip", "extTip"], "states": { "shell": "off", "harness": "busy" } },
+          { "title": "Write the list", "text": "It writes the rules list from those tips. If two tools give the same tip, it appears once.",
+            "show": ["rules"], "focus": ["rules"], "flows": ["build"], "states": { "shell": "off", "rules": "ok" } },
+          { "title": "Model sees real tools", "text": "The model reads rules about tools it really has, so it picks the read tool.",
+            "show": ["model"], "focus": ["model"], "flows": ["send"], "states": { "shell": "off", "model": "ok" },
+            "say": { "actor": "model", "text": "I will use the read tool." } }
+        ]
+      },
+      {
+        "id": "broken", "title": "With a fixed list", "kind": "failure",
+        "steps": [
+          { "title": "Written once by hand", "text": "The rules list was written months ago. It says: use the shell to list files. Today the shell is off.",
+            "show": ["read", "shell", "ext", "harness", "rules", "model"], "focus": ["rules"], "states": { "shell": "off", "rules": "busy" } },
+          { "title": "Model trusts the list", "text": "The model reads the old rule and decides to list files with the shell.",
+            "focus": ["model"], "flows": ["send"], "states": { "shell": "off" } },
+          { "title": "The call fails", "text": "The shell is not loaded, so the call fails and a turn is wasted. The new extension tool was never mentioned either.",
+            "focus": ["shell", "model"], "flows": ["tryShell"], "states": { "shell": "bad", "model": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "Pi rebuilds the rules on every request: the shell rule, then each tool's tips, then extension tips, then general rules. Hidden tools add nothing.", "highlight": ["rules", "ext"], "missing": [] },
+      "opencode": { "note": "Only OpenCode's newer build renders shell, write and edit tips when those tools are present. Older builds hard-code tool advice in each model family's prompt.", "highlight": ["rules"], "missing": [] },
+      "codex": { "note": "Codex works backwards: its fixed prompt talks about its tools, and when the plan tool is off it deletes the matching sections by their headings.", "highlight": ["harness"], "missing": [] }
+    }
+  },
+  "context-file-hierarchy": {
+    "simple": {
+      "oneLiner": "Rules files from your home folder down to your current folder are stacked, most specific last.",
+      "eli5": "A school has rules for everyone, your classroom has extra rules, and your table has a few more. You follow all of them, and the closest one wins when they disagree.",
+      "plain": "Projects keep rules for agents in plain files named AGENTS.md or CLAUDE.md. A big repository can have one at the top and more in subfolders, and you can keep personal rules in your home folder. The harness walks from your current folder up toward the top, collects each rules file, and stacks them from general to specific so the closest rules come last and win. It fences each file so its headings do not blur into the harness's own text, and it must avoid reading the same file twice.",
+      "terms": [
+        { "term": "AGENTS.md", "meaning": "A plain text file of rules for coding agents, kept in a project folder." },
+        { "term": "Ancestor folder", "meaning": "Any folder above the one you are in, up to the top of the disk." }
+      ]
+    },
+    "zones": [
+      { "id": "disk", "label": "Your disk", "from": [0, 0], "to": [1, 4], "tone": "local" }
+    ],
+    "actors": [
+      { "id": "global", "prop": "book", "label": "Personal rules", "at": [1, 0], "note": "Your own rules file in your home folder, used in every project." },
+      { "id": "repo", "prop": "book", "label": "Repo AGENTS.md", "at": [1, 2], "note": "Rules at the top of the repository, for the whole project." },
+      { "id": "local", "prop": "book", "label": "Folder AGENTS.md", "at": [1, 4], "note": "Rules in the web folder you are working in." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [3, 2], "note": "Walks up the folders, collects files and stacks them in order." },
+      { "id": "desk", "prop": "context", "label": "Prompt", "at": [5, 2], "level": 0, "note": "Where the stacked rules end up, each fenced with its path." },
+      { "id": "model", "prop": "model", "label": "Model", "at": [6, 4], "note": "Reads all the rules, with the closest ones last." }
+    ],
+    "flows": [
+      { "id": "gLocal", "from": "local", "to": "harness", "label": "closest", "kind": "data" },
+      { "id": "gRepo", "from": "repo", "to": "harness", "label": "repo-wide", "kind": "data" },
+      { "id": "gGlobal", "from": "global", "to": "harness", "label": "personal", "kind": "data" },
+      { "id": "pack", "from": "harness", "to": "desk", "label": "general to specific", "kind": "data" },
+      { "id": "send", "from": "desk", "to": "model", "label": "rules", "kind": "request" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Start in your folder", "text": "You open the agent in the web folder of a big repository. That folder has its own AGENTS.md.",
+            "show": ["local", "harness"], "focus": ["local"], "flows": ["gLocal"], "states": { "harness": "busy" } },
+          { "title": "Walk up the folders", "text": "The harness walks up toward the repository top and finds the project-wide AGENTS.md.",
+            "show": ["repo"], "focus": ["repo"], "flows": ["gRepo"], "states": { "harness": "busy" } },
+          { "title": "Add personal rules", "text": "It also reads your personal rules file from your home folder.",
+            "show": ["global"], "focus": ["global"], "flows": ["gGlobal"], "states": { "harness": "busy" } },
+          { "title": "Stack general to specific", "text": "Files go in from general to specific, so the folder's rules come last and win. Each one is fenced with its file path.",
+            "show": ["desk"], "focus": ["desk"], "flows": ["pack"], "levels": { "desk": 0.5 }, "states": { "harness": "ok" } },
+          { "title": "The model follows them", "text": "The model reads every layer and knows which rule came from where.",
+            "show": ["model"], "focus": ["model"], "flows": ["send"], "levels": { "desk": 0.5 }, "states": { "model": "ok" } }
+        ]
+      },
+      {
+        "id": "stale", "title": "When rules change", "kind": "failure",
+        "steps": [
+          { "title": "Read once at start", "text": "The session starts and the harness reads all rules files once.",
+            "show": ["global", "repo", "local", "harness", "desk", "model"], "focus": ["harness"], "flows": ["gLocal", "gRepo", "gGlobal", "pack"], "levels": { "desk": 0.5 } },
+          { "title": "You edit the rules", "text": "An hour later you add a line to the folder's AGENTS.md: use pnpm, not npm.",
+            "focus": ["local"], "levels": { "desk": 0.5 }, "states": { "local": "busy" } },
+          { "title": "The old copy is sent", "text": "The harness still sends the copy it read at start. The model never sees your new line.",
+            "focus": ["desk", "model"], "flows": ["send"], "levels": { "desk": 0.5 }, "states": { "local": "bad", "model": "bad" },
+            "say": { "actor": "model", "text": "Running npm install" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "Pi reads a personal folder plus every folder above you, fences each file with its path, and takes the snapshot once at session start.", "highlight": ["global", "desk"], "missing": [] },
+      "opencode": { "note": "OpenCode uses the first matching filename for the whole walk, and attaches nested rules files later when the model reads files in that folder.", "highlight": ["local"], "missing": [] },
+      "codex": { "note": "Codex stops at the project root, shares one 32 KiB budget across all files, skips project files in untrusted folders, and re-reads them before every request.", "highlight": ["repo", "desk"], "missing": [] }
+    },
+    "numbers": [
+      { "label": "Rules file size budget", "unit": "KB", "values": { "pi": null, "codex": 32 },
+        "note": "Codex cuts all rules files to one shared 32 KiB budget without telling the model; pi has no cap." }
+    ]
+  },
+  "skill-progressive-disclosure": {
+    "simple": {
+      "oneLiner": "The prompt lists skill names only; the model opens a skill's full instructions when a task needs it.",
+      "eli5": "A cookbook has a table of contents. You read the list of recipe names, then turn to the one page you need instead of reading the whole book.",
+      "plain": "A skill is a folder with a SKILL.md file of step-by-step instructions for one kind of job, such as making a PDF. You may have dozens. Pasting them all into every request would waste the context. So the harness puts only a menu in the prompt: each skill's name, a short description and where its file lives. When a task matches, the model opens that one file with its file tool. The menu must name a tool the model really has, or the skills become unreachable.",
+      "terms": [
+        { "term": "Skill", "meaning": "A folder of instructions for one kind of task that the model can load when needed." },
+        { "term": "Context window", "meaning": "The limit on how much text the model can see at once." }
+      ]
+    },
+    "actors": [
+      { "id": "folder", "prop": "folder", "label": "Skills folder", "at": [0, 2], "note": "Dozens of skills on disk, each with its own SKILL.md file." },
+      { "id": "menu", "prop": "checklist", "label": "Skill menu", "at": [2, 2], "note": "Only names, short descriptions and file paths." },
+      { "id": "you", "prop": "user", "label": "You", "at": [2, 4], "note": "You ask for a PDF report." },
+      { "id": "desk", "prop": "context", "label": "Context", "at": [4, 2], "level": 0, "note": "What the model sees. The menu takes only a little room." },
+      { "id": "skill", "prop": "book", "label": "PDF skill", "at": [4, 0], "note": "The full instructions for making PDFs, opened only when needed." },
+      { "id": "model", "prop": "model", "label": "Model", "at": [6, 2], "note": "Reads the menu and decides which skill fits." },
+      { "id": "reader", "prop": "tool", "label": "Read tool", "at": [6, 4], "note": "The file tool the menu tells the model to use." }
+    ],
+    "flows": [
+      { "id": "scan", "from": "folder", "to": "menu", "label": "names only", "kind": "data" },
+      { "id": "menuIn", "from": "menu", "to": "desk", "label": "small menu", "kind": "data" },
+      { "id": "ask", "from": "you", "to": "desk", "label": "make a PDF", "kind": "request" },
+      { "id": "send", "from": "desk", "to": "model", "label": "request", "kind": "request" },
+      { "id": "open", "from": "model", "to": "skill", "label": "read file", "kind": "request" },
+      { "id": "body", "from": "skill", "to": "model", "label": "full steps", "kind": "result" },
+      { "id": "useReader", "from": "model", "to": "reader", "label": "read tool?", "kind": "request" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Many skills on disk", "text": "You have dozens of skills installed. Each is a folder with a SKILL.md of detailed instructions.",
+            "show": ["folder"], "focus": ["folder"] },
+          { "title": "Only the menu goes in", "text": "The harness copies just each skill's name, description and file path into the prompt. That is a few lines per skill.",
+            "show": ["menu", "desk"], "focus": ["menu"], "flows": ["scan", "menuIn"], "levels": { "desk": 0.15 } },
+          { "title": "You ask", "text": "You ask for a PDF report. The model checks the menu and spots the PDF skill.",
+            "show": ["you", "model"], "focus": ["you", "model"], "flows": ["ask", "send"], "levels": { "desk": 0.2 }, "states": { "model": "busy" },
+            "say": { "actor": "you", "text": "Make a PDF report" } },
+          { "title": "Open one skill", "text": "The model reads that one SKILL.md with its file tool. Only now do the full steps enter the context.",
+            "show": ["skill"], "focus": ["skill"], "flows": ["open", "body"], "levels": { "desk": 0.4 }, "states": { "model": "busy" } },
+          { "title": "Follow the steps", "text": "The model follows the skill's steps. The other skills never cost more than their menu line.",
+            "focus": ["model"], "levels": { "desk": 0.4 }, "states": { "model": "ok", "skill": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Hint names a missing tool", "kind": "failure",
+        "steps": [
+          { "title": "Menu says use read", "text": "The menu says: open a skill with the read tool. In this session the read tool is switched off.",
+            "show": ["folder", "menu", "desk", "model", "skill", "reader"], "focus": ["menu", "reader"], "flows": ["menuIn"], "levels": { "desk": 0.2 }, "states": { "reader": "off" } },
+          { "title": "Model follows the hint", "text": "A task matches the PDF skill, so the model tries to open it with the read tool.",
+            "focus": ["model"], "flows": ["useReader"], "levels": { "desk": 0.2 }, "states": { "reader": "off", "model": "busy" } },
+          { "title": "Skill unreachable", "text": "The tool is not there. The skill sits on disk unread, and the model works without its instructions.",
+            "focus": ["skill", "model"], "levels": { "desk": 0.2 }, "states": { "reader": "bad", "model": "bad", "skill": "off" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "Pi adapts the menu hint to whichever file reader is loaded and hides skills meant only for you to start by hand.", "highlight": ["menu", "reader"], "missing": [] },
+      "opencode": { "note": "OpenCode lists skills in the prompt and gives the model a dedicated skill tool that returns the body plus up to ten nearby files.", "highlight": ["skill"], "missing": [] },
+      "codex": { "note": "Codex caps the menu at about two percent of the context window, drops descriptions if it overflows, and tells the model to read the chosen file to the end.", "highlight": ["menu", "desk"], "missing": [] }
+    },
+    "numbers": [
+      { "label": "Skill description limit", "unit": "characters", "values": { "pi": 1024, "opencode": null, "codex": 1024 },
+        "note": "Longest description allowed in the menu. OpenCode has no length check." },
+      { "label": "Skill name limit", "unit": "characters", "values": { "pi": 64, "opencode": null },
+        "note": "Pi follows the skills spec limit; OpenCode has no check." }
+    ]
+  },
+  "prompt-template-expansion": {
+    "simple": {
+      "oneLiner": "Type a short slash command and the harness swaps in a saved, longer message.",
+      "eli5": "It is like a text shortcut on your phone: you type a few letters and a whole sentence appears. Here a short command turns into a full set of instructions.",
+      "plain": "Some requests repeat: review this pull request, triage this issue. Retyping them is slow, and putting them in the system prompt would cost space on every request. A prompt template is a markdown file saved under a name. When you type a slash command such as /review 42, the harness finds the file, fills its blanks with your arguments, and sends the result as your message. It costs nothing until you use it, and it can carry a warning that only matters for that one job.",
+      "terms": [
+        { "term": "Slash command", "meaning": "A word starting with / that you type to trigger a saved action." },
+        { "term": "Argument", "meaning": "A value you type after the command, like 42, that fills a blank in the template." }
+      ]
+    },
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 2], "note": "You type a short command instead of a long request." },
+      { "id": "tpl", "prop": "prompt", "label": "review.md", "at": [2, 0], "note": "A saved template with blanks like $1 for your arguments." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [2, 2], "note": "Finds the template and fills in the blanks." },
+      { "id": "shell", "prop": "terminal", "label": "Shell", "at": [2, 4], "note": "Some templates can run a shell command while expanding." },
+      { "id": "msg", "prop": "message", "label": "Full message", "at": [4, 2], "note": "The expanded text, sent as if you typed it." },
+      { "id": "model", "prop": "model", "label": "Model", "at": [6, 2], "note": "Receives the full request and starts work." }
+    ],
+    "flows": [
+      { "id": "type", "from": "you", "to": "harness", "label": "/review 42", "kind": "request" },
+      { "id": "lookup", "from": "harness", "to": "tpl", "label": "find file", "kind": "request" },
+      { "id": "fill", "from": "tpl", "to": "harness", "label": "template text", "kind": "data" },
+      { "id": "run", "from": "harness", "to": "shell", "label": "run command", "kind": "request" },
+      { "id": "expand", "from": "harness", "to": "msg", "label": "blanks filled", "kind": "data" },
+      { "id": "send", "from": "msg", "to": "model", "label": "your message", "kind": "request" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "You type a shortcut", "text": "You want pull request 42 reviewed with your usual checklist. You type a short command.",
+            "show": ["you", "harness"], "focus": ["you"], "flows": ["type"], "say": { "actor": "you", "text": "/review 42" } },
+          { "title": "Find the template", "text": "The harness looks for review.md in your global and project prompt folders and reads it.",
+            "show": ["tpl"], "focus": ["tpl"], "flows": ["lookup", "fill"], "states": { "harness": "busy" } },
+          { "title": "Fill in the blanks", "text": "Wherever the file says $1, the harness puts 42. Now it is a full review request with your checklist.",
+            "show": ["msg"], "focus": ["msg"], "flows": ["expand"], "states": { "msg": "ok" } },
+          { "title": "Sent as your message", "text": "The model gets the long version as if you had typed it. The template cost nothing until you used it.",
+            "show": ["model"], "focus": ["model"], "flows": ["send"], "states": { "model": "busy" } }
+        ]
+      },
+      {
+        "id": "sidedoor", "title": "A hidden shell line", "kind": "failure",
+        "steps": [
+          { "title": "Template runs a command", "text": "One harness let templates include a shell command whose output is pasted into the message.",
+            "show": ["you", "harness", "tpl", "shell"], "focus": ["tpl"], "flows": ["type", "fill"] },
+          { "title": "No one asks first", "text": "The command runs while the text expands, before the turn starts. The usual permission check never sees it.",
+            "focus": ["shell"], "flows": ["run"], "states": { "shell": "busy" } },
+          { "title": "A side door", "text": "Anything in that line runs with no approval. That harness later dropped the feature from its newer config.",
+            "show": ["msg"], "focus": ["shell"], "flows": ["expand"], "states": { "shell": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "Pi reads markdown templates from global and project folders and supports bash-style arguments such as $1 and $@. Project templates need trust.", "highlight": ["tpl"], "missing": [] },
+      "opencode": { "note": "OpenCode expands markdown commands with arguments, inline shell output and @file mentions, and can run a command as a subtask in a helper agent.", "highlight": ["tpl", "shell"], "missing": [] },
+      "codex": { "note": "Codex now ships only a built-in /init prompt. User templates existed for a while and were replaced by skills.", "highlight": ["msg"], "missing": [] }
+    }
+  },
+  "system-prompt-override": {
+    "simple": {
+      "oneLiner": "You can add to the harness's instructions, swap its base text, or replace everything.",
+      "eli5": "A new job comes with a staff handbook. You can tape a page of your own notes to the back, swap the welcome chapter, or hand over a whole new book.",
+      "plain": "Teams want a different tone, workflow or field of work without changing the harness's code. So harnesses offer levels of control over the system prompt, the standing instructions before your message. Appending adds your lines at the end. Replacing swaps only the harness's base text, while generated parts such as project rules, skills and the working folder still get added. Forcing replaces everything. Plugins can edit named sections, and each sees the previous plugin's edits. Project files that change the prompt need trust, because a repository could use them to inject instructions.",
+      "terms": [
+        { "term": "Append", "meaning": "Add text at the end without removing anything." },
+        { "term": "Plugin hook", "meaning": "A spot where an add-on can change data before the harness uses it." }
+      ]
+    },
+    "actors": [
+      { "id": "team", "prop": "user", "label": "Your team", "at": [0, 2], "note": "Wants the agent to answer tersely and follow house style." },
+      { "id": "append", "prop": "file", "label": "Append file", "at": [2, 0], "note": "Extra lines added at the end of the prompt." },
+      { "id": "base", "prop": "prompt", "label": "Base prompt", "at": [2, 2], "note": "The harness's own opening text." },
+      { "id": "swap", "prop": "prompt", "label": "Replacement file", "at": [2, 4], "note": "Your text that takes the base prompt's place." },
+      { "id": "plug", "prop": "plugin", "label": "Plugin hook", "at": [4, 0], "note": "An add-on that can edit named sections of the prompt." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [4, 2], "note": "Assembles the final prompt from all parts." },
+      { "id": "gen", "prop": "checklist", "label": "Rules + skills", "at": [4, 4], "note": "Generated sections: project rules, skill menu, working folder." },
+      { "id": "req", "prop": "context", "label": "Request", "at": [6, 2], "level": 0, "note": "What the model receives." }
+    ],
+    "flows": [
+      { "id": "baseIn", "from": "base", "to": "harness", "label": "base", "kind": "data" },
+      { "id": "genIn", "from": "gen", "to": "harness", "label": "generated parts", "kind": "data" },
+      { "id": "write", "from": "team", "to": "append", "label": "house style", "kind": "data" },
+      { "id": "appIn", "from": "append", "to": "harness", "label": "added last", "kind": "data" },
+      { "id": "swapIn", "from": "swap", "to": "harness", "label": "replaces base", "kind": "data" },
+      { "id": "plugIn", "from": "plug", "to": "harness", "label": "edit section", "kind": "control" },
+      { "id": "out", "from": "harness", "to": "req", "label": "final prompt", "kind": "request" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "The default build", "text": "Normally the harness combines its base prompt with generated parts: project rules, the skill menu and the working folder.",
+            "show": ["base", "gen", "harness", "req"], "focus": ["harness"], "flows": ["baseIn", "genIn", "out"], "levels": { "req": 0.4 } },
+          { "title": "Append your lines", "text": "Your team writes house-style notes in an append file. They go at the end; nothing else changes.",
+            "show": ["team", "append"], "focus": ["append"], "flows": ["write", "appIn", "out"], "levels": { "req": 0.45 } },
+          { "title": "Swap the base", "text": "A replacement file takes the base prompt's place. Project rules, skills and folder info are still added.",
+            "show": ["swap"], "focus": ["swap"], "flows": ["swapIn", "genIn", "out"], "levels": { "req": 0.45 }, "states": { "base": "off" } },
+          { "title": "Plugins edit sections", "text": "A plugin can change one named section. The next plugin sees that edit, so they do not undo each other.",
+            "show": ["plug"], "focus": ["plug"], "flows": ["plugIn", "out"], "levels": { "req": 0.45 }, "states": { "base": "off", "req": "ok" } }
+        ]
+      },
+      {
+        "id": "late", "title": "Forced prompt sent late", "kind": "failure",
+        "steps": [
+          { "title": "Plugin forces a prompt", "text": "A plugin wants to replace the whole prompt with its own text.",
+            "show": ["base", "plug", "harness", "req"], "focus": ["plug"], "flows": ["plugIn"], "levels": { "req": 0.4 } },
+          { "title": "Sent as an update", "text": "The harness keeps the original at the top and sends the new prompt later as a mid-conversation update.",
+            "focus": ["req"], "flows": ["baseIn", "out"], "levels": { "req": 0.6 }, "states": { "base": "busy" } },
+          { "title": "Original stays in charge", "text": "On some models the first instructions still win. The forced prompt is ignored.",
+            "focus": ["req"], "levels": { "req": 0.6 }, "states": { "req": "bad", "plug": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "Pi offers three levels: an append file, a replacement file that keeps generated sections, and a plugin that forces the whole prompt. Plugin edits chain, and project files need trust.", "highlight": ["append", "swap", "plug"], "missing": [] },
+      "opencode": { "note": "In OpenCode a custom agent's prompt replaces the model family's prompt, while environment, instruction files and skills are still added. Plugins can transform the text.", "highlight": ["swap", "gen"], "missing": [] },
+      "codex": { "note": "Codex lets config replace the model's prompt, though it strongly discourages it, and adds your extra instructions as a separate developer message. There is no plugin hook.", "highlight": ["swap", "append"], "missing": ["plug"] }
+    }
+  },
+  "self-documentation-pointer": {
+    "simple": {
+      "oneLiner": "The prompt holds a map to the harness's own manuals, opened only when you ask about it.",
+      "eli5": "A new worker gets a card saying where the manuals are kept. They do not read every manual on day one; they walk to the shelf when someone asks a question about the machine.",
+      "plain": "People ask the agent to extend the harness itself: add a provider, write an extension, change a setting. The model has never seen this harness's code, so without help it invents functions that do not exist. Pasting all the docs into every request would be costly. Instead the prompt holds a short map: for extensions read this file, for themes read that one, using full paths. The model opens the right document only when your question is about the harness, and reads it completely.",
+      "terms": [
+        { "term": "Docs", "meaning": "Written guides that explain how a program works and how to change it." },
+        { "term": "API", "meaning": "The set of functions and settings a program offers to code that extends it." }
+      ]
+    },
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 3], "note": "You ask the agent to write an extension for the harness." },
+      { "id": "map", "prop": "prompt", "label": "Docs map", "at": [1, 0], "note": "A short list in the prompt: topic, then the file to read." },
+      { "id": "model", "prop": "model", "label": "Model", "at": [3, 2], "note": "Has never seen this harness's code before." },
+      { "id": "docs", "prop": "book", "label": "Extension docs", "at": [5, 0], "note": "The harness's real guide to writing extensions." },
+      { "id": "code", "prop": "editor", "label": "Your extension", "at": [5, 4], "note": "The code the model writes for you." }
+    ],
+    "flows": [
+      { "id": "mapIn", "from": "map", "to": "model", "label": "where docs live", "kind": "data" },
+      { "id": "ask", "from": "you", "to": "model", "label": "write extension", "kind": "request" },
+      { "id": "read", "from": "model", "to": "docs", "label": "open doc", "kind": "request" },
+      { "id": "docText", "from": "docs", "to": "model", "label": "real API", "kind": "result" },
+      { "id": "write", "from": "model", "to": "code", "label": "code", "kind": "data" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "A map in the prompt", "text": "The prompt carries a short map of topics and file paths. Only the paths, not the docs themselves.",
+            "show": ["map", "model"], "focus": ["map"], "flows": ["mapIn"] },
+          { "title": "You ask about the harness", "text": "You ask for an extension. The question is about the harness itself, so the map applies.",
+            "show": ["you"], "focus": ["you"], "flows": ["ask"], "states": { "model": "busy" }, "say": { "actor": "you", "text": "Write me an extension" } },
+          { "title": "Open the right doc", "text": "The model follows the map to the extension guide and reads it all the way through.",
+            "show": ["docs"], "focus": ["docs"], "flows": ["read", "docText"], "states": { "model": "busy", "docs": "ok" } },
+          { "title": "Code that fits", "text": "The model writes the extension using the real functions from the guide.",
+            "show": ["code"], "focus": ["code"], "flows": ["write"], "states": { "code": "ok", "model": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Without the map", "kind": "failure",
+        "steps": [
+          { "title": "No pointer", "text": "This time the prompt says nothing about where the harness's docs are.",
+            "show": ["you", "model"], "focus": ["you"], "flows": ["ask"], "say": { "actor": "you", "text": "Write me an extension" } },
+          { "title": "The model guesses", "text": "The model has never seen this harness's code, so it fills the gaps from guesswork.",
+            "focus": ["model"], "states": { "model": "busy" } },
+          { "title": "Made-up functions", "text": "It writes code that calls functions the harness does not have. The extension fails to load.",
+            "show": ["code"], "focus": ["code"], "flows": ["write"], "states": { "code": "bad", "model": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "Pi's prompt has a docs section with a thirteen-topic map using full paths, about 45 percent of its default prompt, used only when you ask about pi.", "highlight": ["map"], "missing": [] },
+      "opencode": { "note": "OpenCode points some models at its docs website and ships a built-in skill with the real config schemas.", "highlight": ["docs"], "missing": [] },
+      "codex": { "note": "Codex has no docs section in its prompt. It bundles system skills instead, one of which teaches Codex about itself.", "highlight": ["docs"], "missing": ["map"] }
+    }
+  },
+  "harness-identity": {
+    "simple": {
+      "oneLiner": "Tell the model which harness it is running in, without telling it to be someone else.",
+      "eli5": "A chef visiting a new kitchen is told: this is Maria's kitchen, the knives are in the left drawer. Nobody tells the chef to forget their own name.",
+      "plain": "Models are often trained inside one particular agent app and pick up its habits, like calling that app's special edit tool. Dropped into a different harness, they reach for tools that are not there. So the prompt says plainly which harness this is, which tells the model which tools and conventions apply. What it should not do is override the model's own identity, such as you are not Claude. One harness tried that and reverted it within eleven days because it confused models.",
+      "terms": [
+        { "term": "Harness", "meaning": "The program around the model that runs tools, stores history and builds prompts." },
+        { "term": "Identity line", "meaning": "One sentence in the prompt saying where the model is running." }
+      ]
+    },
+    "actors": [
+      { "id": "line", "prop": "prompt", "label": "Identity line", "at": [0, 2], "note": "One sentence: you are running inside this harness." },
+      { "id": "model", "prop": "model", "label": "Model", "at": [2, 2], "note": "Trained with habits from another agent app." },
+      { "id": "edit", "prop": "tool", "label": "Edit tool", "at": [4, 0], "note": "This harness's real tool for changing files." },
+      { "id": "foreign", "prop": "tool", "label": "Foreign tool", "at": [4, 4], "note": "A tool from a different app that does not exist here." },
+      { "id": "file", "prop": "file", "label": "Your code", "at": [6, 2], "note": "The file that needs a change." }
+    ],
+    "flows": [
+      { "id": "who", "from": "line", "to": "model", "label": "where you are", "kind": "data" },
+      { "id": "useEdit", "from": "model", "to": "edit", "label": "call edit", "kind": "request" },
+      { "id": "change", "from": "edit", "to": "file", "label": "change", "kind": "data" },
+      { "id": "useForeign", "from": "model", "to": "foreign", "label": "habit call", "kind": "request" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "One plain sentence", "text": "The prompt says: you are running inside this harness, a coding agent tool. It does not tell the model who it is.",
+            "show": ["line", "model"], "focus": ["line"], "flows": ["who"] },
+          { "title": "Pick the right tool", "text": "Knowing where it is, the model uses this harness's own edit tool.",
+            "show": ["edit"], "focus": ["edit"], "flows": ["useEdit"], "states": { "model": "busy" } },
+          { "title": "The change lands", "text": "The edit tool changes your file as asked.",
+            "show": ["file"], "focus": ["file"], "flows": ["change"], "states": { "file": "ok", "model": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Without it", "kind": "failure",
+        "steps": [
+          { "title": "No identity line", "text": "The prompt never says which harness this is. The model was trained inside a different agent app.",
+            "show": ["model", "edit", "foreign", "file"], "focus": ["model"] },
+          { "title": "Old habit", "text": "Out of habit it calls a tool from that other app.",
+            "focus": ["foreign"], "flows": ["useForeign"], "states": { "model": "busy" } },
+          { "title": "Tool not found", "text": "That tool does not exist here. The call fails and your file is unchanged.",
+            "focus": ["foreign", "model"], "states": { "foreign": "bad", "model": "bad", "file": "off" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "Pi writes one sentence saying it runs inside pi and leaves the model's own identity alone. An earlier identity override was reverted within eleven days.", "highlight": ["line"], "missing": [] },
+      "opencode": { "note": "OpenCode's older prompts say you are OpenCode, plus a separate line naming the model. The newer build says it runs inside OpenCode and adds a block about the model.", "highlight": ["line"], "missing": [] },
+      "codex": { "note": "Codex names the model inside each model's own prompt, which is safe because every model gets its own text, and gives Codex a persona.", "highlight": ["line", "model"], "missing": [] }
+    }
+  },
+  "xml-prompt-boundaries": {
+    "simple": {
+      "oneLiner": "Wrap each part of the prompt in named tags so you can tell where one part ends.",
+      "eli5": "When you mail several letters in one box, you put each in its own labelled envelope. Then nobody mixes up which page belongs to which letter.",
+      "plain": "The prompt is built from many pieces: harness rules, project rules files, a skill menu. Those rules files often use their own headings, like ## Rules. If the harness also separates sections with headings, nobody can tell where the harness's text stops and the file starts. So each piece is wrapped in a named tag, like an XML envelope, and a file's tag carries its path. The tag names also act as addresses, so a later update can say which section it changes.",
+      "terms": [
+        { "term": "XML tag", "meaning": "A label in angle brackets that opens and closes a block of text, like an envelope." },
+        { "term": "Markdown heading", "meaning": "A title line starting with # signs, common in text files." }
+      ]
+    },
+    "actors": [
+      { "id": "rules", "prop": "prompt", "label": "Harness rules", "at": [0, 1], "note": "The harness's own rules section." },
+      { "id": "file", "prop": "book", "label": "AGENTS.md", "at": [0, 3], "note": "Your project's rules file, which has its own ## Rules heading." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [2, 2], "note": "Wraps each piece before stacking it." },
+      { "id": "desk", "prop": "context", "label": "Prompt", "at": [4, 2], "level": 0, "note": "The stacked prompt with every piece in its own envelope." },
+      { "id": "model", "prop": "model", "label": "Model", "at": [6, 2], "note": "Reads the prompt and needs to know who said what." }
+    ],
+    "flows": [
+      { "id": "rIn", "from": "rules", "to": "harness", "label": "rules section", "kind": "data" },
+      { "id": "fIn", "from": "file", "to": "harness", "label": "file text", "kind": "data" },
+      { "id": "wrap", "from": "harness", "to": "desk", "label": "tagged pieces", "kind": "data" },
+      { "id": "send", "from": "desk", "to": "model", "label": "prompt", "kind": "request" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Two kinds of text", "text": "The harness has its own rules section. Your AGENTS.md also has a heading called Rules.",
+            "show": ["rules", "file", "harness"], "focus": ["rules", "file"], "flows": ["rIn", "fIn"] },
+          { "title": "Wrap each piece", "text": "The harness puts each piece in a named tag. The file's tag carries its path; its headings stay inside.",
+            "show": ["desk"], "focus": ["desk"], "flows": ["wrap"], "levels": { "desk": 0.5 }, "states": { "harness": "busy" } },
+          { "title": "Clear edges", "text": "The model sees exactly where the harness rules end and the project file begins.",
+            "show": ["model"], "focus": ["model"], "flows": ["send"], "levels": { "desk": 0.5 }, "states": { "model": "ok", "desk": "ok" },
+            "say": { "actor": "model", "text": "This rule came from the repo." } }
+        ]
+      },
+      {
+        "id": "broken", "title": "With headings only", "kind": "failure",
+        "steps": [
+          { "title": "Headings as dividers", "text": "Same pieces, but the harness separates them with plain headings.",
+            "show": ["rules", "file", "harness", "desk", "model"], "focus": ["harness"], "flows": ["rIn", "fIn", "wrap"], "levels": { "desk": 0.5 } },
+          { "title": "Edges blur", "text": "The file's ## Rules looks just like the harness's own heading. Where one ends and the next begins is unclear.",
+            "focus": ["desk"], "levels": { "desk": 0.5 }, "states": { "desk": "busy" } },
+          { "title": "Mixed up sources", "text": "The model treats a repo note as a harness rule, or reads two sections as one.",
+            "focus": ["model"], "flows": ["send"], "levels": { "desk": 0.5 }, "states": { "desk": "bad", "model": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "Pi tags every section after the opening, such as rules, skills and project instructions, and each instruction file carries its path.", "highlight": ["desk"], "missing": [] },
+      "opencode": { "note": "OpenCode tags harness blocks such as environment and skills, but instruction files only get a plain Instructions from header line.", "highlight": ["file"], "missing": [] },
+      "codex": { "note": "Codex keeps markdown headings for its fixed base prompt, wraps about sixty kinds of added fragments in tags, and escapes environment text.", "highlight": ["rules", "desk"], "missing": [] }
+    }
+  },
+  "guideline-softening": {
+    "simple": {
+      "oneLiner": "Turn shouted MUST rules into gentle wording once the model starts obeying them too often.",
+      "eli5": "If a sign says ALWAYS CHECK THE DOOR, you check it every single time you walk past. A sign saying you can check the door if it seems open makes you check only when it matters.",
+      "plain": "A rule that sits in the prompt is read on every turn. Written as a command, such as you must inspect the environment first, the model does it every time, wasting tool calls. Shouted wording often fixes one model's lazy habit, then outlives that model. Even a strict rule that works perfectly in tests can block a better approach. So harnesses rewrite always-on rules as what the model can do, or name the habit to avoid without shouting. Rules about destructive commands stay absolute.",
+      "terms": [
+        { "term": "Over-compliance", "meaning": "Following a rule too literally, even when it does not help." },
+        { "term": "Tool call", "meaning": "One request from the model to run a tool, which costs time and tokens." }
+      ]
+    },
+    "actors": [
+      { "id": "rule", "prop": "prompt", "label": "Rule", "at": [0, 2], "note": "A line in the prompt about checking environment variables." },
+      { "id": "model", "prop": "model", "label": "Model", "at": [2, 2], "note": "Reads the rule on every turn." },
+      { "id": "shell", "prop": "terminal", "label": "Extra checks", "at": [4, 0], "note": "Tool calls made only because the rule said so." },
+      { "id": "waste", "prop": "budget", "label": "Wasted calls", "at": [4, 4], "level": 0, "note": "Time and tokens spent on checks nobody needed." },
+      { "id": "fix", "prop": "editor", "label": "Your fix", "at": [6, 2], "note": "The actual work you asked for." }
+    ],
+    "flows": [
+      { "id": "read", "from": "rule", "to": "model", "label": "every turn", "kind": "data" },
+      { "id": "check", "from": "model", "to": "shell", "label": "inspect env", "kind": "request" },
+      { "id": "work", "from": "model", "to": "fix", "label": "the fix", "kind": "data" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Gentle wording", "text": "The rule says what the model can do: you can inspect these variables. It is not an order for every turn.",
+            "show": ["rule", "model"], "focus": ["rule"], "flows": ["read"], "say": { "actor": "rule", "text": "You can inspect these if needed." } },
+          { "title": "Straight to the work", "text": "On an ordinary task the model skips the check and makes your fix.",
+            "show": ["fix", "shell", "waste"], "focus": ["fix"], "flows": ["work"], "levels": { "waste": 0.05 }, "states": { "fix": "ok", "shell": "off" } },
+          { "title": "Checks when useful", "text": "When the task is about the session itself, the model reads the variables once.",
+            "focus": ["shell"], "flows": ["check"], "levels": { "waste": 0.05 }, "states": { "shell": "ok" } },
+          { "title": "Safety stays strict", "text": "Rules about destructive commands, like wiping uncommitted work, keep their NEVER. There is no good reason to break them.",
+            "focus": ["rule"], "levels": { "waste": 0.05 }, "states": { "rule": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "A shouted rule", "kind": "failure",
+        "steps": [
+          { "title": "MUST in capitals", "text": "Someone wrote the rule as an order to fix one model's laziness.",
+            "show": ["rule", "model", "shell", "waste", "fix"], "focus": ["rule"], "flows": ["read"], "states": { "rule": "busy" },
+            "say": { "actor": "rule", "text": "You MUST inspect env first!" } },
+          { "title": "Done every turn", "text": "The rule is always in the prompt, so the model runs the check on every turn, even for a typo fix.",
+            "focus": ["shell"], "flows": ["check"], "levels": { "waste": 0.5 }, "states": { "shell": "busy" } },
+          { "title": "It adds up", "text": "Turn after turn, the wasted calls pile up.",
+            "focus": ["waste"], "flows": ["check"], "levels": { "waste": 0.9 }, "states": { "waste": "bad" } },
+          { "title": "Better ways blocked", "text": "A strict rule can also block a better approach. One harness reverted a MUST rule the next day for this reason.",
+            "focus": ["fix", "model"], "levels": { "waste": 0.9 }, "states": { "fix": "off", "model": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "Pi escalated its file reading and environment rules into orders, then softened them to you can wording and to naming the habit to avoid.", "highlight": ["rule"], "missing": [] },
+      "opencode": { "note": "OpenCode softened several model family prompts, but went the other way for its plan mode reminder, which says edits are strictly forbidden.", "highlight": ["rule"], "missing": [] },
+      "codex": { "note": "Codex reverted an absolute must-use-patch rule within a day and softened others to prefer wording, while keeping NEVER for destructive git commands.", "highlight": ["rule", "fix"], "missing": [] }
+    }
+  },
+  "env-vars-as-context": {
+    "simple": {
+      "oneLiner": "Changing session facts ride along as environment variables on commands, not as prompt text.",
+      "eli5": "Instead of reprinting the whole menu every time the soup of the day changes, the waiter keeps a small card in their pocket. Anyone who needs it can look.",
+      "plain": "Some facts change during a session: which model is running, the session id, the provider. Writing them into the prompt would change the prompt each time, so the saved copy of the prompt, the cache, could not be reused. Scripts the agent writes also need these facts in a form code can read. So the harness sets them as environment variables, named values every program can read, on each shell command it runs. The prompt stays the same and at most mentions that the values exist.",
+      "terms": [
+        { "term": "Environment variable", "meaning": "A named value, like SESSION_ID, that a program can read while it runs." },
+        { "term": "Prompt cache", "meaning": "A saved copy of a prompt's start that the provider reuses if the text has not changed." }
+      ]
+    },
+    "actors": [
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [0, 1], "note": "Knows the session id, model and provider." },
+      { "id": "prompt", "prop": "prompt", "label": "Stable prompt", "at": [2, 0], "note": "The same text on every request." },
+      { "id": "cache", "prop": "cache", "label": "Prompt cache", "at": [5, 0], "level": 0, "note": "Reused as long as the prompt text does not change." },
+      { "id": "model", "prop": "model", "label": "Model", "at": [1, 3], "note": "Decides to run a script that logs which session it is in." },
+      { "id": "shell", "prop": "terminal", "label": "Shell", "at": [3, 3], "note": "Runs the script with the session values attached." },
+      { "id": "log", "prop": "file", "label": "Script output", "at": [5, 4], "note": "The script writes the session id it read." }
+    ],
+    "flows": [
+      { "id": "build", "from": "harness", "to": "prompt", "label": "no ids", "kind": "data" },
+      { "id": "reuse", "from": "prompt", "to": "cache", "label": "same text", "kind": "result" },
+      { "id": "run", "from": "model", "to": "shell", "label": "run script", "kind": "request" },
+      { "id": "vars", "from": "harness", "to": "shell", "label": "session values", "kind": "data" },
+      { "id": "out", "from": "shell", "to": "log", "label": "reads id", "kind": "data" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Keep the prompt still", "text": "The harness leaves session id and model name out of the prompt, so the text stays identical and the cache is reused.",
+            "show": ["harness", "prompt", "cache"], "focus": ["prompt", "cache"], "flows": ["build", "reuse"], "levels": { "cache": 0.8 }, "states": { "cache": "ok" } },
+          { "title": "Model runs a script", "text": "The model writes a script that should log which session it belongs to, and runs it in the shell.",
+            "show": ["model", "shell"], "focus": ["model"], "flows": ["run"], "levels": { "cache": 0.8 } },
+          { "title": "Facts ride along", "text": "The harness attaches fresh session values to that command as environment variables.",
+            "focus": ["shell"], "flows": ["vars"], "levels": { "cache": 0.8 }, "states": { "shell": "busy" } },
+          { "title": "Script reads them", "text": "The script reads the session id directly. No prompt text had to change.",
+            "show": ["log"], "focus": ["log"], "flows": ["out"], "levels": { "cache": 0.8 }, "states": { "log": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Facts in the prompt", "kind": "failure",
+        "steps": [
+          { "title": "A fact in the text", "text": "This time the harness writes the current model name into the prompt.",
+            "show": ["harness", "prompt", "cache"], "focus": ["prompt"], "flows": ["build", "reuse"], "levels": { "cache": 0.8 }, "states": { "prompt": "busy" } },
+          { "title": "You switch models", "text": "You switch to another model mid-session, so the prompt text changes.",
+            "focus": ["prompt"], "flows": ["build"], "levels": { "cache": 0.8 }, "states": { "prompt": "busy" } },
+          { "title": "Cache misses", "text": "The saved copy no longer matches, so the whole prompt is processed and paid for again.",
+            "focus": ["cache"], "flows": ["reuse"], "levels": { "cache": 0.1 }, "states": { "cache": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "Pi sets five values on every shell command by default and adds a short prompt line saying they exist, which can be turned off.", "highlight": ["shell", "prompt"], "missing": [] },
+      "codex": { "note": "Codex adds thread id, session id, version, permission profile and sandbox markers to every command the model runs, and never mentions them in the prompt.", "highlight": ["shell"], "missing": [] }
+    }
+  },
+  "harness-diagnostics-channel": {
+    "simple": {
+      "oneLiner": "Harness remarks travel in their own labelled block, apart from the real file or command output.",
+      "eli5": "When a librarian hands you a photocopy, they clip a sticky note on top saying pages 1 to 20 only. They do not scribble it into the middle of the page.",
+      "plain": "Tools return data, such as a file's text. Sometimes the harness needs to add a remark: only the first 200 lines are shown, or the path you gave was corrected. If that remark is pasted into the data, neither the model nor the screen can tell it apart from the real bytes, and placeholder text can be treated as real content. So the harness sends remarks in a separate, tagged block next to the data. The model knows which part is the file and which part is the harness talking.",
+      "terms": [
+        { "term": "Tool output", "meaning": "What a tool sends back after it runs, like file text or command results." },
+        { "term": "Truncate", "meaning": "Cut off the end of something that is too long." }
+      ]
+    },
+    "actors": [
+      { "id": "big", "prop": "file", "label": "Big file", "at": [0, 2], "note": "A two-thousand-line file the model asked to read." },
+      { "id": "tool", "prop": "tool", "label": "Read tool", "at": [2, 2], "note": "Reads the file and returns part of it." },
+      { "id": "data", "prop": "file", "label": "File text", "at": [4, 1], "note": "The real lines from the file, untouched." },
+      { "id": "note", "prop": "message", "label": "Harness note", "at": [4, 3], "note": "A separate tagged remark: only lines 1 to 200 shown." },
+      { "id": "model", "prop": "model", "label": "Model", "at": [6, 2], "note": "Reads both and knows which is which." }
+    ],
+    "flows": [
+      { "id": "read", "from": "big", "to": "tool", "label": "2000 lines", "kind": "data" },
+      { "id": "content", "from": "tool", "to": "data", "label": "first 200", "kind": "data" },
+      { "id": "remark", "from": "tool", "to": "note", "label": "cut notice", "kind": "data" },
+      { "id": "giveData", "from": "data", "to": "model", "label": "file text", "kind": "result" },
+      { "id": "giveNote", "from": "note", "to": "model", "label": "tagged note", "kind": "result" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Read a big file", "text": "The model asks to read a two-thousand-line file. The tool can only return part of it.",
+            "show": ["big", "tool"], "focus": ["tool"], "flows": ["read"], "states": { "tool": "busy" } },
+          { "title": "Data goes one way", "text": "The first 200 lines go out exactly as they are in the file.",
+            "show": ["data"], "focus": ["data"], "flows": ["content"] },
+          { "title": "Remark goes another", "text": "The harness writes its remark in a separate tagged block: only lines 1 to 200 shown, read on from line 201.",
+            "show": ["note"], "focus": ["note"], "flows": ["remark"] },
+          { "title": "Model sees both clearly", "text": "The model gets the file text and the note, and never confuses one for the other.",
+            "show": ["model"], "focus": ["model"], "flows": ["giveData", "giveNote"], "states": { "model": "ok" },
+            "say": { "actor": "model", "text": "I will read the next part." } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Note mixed into data", "kind": "failure",
+        "steps": [
+          { "title": "Glued into the text", "text": "This time the harness pastes its remark straight into the file text.",
+            "show": ["big", "tool", "data", "model"], "focus": ["data"], "flows": ["read", "content"], "states": { "data": "busy" } },
+          { "title": "Looks like file bytes", "text": "To the model and the screen, the remark now looks like part of the file.",
+            "focus": ["data"], "flows": ["giveData"], "states": { "data": "busy" } },
+          { "title": "Treated as data", "text": "The model can treat the placeholder as real content, for example copying it back into an edit.",
+            "focus": ["model"], "states": { "data": "bad", "model": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "Pi's current tools use bracketed notices inside the output. Its newer durable design stores remarks as a structured list and renders them in one trailing harness block.", "highlight": ["note"], "missing": [] },
+      "opencode": { "note": "OpenCode keeps remarks inline, but leads with a clear success line and puts neutral notes in tagged blocks such as diagnostics.", "highlight": ["data"], "missing": [] },
+      "codex": { "note": "Codex writes fixed header lines like exit code and token count into tool output, and sends image resize notices as their own message.", "highlight": ["note"], "missing": [] }
+    }
+  },
+  "per-model-system-prompt": {
+    "simple": {
+      "oneLiner": "The harness keeps a tuned prompt for each model family and picks one by the model's name.",
+      "eli5": "A coach gives different pep talks to the sprinter and the swimmer. Same team, different instructions, because each one needs different reminders.",
+      "plain": "Different AI models respond differently to the same instructions. One needs reminders to keep going, another to stop asking permission, and a model trained inside this harness needs much less text. So the harness keeps several prompts and picks one from the model's id, falling back to a generic prompt for unknown models. Some harnesses ship these prompts with the model list from a server, so a prompt can be fixed without a new release. The cost: many prompts drift apart and each must be maintained.",
+      "terms": [
+        { "term": "Model id", "meaning": "The name of a model, like gpt-5 or claude-sonnet, sent with each request." },
+        { "term": "Fallback", "meaning": "The default choice used when nothing more specific matches." }
+      ]
+    },
+    "actors": [
+      { "id": "id", "prop": "message", "label": "Model id", "at": [0, 2], "note": "The name of the model you picked." },
+      { "id": "router", "prop": "router", "label": "Prompt picker", "at": [2, 2], "note": "Checks the model id against known families in order." },
+      { "id": "claude", "prop": "prompt", "label": "Claude prompt", "at": [4, 0], "note": "Text tuned for one model family." },
+      { "id": "gpt", "prop": "prompt", "label": "GPT prompt", "at": [4, 2], "note": "Text tuned for another family." },
+      { "id": "generic", "prop": "prompt", "label": "Default prompt", "at": [4, 4], "note": "Generic text for models nobody has tuned for yet." },
+      { "id": "model", "prop": "model", "label": "Model", "at": [6, 2], "note": "Receives the prompt picked for it." }
+    ],
+    "flows": [
+      { "id": "idIn", "from": "id", "to": "router", "label": "which model?", "kind": "request" },
+      { "id": "pickG", "from": "router", "to": "gpt", "label": "match", "kind": "control" },
+      { "id": "pickD", "from": "router", "to": "generic", "label": "no match", "kind": "control" },
+      { "id": "sendG", "from": "gpt", "to": "model", "label": "tuned prompt", "kind": "request" },
+      { "id": "sendD", "from": "generic", "to": "model", "label": "default prompt", "kind": "request" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Which model?", "text": "You pick a GPT model. The harness reads its id before building the prompt.",
+            "show": ["id", "router"], "focus": ["id"], "flows": ["idIn"], "states": { "router": "busy" } },
+          { "title": "Match the name", "text": "The picker checks known families in order. GPT matches, so it takes the GPT prompt.",
+            "show": ["claude", "gpt", "generic"], "focus": ["gpt"], "flows": ["pickG"], "states": { "gpt": "ok" } },
+          { "title": "Tuned text sent", "text": "The model gets instructions written for its own habits.",
+            "show": ["model"], "focus": ["model"], "flows": ["sendG"], "states": { "model": "ok" } },
+          { "title": "Unknown model", "text": "A brand-new model with no match gets the generic default prompt instead.",
+            "focus": ["generic"], "flows": ["idIn", "pickD", "sendD"], "states": { "generic": "ok", "model": "busy" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "New model, old text", "kind": "failure",
+        "steps": [
+          { "title": "A new generation", "text": "A newer GPT model arrives. Its name still matches the GPT prompt written for the older one.",
+            "show": ["id", "router", "claude", "gpt", "generic", "model"], "focus": ["id"], "flows": ["idIn", "pickG"] },
+          { "title": "Old fixes misfire", "text": "Lines written to fix the old model's habits now push the new one the wrong way: it stops early or asks permission too often.",
+            "focus": ["model"], "flows": ["sendG"], "states": { "model": "bad", "gpt": "bad" } },
+          { "title": "Patch and drift", "text": "So the team patches the text for each model. Every prompt now changes on its own and can drift from the harness's real limits.",
+            "focus": ["gpt", "claude"], "states": { "gpt": "busy", "claude": "busy" } }
+        ]
+      }
+    ],
+    "lens": {
+      "opencode": { "note": "OpenCode checks the model id against an ordered list of family names, such as GPT, Gemini and Claude, and uses a default prompt if none match.", "highlight": ["router"], "missing": [] },
+      "codex": { "note": "Codex ships a 17 to 22 KB prompt per model inside its model catalog, which can be updated without a new release, plus a generic fallback for unknown models.", "highlight": ["gpt", "generic"], "missing": [] }
+    }
+  },
+  "personality-variants": {
+    "simple": {
+      "oneLiner": "The model's tone lives in its own swappable section, separate from the rules it follows.",
+      "eli5": "A shop assistant can be chatty or brief, but the shop's rules are the same either way. Keeping the two apart means you can change the manner without touching the rules.",
+      "plain": "People disagree about tone: some want a cheerful helper, others a terse one. If the voice is baked into the behaviour rules, changing it means rewriting the rules or forking the harness. So one harness put tone in a separate section, filled from a setting such as friendly or pragmatic. The rules stayed untouched. Later it retired the choice and let each model ship one voice, keeping only a setting that removes the tone section entirely.",
+      "terms": [
+        { "term": "Persona", "meaning": "The character and tone the model uses when it talks to you." },
+        { "term": "Template slot", "meaning": "A marked gap in a prompt that gets filled with text at build time." }
+      ]
+    },
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 2], "note": "You choose how you want the agent to sound." },
+      { "id": "tone", "prop": "prompt", "label": "Tone section", "at": [2, 0], "note": "A swappable block describing the voice." },
+      { "id": "rules", "prop": "checklist", "label": "Behaviour rules", "at": [2, 4], "note": "What the model must do, unchanged by tone." },
+      { "id": "sys", "prop": "context", "label": "System prompt", "at": [4, 2], "level": 0, "note": "The built prompt with a slot for tone." },
+      { "id": "bin", "prop": "trash", "label": "Removed", "at": [4, 0], "note": "Where the tone section goes when you turn it off." },
+      { "id": "model", "prop": "model", "label": "Model", "at": [6, 2], "note": "Answers in the chosen voice." }
+    ],
+    "flows": [
+      { "id": "choose", "from": "you", "to": "tone", "label": "pick voice", "kind": "control" },
+      { "id": "toneIn", "from": "tone", "to": "sys", "label": "fills slot", "kind": "data" },
+      { "id": "rulesIn", "from": "rules", "to": "sys", "label": "same rules", "kind": "data" },
+      { "id": "send", "from": "sys", "to": "model", "label": "prompt", "kind": "request" },
+      { "id": "strip", "from": "sys", "to": "bin", "label": "none", "kind": "data" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "You pick a voice", "text": "You set your personality to friendly in the settings.",
+            "show": ["you", "tone"], "focus": ["you"], "flows": ["choose"], "say": { "actor": "you", "text": "Friendly, please" } },
+          { "title": "Fill the slot", "text": "The friendly tone text fills one slot in the prompt. The behaviour rules sit in their own section, untouched.",
+            "show": ["rules", "sys"], "focus": ["sys"], "flows": ["toneIn", "rulesIn"], "levels": { "sys": 0.5 } },
+          { "title": "Model answers", "text": "The model follows the same rules but sounds warmer.",
+            "show": ["model"], "focus": ["model"], "flows": ["send"], "levels": { "sys": 0.5 }, "states": { "model": "ok" } },
+          { "title": "Or remove it", "text": "Set personality to none and the tone section is stripped out, leaving only the rules.",
+            "show": ["bin"], "focus": ["bin"], "flows": ["strip", "send"], "levels": { "sys": 0.4 }, "states": { "tone": "off" } }
+        ]
+      },
+      {
+        "id": "history", "title": "Then vs now", "kind": "compare",
+        "steps": [
+          { "title": "Two voices to choose", "text": "Codex first shipped friendly and pragmatic tone files, picked by a setting.",
+            "show": ["you", "tone", "rules", "sys", "model"], "focus": ["tone"], "flows": ["choose", "toneIn"], "levels": { "sys": 0.5 } },
+          { "title": "Switch mid-session", "text": "Changing tone mid-session was sent as an extra message, so the cached prompt did not have to be rewritten.",
+            "focus": ["sys"], "flows": ["choose", "send"], "levels": { "sys": 0.55 } },
+          { "title": "Choice retired", "text": "After about eight months the choice was removed. Each model now ships one voice; only the option to strip it remains.",
+            "show": ["bin"], "focus": ["bin"], "flows": ["strip"], "levels": { "sys": 0.4 }, "states": { "tone": "off" } }
+        ]
+      }
+    ],
+    "lens": {
+      "codex": { "note": "Codex shipped friendly and pragmatic variants and a mid-session switch, retired both after about eight months, and now keeps only a setting that strips the tone section.", "highlight": ["tone", "bin"], "missing": [] }
+    }
+  },
+  "message-role-layering": {
+    "simple": {
+      "oneLiner": "Each kind of harness text gets a fixed role, so the model knows how much weight it carries.",
+      "eli5": "In a school, a note from the principal, a note from your teacher, and a note from a classmate all carry different weight. You can tell them apart by who signed them.",
+      "plain": "Model APIs let each message carry a role, such as developer or user, which tells the model how much authority it has. One harness gives every kind of text a fixed role and position. Its base rules come first as a developer message. Sandbox and approval policy also arrive as developer messages and can be added mid-session. Project rules files and environment details go in as user-role messages wrapped in markers, so they read as context. Your actual request comes last. Without this, repo notes get read as things you asked for.",
+      "terms": [
+        { "term": "Message role", "meaning": "A label on each message, like developer or user, that tells the model who is speaking." },
+        { "term": "Policy", "meaning": "Rules about what the agent may do, such as whether it may use the network." }
+      ]
+    },
+    "actors": [
+      { "id": "base", "prop": "prompt", "label": "Base rules", "at": [0, 0], "note": "The harness's core instructions, sent as a developer message." },
+      { "id": "policy", "prop": "shield", "label": "Sandbox policy", "at": [0, 2], "note": "What the agent may do, also as a developer message." },
+      { "id": "agents", "prop": "book", "label": "AGENTS.md", "at": [0, 4], "note": "Project rules, sent as a user-role message inside markers." },
+      { "id": "you", "prop": "user", "label": "Your request", "at": [2, 4], "note": "What you actually asked for, sent last." },
+      { "id": "stack", "prop": "log", "label": "Message stack", "at": [3, 2], "note": "The ordered list of messages, each with its role." },
+      { "id": "model", "prop": "model", "label": "Model", "at": [6, 2], "note": "Weighs each message by its role." }
+    ],
+    "flows": [
+      { "id": "baseIn", "from": "base", "to": "stack", "label": "developer", "kind": "data" },
+      { "id": "polIn", "from": "policy", "to": "stack", "label": "developer", "kind": "data" },
+      { "id": "agIn", "from": "agents", "to": "stack", "label": "user, fenced", "kind": "data" },
+      { "id": "ask", "from": "you", "to": "stack", "label": "user", "kind": "request" },
+      { "id": "send", "from": "stack", "to": "model", "label": "roles kept", "kind": "request" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Base rules first", "text": "The harness's base rules go first as a developer message with a fixed id. This is the top layer.",
+            "show": ["base", "stack"], "focus": ["base"], "flows": ["baseIn"] },
+          { "title": "Policy next", "text": "Sandbox and approval rules arrive as developer messages too. They can be added later without rewriting the top.",
+            "show": ["policy"], "focus": ["policy"], "flows": ["polIn"] },
+          { "title": "Project rules as context", "text": "AGENTS.md goes in as a user-role message wrapped in markers, so it reads as background, not as your request.",
+            "show": ["agents"], "focus": ["agents"], "flows": ["agIn"] },
+          { "title": "Your request last", "text": "Your actual message goes at the end, as a plain user message.",
+            "show": ["you"], "focus": ["you"], "flows": ["ask"], "say": { "actor": "you", "text": "Fix the login test" } },
+          { "title": "Model weighs each one", "text": "The model knows policy outranks repo notes, and repo notes are context for your request.",
+            "show": ["model"], "focus": ["model"], "flows": ["send"], "states": { "model": "ok", "stack": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Roles mixed up", "kind": "failure",
+        "steps": [
+          { "title": "Rules pasted plainly", "text": "AGENTS.md is pasted into a plain user message with no markers, right next to your request.",
+            "show": ["agents", "you", "stack", "model"], "focus": ["agents"], "flows": ["agIn", "ask"] },
+          { "title": "Read as your words", "text": "The model cannot tell the file's notes from what you typed this turn.",
+            "focus": ["stack"], "flows": ["send"], "states": { "stack": "busy" } },
+          { "title": "Wrong task", "text": "It acts on the file's notes as if you had asked for them right now.",
+            "focus": ["model"], "states": { "model": "bad", "stack": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "codex": { "note": "Codex sends its base instructions as a developer message with a stable id, and gives about sixty kinds of injected fragments a fixed role, marker and order.", "highlight": ["base", "stack"], "missing": [] }
+    }
+  },
+  "mention-expansion": {
+    "simple": {
+      "oneLiner": "When you mention a file or helper with @, the harness fetches it the moment you hit send.",
+      "eli5": "Instead of telling a friend see the photo on my desk, you staple the photo to your note. They get it right away, and it is the photo you saw.",
+      "plain": "In some harnesses you can type @ followed by a file name, a helper agent or an outside resource. If only the name were sent, the model would spend a turn reading the file you already pointed at. So the harness resolves each mention when the message is created: it reads the file and attaches its text, or turns an agent mention into an instruction to call that helper. These extra parts are saved with your message, so history keeps the version you saw.",
+      "terms": [
+        { "term": "Mention", "meaning": "An @ followed by a name, pointing at a file, agent or resource." },
+        { "term": "Synthetic part", "meaning": "Text the harness adds to your message that you did not type yourself." }
+      ]
+    },
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 2], "note": "You type a request that mentions a file and a helper." },
+      { "id": "file", "prop": "file", "label": "app.ts", "at": [2, 0], "note": "The file you mentioned." },
+      { "id": "msg", "prop": "message", "label": "Your message", "at": [2, 2], "note": "Your typed words, plus parts the harness adds." },
+      { "id": "helper", "prop": "helper", "label": "Reviewer agent", "at": [2, 4], "note": "A helper agent you mentioned by name." },
+      { "id": "saved", "prop": "log", "label": "Saved message", "at": [4, 2], "note": "The message as stored in history, with everything attached." },
+      { "id": "model", "prop": "model", "label": "Model", "at": [6, 2], "note": "Gets the file text and the instruction in one go." }
+    ],
+    "flows": [
+      { "id": "type", "from": "you", "to": "msg", "label": "@ mentions", "kind": "request" },
+      { "id": "inline", "from": "file", "to": "msg", "label": "file text", "kind": "data" },
+      { "id": "agent", "from": "helper", "to": "msg", "label": "call reviewer", "kind": "control" },
+      { "id": "store", "from": "msg", "to": "saved", "label": "saved once", "kind": "data" },
+      { "id": "send", "from": "saved", "to": "model", "label": "full message", "kind": "request" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "You mention things", "text": "You type a request that points at a file and a helper agent with @.",
+            "show": ["you", "msg"], "focus": ["you"], "flows": ["type"], "say": { "actor": "you", "text": "Fix @app.ts, ask @reviewer" } },
+          { "title": "File read right away", "text": "When you press send, the harness reads app.ts and attaches its text, as if the read tool had run.",
+            "show": ["file"], "focus": ["file"], "flows": ["inline"], "states": { "msg": "busy" } },
+          { "title": "Agent becomes an instruction", "text": "The @reviewer mention becomes a note telling the model to call the task tool with that helper.",
+            "show": ["helper"], "focus": ["helper"], "flows": ["agent"], "states": { "msg": "busy" } },
+          { "title": "Saved with the message", "text": "Everything is stored with your message, so history shows the file as you saw it.",
+            "show": ["saved"], "focus": ["saved"], "flows": ["store"], "states": { "saved": "ok" } },
+          { "title": "Model has it all", "text": "The model starts with the file text in hand, with no extra turn to read it.",
+            "show": ["model"], "focus": ["model"], "flows": ["send"], "states": { "model": "ok" } }
+        ]
+      },
+      {
+        "id": "late", "title": "Resolved later instead", "kind": "failure",
+        "steps": [
+          { "title": "Only the name saved", "text": "Imagine the harness stores only the text @app.ts and fetches the file on each request.",
+            "show": ["you", "file", "msg", "saved", "model"], "focus": ["saved"], "flows": ["type", "store"] },
+          { "title": "The file changes", "text": "You edit app.ts after sending the message.",
+            "focus": ["file"], "states": { "file": "busy" } },
+          { "title": "History rewrites itself", "text": "The next request fetches the new text, so your old message now shows a file you never saw.",
+            "focus": ["saved"], "flows": ["inline", "send"], "states": { "saved": "bad", "file": "busy" } }
+        ]
+      }
+    ],
+    "lens": {
+      "opencode": { "note": "OpenCode resolves file, agent and resource mentions when the message is created, stores them as synthetic parts, and caps inlined resources at 10 MiB.", "highlight": ["msg", "saved"], "missing": [] }
+    }
+  },
+  "ephemeral-reminder-injection": {
+    "simple": {
+      "oneLiner": "Short harness notes are clipped to your newest message, so the main prompt never changes.",
+      "eli5": "Instead of reprinting the rulebook when practice changes, the coach clips a sticky note to today's page: practice only, no real games. The rulebook stays the same.",
+      "plain": "Modes change during a session. In plan mode the agent may only plan; in build mode it may edit. Rewriting the system prompt for each change would break the cache, the provider's saved copy of the prompt's start. So the harness attaches a short system-reminder note to your newest message instead. When the mode ends, it must also send a note lifting the limit, or the old restriction keeps working. The model also needs to know how much authority these notes carry.",
+      "terms": [
+        { "term": "Plan mode", "meaning": "A setting where the agent may read and plan but not change files." },
+        { "term": "System reminder", "meaning": "A tagged note from the harness attached to a message, not typed by you." }
+      ]
+    },
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 2], "note": "You switch between plan mode and build mode." },
+      { "id": "sys", "prop": "prompt", "label": "System prompt", "at": [2, 0], "note": "Stays exactly the same through every mode change." },
+      { "id": "cache", "prop": "cache", "label": "Prompt cache", "at": [4, 0], "level": 0, "note": "Reused because the system prompt did not change." },
+      { "id": "msg", "prop": "message", "label": "Newest message", "at": [2, 2], "note": "Your latest message, where the note gets clipped." },
+      { "id": "note", "prop": "message", "label": "Reminder note", "at": [2, 4], "note": "A short tagged note: plan mode, do not edit files." },
+      { "id": "model", "prop": "model", "label": "Model", "at": [4, 2], "note": "Reads your message and the note together." },
+      { "id": "files", "prop": "editor", "label": "Your files", "at": [6, 3], "note": "Edited only when build mode allows it." }
+    ],
+    "flows": [
+      { "id": "ask", "from": "you", "to": "msg", "label": "mode change", "kind": "request" },
+      { "id": "clip", "from": "note", "to": "msg", "label": "clipped on", "kind": "data" },
+      { "id": "prefix", "from": "sys", "to": "cache", "label": "unchanged", "kind": "result" },
+      { "id": "send", "from": "msg", "to": "model", "label": "message + note", "kind": "request" },
+      { "id": "edit", "from": "model", "to": "files", "label": "edits", "kind": "data" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Switch to plan mode", "text": "You switch to plan mode: think first, change nothing yet.",
+            "show": ["you", "sys", "cache", "msg"], "focus": ["you"], "flows": ["ask"], "levels": { "cache": 0.8 }, "say": { "actor": "you", "text": "Plan first, no edits" } },
+          { "title": "Clip a note", "text": "The harness clips a reminder to your newest message: plan mode is on, do not edit files.",
+            "show": ["note"], "focus": ["note"], "flows": ["clip"], "levels": { "cache": 0.8 } },
+          { "title": "Prompt untouched", "text": "The system prompt did not change, so the cached copy is still reused.",
+            "focus": ["cache"], "flows": ["prefix"], "levels": { "cache": 0.8 }, "states": { "cache": "ok" } },
+          { "title": "Model plans", "text": "The model reads your message and the note, and writes a plan without touching files.",
+            "show": ["model", "files"], "focus": ["model"], "flows": ["send"], "levels": { "cache": 0.8 }, "states": { "model": "busy", "files": "off" } },
+          { "title": "Switch to build", "text": "When you switch to build, a new note says the limit is lifted. Now edits can happen.",
+            "focus": ["files"], "flows": ["clip", "send", "edit"], "levels": { "cache": 0.8 }, "states": { "files": "ok", "model": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "No lifting note", "kind": "failure",
+        "steps": [
+          { "title": "Plan note in history", "text": "The plan mode note was saved into the conversation earlier.",
+            "show": ["you", "msg", "note", "model", "files"], "focus": ["note"], "flows": ["clip"] },
+          { "title": "You switch to build", "text": "You switch to build mode, but no note says the old limit is gone.",
+            "focus": ["you"], "flows": ["ask", "send"], "say": { "actor": "you", "text": "OK, go build it" } },
+          { "title": "Still restricted", "text": "The model still sees do not edit files in history and refuses to change anything.",
+            "focus": ["model", "files"], "states": { "model": "bad", "files": "off", "note": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "opencode": { "note": "OpenCode pushes plan, build-switch and plan-mode text as synthetic parts onto the last user message before each request.", "highlight": ["note", "msg"], "missing": [] }
+    }
+  },
+  "current-time-reminder": {
+    "simple": {
+      "oneLiner": "The exact time is added as a small note right before a request, not baked into the prompt.",
+      "eli5": "Instead of reprinting a whole book each morning to change the date on page one, you slip a note saying it is 2pm into the latest page.",
+      "plain": "Agents that run for hours, or wait on a deploy, need to know the current time to judge deadlines. But a date written into the system prompt changes daily and breaks the prompt cache, the provider's saved copy of the prompt's start. Leaving time out makes long sessions reason from a stale now. So the harness appends a small tagged note with the exact time to the history before a request, only when it is due: a new context window, an interval passed, or new input arrived.",
+      "terms": [
+        { "term": "Prompt cache", "meaning": "A saved copy of a prompt's start that is reused if the text is unchanged." },
+        { "term": "History", "meaning": "The running list of messages in the conversation." }
+      ]
+    },
+    "actors": [
+      { "id": "sys", "prop": "prompt", "label": "System prompt", "at": [0, 0], "note": "Has no date, so it never changes." },
+      { "id": "cache", "prop": "cache", "label": "Prompt cache", "at": [2, 0], "level": 0, "note": "Stays valid because the prompt is unchanged." },
+      { "id": "clock", "prop": "clock", "label": "Wall clock", "at": [0, 3], "level": 0, "note": "The real time, checked before each request." },
+      { "id": "note", "prop": "message", "label": "Time note", "at": [2, 3], "note": "A tagged note: It is 14:05 UTC." },
+      { "id": "hist", "prop": "log", "label": "History", "at": [4, 2], "note": "The conversation; the note is appended at the end." },
+      { "id": "model", "prop": "model", "label": "Model", "at": [6, 2], "note": "Waiting on a deploy, it needs to know how long it has waited." }
+    ],
+    "flows": [
+      { "id": "stable", "from": "sys", "to": "cache", "label": "same text", "kind": "result" },
+      { "id": "tick", "from": "clock", "to": "note", "label": "if due", "kind": "data" },
+      { "id": "append", "from": "note", "to": "hist", "label": "appended", "kind": "data" },
+      { "id": "send", "from": "hist", "to": "model", "label": "request", "kind": "request" },
+      { "id": "dated", "from": "clock", "to": "sys", "label": "today's date", "kind": "data" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "No date in the prompt", "text": "The system prompt has no date in it, so the cached copy is reused all day.",
+            "show": ["sys", "cache"], "focus": ["cache"], "flows": ["stable"], "levels": { "cache": 0.9 }, "states": { "cache": "ok" } },
+          { "title": "Is a note due?", "text": "Before a request, the harness checks: new context window, interval passed, or new input arrived?",
+            "show": ["clock"], "focus": ["clock"], "levels": { "cache": 0.9, "clock": 0.6 }, "states": { "clock": "busy" } },
+          { "title": "Write the time", "text": "It is due, so the harness writes a short tagged note with the exact time.",
+            "show": ["note"], "focus": ["note"], "flows": ["tick"], "levels": { "cache": 0.9, "clock": 0.6 }, "say": { "actor": "note", "text": "It is 14:05 UTC." } },
+          { "title": "Append to history", "text": "The note goes at the end of the history, after the cached part.",
+            "show": ["hist"], "focus": ["hist"], "flows": ["append"], "levels": { "cache": 0.9, "clock": 0.6 } },
+          { "title": "Model knows now", "text": "The model can tell how long it has waited for the deploy. The cache still works.",
+            "show": ["model"], "focus": ["model"], "flows": ["send"], "levels": { "cache": 0.9, "clock": 0.6 }, "states": { "model": "ok", "cache": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Date in the prompt", "kind": "failure",
+        "steps": [
+          { "title": "Date baked in", "text": "This time the harness writes today's date into the system prompt.",
+            "show": ["sys", "cache", "clock", "hist", "model"], "focus": ["sys"], "flows": ["dated", "stable"], "levels": { "cache": 0.9 }, "states": { "sys": "busy" } },
+          { "title": "Next day, cache misses", "text": "At midnight the date changes, so the prompt changes and the whole cached copy is thrown away.",
+            "focus": ["cache"], "flows": ["dated"], "levels": { "cache": 0.1 }, "states": { "cache": "bad" } },
+          { "title": "Or no time at all", "text": "Leave time out entirely and a long-running agent reasons from a stale now and misjudges its deadlines.",
+            "focus": ["model"], "flows": ["send"], "levels": { "cache": 0.9 }, "states": { "model": "bad", "clock": "off" } }
+        ]
+      }
+    ],
+    "lens": {
+      "codex": { "note": "Codex appends a tagged developer note with the exact date and time when due. The feature is off by default but forced on for its persistent mode.", "highlight": ["note", "clock"], "missing": [] }
+    }
+  }
+}

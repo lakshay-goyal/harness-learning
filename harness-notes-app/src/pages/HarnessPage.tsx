@@ -5,6 +5,67 @@ import { concepts, harnessBySlug, harnesses, HARNESS_META, HARNESS_ORDER, stages
 import { Markdown } from "../components/Markdown";
 import { HarnessBadge, SectionHead } from "../components/ui";
 import type { HarnessId } from "../types";
+import { harnessProfiles } from "../lib/content";
+import { ScenePlayer } from "../components/scene/Scene";
+import { PropIcon, StackTower, Timeline, layerColor } from "../components/charts";
+import type { PropKind } from "../components/scene/types";
+
+const ORGAN_PROP: Record<string, PropKind> = {
+  Loop: "harness",
+  "Message builder": "prompt",
+  Tools: "tool",
+  Provider: "provider",
+  "Session store": "database"
+};
+
+function ConceptChips({ slugs }: { slugs?: string[] }) {
+  if (!slugs?.length) return null;
+  return (
+    <div className="chip-row">
+      {slugs.map((s) => {
+        const c = concepts.find((x) => x.slug === s);
+        if (!c) return null;
+        return (
+          <Link key={s} to={`/concept/${s}`} className="concept-chip">
+            <span className="pill-dot" style={{ background: stageColor(c.stage) }} />
+            {titleCase(c.name)}
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
+
+function StackSection({ stack, name }: { stack: { layer: string; tech: string; role: string; evidence?: string }[]; name: string }) {
+  const [active, setActive] = React.useState<number | null>(null);
+  return (
+    <section className="hp-section">
+      <SectionHead kicker="What it is built with" title={`${name}'s technology stack`} />
+      <p className="section-lead">Read bottom to top: the language at the base, then the pieces built on it. Hover a layer to see what that technology does here and why the team chose it.</p>
+      <div className="stack-grid">
+        <StackTower stack={stack} active={active} onPick={setActive} />
+        <div className="stack-list">
+          {stack.map((s, i) => (
+            <div
+              key={i}
+              className={`stack-row ${active === i ? "on" : ""}`}
+              onMouseEnter={() => setActive(i)}
+              onMouseLeave={() => setActive(null)}
+              style={{ ["--l" as string]: layerColor(s.layer) }}
+            >
+              <span className="stack-layer">{s.layer}</span>
+              <div>
+                <strong>{s.tech}</strong>
+                <p>{s.role}</p>
+                {s.evidence && <code className="stack-ev">{s.evidence}</code>}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
 
 const INTRO: Record<string, { title: string; body: string[]; signatures: string[]; belief: string }> = {
   pi: {
@@ -76,6 +137,7 @@ export default function HarnessPage() {
     return { stage: s, list };
   });
   const maxRow = Math.max(...stageRows.map((r) => r.list.length), 1);
+  const profile = harnessProfiles[harness.slug];
 
   return (
     <div className="page harness-page" style={{ ["--h" as string]: meta.color }}>
@@ -84,7 +146,7 @@ export default function HarnessPage() {
         <div className="harness-hero-copy">
           <div className="eyebrow">{meta.language} · studied {harness.studied}</div>
           <h1>{meta.full}</h1>
-          <p className="page-lead">{intro.belief}</p>
+          <p className="page-lead">{profile?.tagline || intro.belief}</p>
           <div className="harness-hero-meta">
             <span className="meta-item"><GitCommit size={14} /> <code>{harness.commit.slice(0, 10)}</code></span>
             <a href={harness.repo} target="_blank" rel="noreferrer" className="meta-link">
@@ -95,13 +157,28 @@ export default function HarnessPage() {
         </div>
       </header>
 
+      {profile?.stats?.length ? (
+        <div className="hp-stats">
+          {profile.stats.map((st, i) => (
+            <div key={i} className="hp-stat">
+              <strong>{st.value}</strong>
+              <span>{st.label}</span>
+              {st.note && <small>{st.note}</small>}
+            </div>
+          ))}
+        </div>
+      ) : null}
+
       <section className="harness-intro-grid">
         <div className="harness-intro">
           <div className="kicker">In plain English</div>
           <h2>{intro.title}</h2>
-          {intro.body.map((p, i) => (
-            <p key={i}>{p}</p>
-          ))}
+          {profile?.intro ? <p>{profile.intro}</p> : intro.body.map((p, i) => <p key={i}>{p}</p>)}
+          {profile?.org && (
+            <p className="hp-org">
+              Built by <strong>{profile.org}</strong>
+            </p>
+          )}
         </div>
         <div className="signature-card">
           <h3>Signature ideas</h3>
@@ -121,6 +198,119 @@ export default function HarnessPage() {
           </div>
         </div>
       </section>
+
+      {profile?.architecture && (
+        <section className="hp-section">
+          <SectionHead kicker="Follow one request" title={`How a message travels through ${meta.full}`} />
+          <p className="section-lead">Press play. Each object is a real part of {meta.full}'s architecture; click any of them for a one-line explanation.</p>
+          <ScenePlayer scene={profile.architecture} accent={meta.color} eyebrow={`${meta.full} architecture`} />
+        </section>
+      )}
+
+      {profile?.ideology?.length ? (
+        <section className="hp-section">
+          <SectionHead kicker="What the team believes" title="Philosophy" />
+          <div className="ideology-grid">
+            {profile.ideology.map((it, i) => (
+              <article key={i} className="ideology-card">
+                <span className="ideology-num">{String(i + 1).padStart(2, "0")}</span>
+                <h3>{it.title}</h3>
+                <p>{it.body}</p>
+                <ConceptChips slugs={it.concepts} />
+              </article>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {profile?.stack?.length ? <StackSection stack={profile.stack} name={meta.full} /> : null}
+
+      {profile?.organs?.length ? (
+        <section className="hp-section">
+          <SectionHead kicker="Anatomy" title="The five organs, as built here" />
+          <p className="section-lead">Every harness has the same five parts. What differs is how each team builds them.</p>
+          <div className="organ-grid">
+            {profile.organs.map((o, i) => (
+              <article key={i} className="organ-card">
+                <PropIcon kind={ORGAN_PROP[o.organ] || "harness"} size={74} />
+                <div>
+                  <h3>{o.organ}</h3>
+                  <p>{o.plain}</p>
+                  <ConceptChips slugs={o.concepts} />
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {profile?.stageApproach ? (
+        <section className="hp-section">
+          <SectionHead kicker="Concepts in practice" title={`How ${meta.full} uses each stage`} />
+          <p className="section-lead">The same ten building blocks, and the choices this team made for each one.</p>
+          <div className="approach-list">
+            {stageRows.map(({ stage, list }) =>
+              profile.stageApproach[stage.slug] ? (
+                <Link key={stage.slug} to={`/stage/${stage.slug}`} className="approach-row" style={{ ["--s" as string]: stageColor(stage.slug) }}>
+                  <span className="approach-num">{String(stage.index).padStart(2, "0")}</span>
+                  <div className="approach-main">
+                    <strong>{stage.title}</strong>
+                    <p>{profile.stageApproach[stage.slug]}</p>
+                  </div>
+                  <div className="approach-meter" title={`${list.length} of ${stage.conceptCount} ideas built`}>
+                    <span style={{ width: `${(list.length / Math.max(1, stage.conceptCount)) * 100}%` }} />
+                    <small>
+                      {list.length}/{stage.conceptCount}
+                    </small>
+                  </div>
+                </Link>
+              ) : null
+            )}
+          </div>
+        </section>
+      ) : null}
+
+      {profile?.timeline?.length ? (
+        <section className="hp-section">
+          <SectionHead kicker="History" title="How it got here" />
+          <Timeline items={profile.timeline} color={meta.color} />
+        </section>
+      ) : null}
+
+      {profile?.distinctive?.length || profile?.lessons?.length ? (
+        <section className="hp-section hp-two">
+          {profile?.distinctive?.length ? (
+            <div>
+              <SectionHead kicker="Only here" title="Distinctive choices" />
+              <div className="distinct-list">
+                {profile.distinctive.map((d, i) => (
+                  <article key={i} className="distinct-card">
+                    <h3>{d.title}</h3>
+                    <p>{d.body}</p>
+                    <ConceptChips slugs={d.concepts} />
+                  </article>
+                ))}
+              </div>
+            </div>
+          ) : null}
+          {profile?.lessons?.length ? (
+            <div>
+              <SectionHead kicker="Building your own?" title="Ideas worth borrowing" />
+              <div className="lesson-list">
+                {profile.lessons.map((l, i) => (
+                  <article key={i} className="lesson-card">
+                    <span className="lesson-num">{i + 1}</span>
+                    <div>
+                      <h3>{l.title}</h3>
+                      <p>{l.body}</p>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
 
       <section className="harness-coverage">
         <SectionHead kicker="Where the depth is" title={`${meta.full}'s stage coverage`} />
