@@ -1,0 +1,1686 @@
+{
+  "stage:platform": {
+    "simple": {
+      "oneLiner": "Everything around the agent: screens, plugins, servers, packages and tests that let people use and grow it.",
+      "eli5": "Think of the agent as a car engine. The platform is the dashboard, the trailer hitch, the garage and the test track. It decides how you drive it, what you can bolt on, and how it gets checked.",
+      "plain": "A harness is the program wrapped around an AI model. Beyond the core loop, it needs a platform: ways for people and other programs to use it. That covers screens (a terminal UI, an IDE, a web app), plugins (add-on code that adds tools or reacts to events), a server (a background process that keeps sessions alive when a window closes), a protocol (an agreed message format so other programs can drive it), packages and updates, settings, remote machines, and tests of the harness itself. Each team draws these lines differently, and the choices shape what you can build on top.",
+      "terms": [
+        { "term": "Plugin", "meaning": "Add-on code that gives the harness new tools or reacts to what it does." },
+        { "term": "Protocol", "meaning": "An agreed message format two programs use to talk to each other." },
+        { "term": "Server", "meaning": "A background program that keeps running and answers requests from other programs." }
+      ]
+    },
+    "zones": [
+      { "id": "local", "label": "Your computer", "from": [0, 0], "to": [4, 4], "tone": "local" },
+      { "id": "remote", "label": "Remote machine", "from": [6, 1], "to": [6, 3], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 2], "note": "A developer who wants the agent to do work." },
+      { "id": "tui", "prop": "screen", "label": "Terminal UI", "at": [1, 0], "note": "The text window where you type and watch the agent." },
+      { "id": "ide", "prop": "screen", "label": "IDE app", "at": [1, 4], "note": "Another program that drives the same agent through a protocol." },
+      { "id": "core", "prop": "harness", "label": "Harness core", "at": [3, 2], "note": "The agent loop plus the small set of rules everything else plugs into." },
+      { "id": "plugin", "prop": "plugin", "label": "Plugin", "at": [4, 0], "note": "Add-on code that adds a tool or watches events." },
+      { "id": "pkg", "prop": "folder", "label": "Package", "at": [4, 4], "note": "A bundle of plugins and skills you can install and update." },
+      { "id": "remote", "prop": "terminal", "label": "Remote box", "at": [6, 2], "note": "Another machine where commands can run for the agent." },
+      { "id": "evals", "prop": "checklist", "label": "Harness tests", "at": [3, 0], "note": "Checks the team runs to prove a change really helps." }
+    ],
+    "flows": [
+      { "id": "type", "from": "you", "to": "tui", "label": "your task", "kind": "request" },
+      { "id": "tui-core", "from": "tui", "to": "core", "label": "prompt", "kind": "request" },
+      { "id": "ide-core", "from": "ide", "to": "core", "label": "protocol call", "kind": "request" },
+      { "id": "events", "from": "core", "to": "ide", "label": "event stream", "kind": "data" },
+      { "id": "hook", "from": "core", "to": "plugin", "label": "event", "kind": "control" },
+      { "id": "install", "from": "pkg", "to": "core", "label": "install", "kind": "data" },
+      { "id": "run", "from": "core", "to": "remote", "label": "run command", "kind": "request" },
+      { "id": "out", "from": "remote", "to": "core", "label": "output", "kind": "result" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "You open a screen", "text": "You type a task into the terminal UI. The UI is only a window; the harness core does the work behind it.",
+            "show": ["you", "tui", "core"], "focus": ["tui"], "flows": ["type", "tui-core"], "states": { "core": "busy" },
+            "say": { "actor": "you", "text": "Add a login page" } },
+          { "title": "Plugins join in", "text": "At fixed moments the core announces what it is doing. A plugin hears the event and can add a tool or block a risky step.",
+            "show": ["plugin"], "focus": ["plugin"], "flows": ["hook"], "states": { "core": "busy", "plugin": "busy" } },
+          { "title": "Packages bring add-ons", "text": "Plugins and skills arrive as packages you install, pin and update, like apps from a store.",
+            "show": ["pkg"], "focus": ["pkg"], "flows": ["install"], "states": { "pkg": "ok" } },
+          { "title": "Other apps drive it", "text": "An IDE talks to the same core through a protocol and receives the same stream of events, so both views agree.",
+            "show": ["ide"], "focus": ["ide", "core"], "flows": ["ide-core", "events"], "states": { "ide": "busy" } },
+          { "title": "Work runs elsewhere", "text": "Commands can run on a remote machine while your keys and session stay on your computer.",
+            "show": ["remote"], "focus": ["remote"], "flows": ["run", "out"], "states": { "remote": "busy" } },
+          { "title": "The team checks itself", "text": "Harness tests measure whether a change to tools, docs or prompts really helps the model.",
+            "show": ["evals"], "focus": ["evals"], "states": { "evals": "ok", "core": "ok" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi keeps a tiny core and ships most features as plugins on its public API, including MCP and tool search.", "highlight": ["plugin", "pkg"], "missing": [] },
+      "opencode": { "note": "opencode runs one HTTP server and treats every interface, including its own terminal UI, as a client of it.", "highlight": ["core", "ide"], "missing": [] },
+      "codex": { "note": "codex puts one app-server protocol behind every surface; its plugins are bundles of settings and skills, not code.", "highlight": ["ide", "remote"], "missing": [] }
+    }
+  },
+  "agent-event-stream": {
+    "simple": {
+      "oneLiner": "The agent announces every step as a small typed message, and every screen reads the same list.",
+      "eli5": "A train station has one timetable. Every screen on every platform shows the same announcement when a train is late. The agent works the same way: one list of announcements, many screens.",
+      "plain": "While the agent works, many small things happen: a run starts, the model sends a few words, a tool starts and finishes, a retry fires. The harness turns each moment into an event, a small typed message like 'tool started'. Every front end listens to the same events: the terminal UI, an IDE, plugins, a JSON output stream. Because there is one list in one order, no two views disagree. A separate 'settled' event says the run is truly done, since a retry or compaction can still follow an ordinary 'run ended'.",
+      "terms": [
+        { "term": "Event", "meaning": "A small message that says one thing happened, such as 'tool finished'." },
+        { "term": "Delta", "meaning": "Only the new piece of text since the last update, not the whole answer again." },
+        { "term": "Settled", "meaning": "The final event that means nothing more will happen in this run." }
+      ]
+    },
+    "actors": [
+      { "id": "loop", "prop": "harness", "label": "Agent loop", "at": [0, 2], "note": "The part that talks to the model and runs tools." },
+      { "id": "stream", "prop": "message", "label": "Event stream", "at": [2, 2], "note": "One ordered list of typed events about the run." },
+      { "id": "plugin", "prop": "plugin", "label": "Plugin", "at": [4, 0], "note": "Add-on code that hears each event before the screens do." },
+      { "id": "tui", "prop": "screen", "label": "Terminal UI", "at": [5, 2], "note": "Draws the conversation from the events." },
+      { "id": "json", "prop": "file", "label": "JSON output", "at": [4, 4], "note": "The same events written as lines of text for other programs." },
+      { "id": "size", "prop": "budget", "label": "Output size", "at": [6, 4], "level": 0.1, "note": "How many bytes the JSON output has grown to." }
+    ],
+    "flows": [
+      { "id": "emit", "from": "loop", "to": "stream", "label": "new event", "kind": "data" },
+      { "id": "to-plugin", "from": "stream", "to": "plugin", "label": "first", "kind": "data" },
+      { "id": "to-tui", "from": "stream", "to": "tui", "label": "then screens", "kind": "data" },
+      { "id": "to-json", "from": "stream", "to": "json", "label": "as lines", "kind": "data" },
+      { "id": "grow", "from": "json", "to": "size", "label": "bytes", "kind": "data" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "A run starts", "text": "You ask the agent to fix a test. The loop writes a 'run started' event onto the stream.",
+            "show": ["loop", "stream"], "focus": ["loop"], "flows": ["emit"], "states": { "loop": "busy" } },
+          { "title": "Plugins hear it first", "text": "Plugins get each event before anyone else, so they can react in time.",
+            "show": ["plugin"], "focus": ["plugin"], "flows": ["emit", "to-plugin"], "states": { "loop": "busy", "plugin": "busy" } },
+          { "title": "Screens follow", "text": "The terminal UI and the JSON output receive the same events in the same order, so they tell the same story.",
+            "show": ["tui", "json"], "focus": ["tui", "json"], "flows": ["to-tui", "to-json"], "states": { "loop": "busy", "tui": "busy" } },
+          { "title": "Words arrive in pieces", "text": "As the model writes, each event carries only the new words, called a delta. The screen adds them to what it already shows.",
+            "focus": ["tui"], "flows": ["emit", "to-tui", "to-json"], "states": { "loop": "busy", "tui": "busy" },
+            "say": { "actor": "tui", "text": "+ 'the test fails because'" } },
+          { "title": "Settled means done", "text": "A retry could still follow 'run ended', so a final 'settled' event tells every listener the run is truly over.",
+            "focus": ["stream"], "flows": ["to-plugin", "to-tui", "to-json"], "states": { "loop": "ok", "tui": "ok", "plugin": "ok" },
+            "say": { "actor": "stream", "text": "settled" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "When it breaks", "kind": "failure",
+        "steps": [
+          { "title": "Each update repeats everything", "text": "In an early version, every text update carried the whole answer so far, not only the new words.",
+            "show": ["loop", "stream", "json", "size"], "focus": ["stream"], "flows": ["emit", "to-json"], "states": { "loop": "busy" }, "levels": { "size": 0.2 } },
+          { "title": "Output keeps doubling", "text": "Update 100 repeats words 1 to 100. Update 101 repeats them again. The file grows far faster than the answer.",
+            "focus": ["size"], "flows": ["to-json", "grow"], "states": { "loop": "busy" }, "levels": { "size": 0.6 } },
+          { "title": "Gigabytes of JSON", "text": "A long answer produced gigabytes of output. The fix: send only deltas between programs, and full snapshots only when a client resyncs.",
+            "focus": ["size", "json"], "flows": ["grow"], "states": { "json": "bad", "size": "bad" }, "levels": { "size": 1 } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi wraps 11 low-level loop events with session events for retry, compaction, queue and settled; its JSON mode strips the cumulative snapshots.", "highlight": ["stream", "plugin"], "missing": [] },
+      "opencode": { "note": "opencode pushes bus events over server-sent events to the TUI, web app, run command and editors, with a 10 second heartbeat.", "highlight": ["tui", "json"], "missing": [] },
+      "codex": { "note": "codex pairs a bounded input queue of 512 commands with an unbounded event queue, and sends a final event only after saving and cleanup finish.", "highlight": ["stream"], "missing": [] }
+    }
+  },
+  "ci-agent-integration": {
+    "simple": {
+      "oneLiner": "A maintainer comments on GitHub, and the agent runs inside CI to fix the issue and open a pull request.",
+      "eli5": "Imagine leaving a sticky note on a broken bike: 'please fix'. A mechanic checks that you own the bike, fixes it, and leaves a note back. CI agents work like that mechanic.",
+      "plain": "CI means continuous integration: machines that run jobs whenever something happens in a repository. Here, a maintainer types a command like '/oc fix this' in an issue comment. A CI job starts, installs the harness, and runs the agent with no screen. First it checks that the commenter has write permission, because the job holds a token that can change the repository. The agent makes a branch, commits, opens a pull request and comments back. Since nobody is watching, any question or approval the agent asks must be denied or answered automatically, or the job hangs until it times out.",
+      "terms": [
+        { "term": "CI", "meaning": "Machines that run jobs automatically when something happens in a repository." },
+        { "term": "Token", "meaning": "Here, a secret pass that lets the job push code to the repository." },
+        { "term": "Headless", "meaning": "Running with no screen and no person to answer questions." }
+      ]
+    },
+    "zones": [
+      { "id": "gh", "label": "GitHub CI", "from": [2, 0], "to": [6, 4], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "you", "prop": "user", "label": "Maintainer", "at": [0, 1], "note": "A project maintainer who wants an issue fixed." },
+      { "id": "comment", "prop": "message", "label": "Issue comment", "at": [0, 3], "note": "The comment that mentions the agent and starts the job." },
+      { "id": "gate", "prop": "gate", "label": "Who asked?", "at": [2, 2], "note": "Checks the commenter has admin or write permission." },
+      { "id": "token", "prop": "key", "label": "App token", "at": [3, 0], "note": "A short-lived token that can push code, revoked when the job ends." },
+      { "id": "agent", "prop": "agent", "label": "Agent in CI", "at": [4, 2], "note": "The harness running with no screen inside the CI job." },
+      { "id": "clock", "prop": "clock", "label": "Job timer", "at": [4, 4], "level": 0, "note": "The CI job's time limit." },
+      { "id": "pr", "prop": "branch", "label": "New PR", "at": [6, 2], "note": "The branch, commit and pull request the agent produces." }
+    ],
+    "flows": [
+      { "id": "write", "from": "you", "to": "comment", "label": "/oc fix", "kind": "request" },
+      { "id": "trigger", "from": "comment", "to": "gate", "label": "starts job", "kind": "request" },
+      { "id": "pass", "from": "gate", "to": "agent", "label": "allowed", "kind": "control" },
+      { "id": "cred", "from": "token", "to": "agent", "label": "push rights", "kind": "data" },
+      { "id": "push", "from": "agent", "to": "pr", "label": "branch + PR", "kind": "result" },
+      { "id": "wait", "from": "agent", "to": "clock", "label": "waiting", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "You leave a comment", "text": "On a bug report you write '/oc fix this'. GitHub starts a CI job.",
+            "show": ["you", "comment"], "focus": ["comment"], "flows": ["write"],
+            "say": { "actor": "you", "text": "/oc fix this" } },
+          { "title": "Check who asked", "text": "The job holds write rights, so it first checks the commenter is a collaborator with admin or write permission.",
+            "show": ["gate"], "focus": ["gate"], "flows": ["trigger"], "states": { "gate": "closed" } },
+          { "title": "Get a short pass", "text": "You are allowed. The job trades a login proof for a short-lived app token that can push code.",
+            "show": ["token", "agent"], "focus": ["token"], "flows": ["pass", "cred"], "states": { "gate": "open", "agent": "busy" } },
+          { "title": "Agent works alone", "text": "The agent runs with no screen. Its 'ask the user' tool is turned off, since nobody is there to answer.",
+            "focus": ["agent"], "states": { "gate": "open", "agent": "busy" } },
+          { "title": "Results come back", "text": "It pushes a branch, opens a pull request and comments a reply. The token is revoked at the end.",
+            "show": ["pr"], "focus": ["pr"], "flows": ["push"], "states": { "pr": "ok", "agent": "ok", "token": "off" } }
+        ]
+      },
+      {
+        "id": "hang", "title": "When it breaks", "kind": "failure",
+        "steps": [
+          { "title": "Agent asks permission", "text": "Mid-run, the agent wants to run a command that needs approval. It pauses and waits for an answer.",
+            "show": ["agent", "clock", "gate"], "focus": ["agent"], "states": { "agent": "busy", "gate": "open" }, "levels": { "clock": 0.2 },
+            "say": { "actor": "agent", "text": "May I run this?" } },
+          { "title": "Nobody can answer", "text": "There is no screen and no person. Nothing in the job is set up to reply, so the wait never ends.",
+            "focus": ["clock"], "flows": ["wait"], "states": { "agent": "busy" }, "levels": { "clock": 0.6 } },
+          { "title": "Job times out", "text": "The job hangs until its time limit and fails. Every headless run needs an automatic answer or a deny rule for each ask.",
+            "focus": ["clock", "agent"], "flows": ["wait"], "states": { "agent": "bad", "clock": "bad" }, "levels": { "clock": 1 } }
+        ]
+      }
+    ],
+    "lens": {
+      "opencode": { "note": "opencode's GitHub action installs the CLI and runs it on comment, issue, PR, schedule or manual triggers; it trades a login proof for a GitHub App token and shares the transcript only on public repos.", "highlight": ["gate", "token", "pr"], "missing": [] }
+    }
+  },
+  "client-server-session-split": {
+    "simple": {
+      "oneLiner": "The agent runs in a background process, and screens connect to it, so closing a window does not stop work.",
+      "eli5": "A radio station keeps playing when you switch off your radio. Turn the radio back on, or use your phone, and the show is still going. Here the agent is the station and each screen is a radio.",
+      "plain": "In a simple harness, the screen and the agent live in one program, so closing the terminal stops the run. A client-server split separates them. The agent and its saved session run in a server, a background process. Screens are clients: they attach through a protocol, show progress and send commands. Close one and the work continues. Several screens can watch one session, even a phone through a relay, a hosted middleman that both sides dial out to. A stable front door lets the server be replaced during an upgrade without dropping sessions.",
+      "terms": [
+        { "term": "Client", "meaning": "A program, like a screen, that connects to a server and asks it to do things." },
+        { "term": "Worker", "meaning": "A background process that runs one session and saves its history." },
+        { "term": "Relay", "meaning": "A hosted middleman both sides connect to, so a phone can reach your computer." }
+      ]
+    },
+    "zones": [
+      { "id": "local", "label": "Your computer", "from": [3, 0], "to": [6, 3], "tone": "local" },
+      { "id": "cloud", "label": "Hosted relay", "from": [2, 4], "to": [3, 4], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 2], "note": "You start a long task, then walk away." },
+      { "id": "tui", "prop": "screen", "label": "Terminal UI", "at": [1, 0], "note": "A client window; it shows the session but does not run it." },
+      { "id": "phone", "prop": "screen", "label": "Phone app", "at": [0, 4], "note": "A second client that reaches the session from far away." },
+      { "id": "relay", "prop": "network", "label": "Relay", "at": [3, 4], "note": "A hosted middleman; your computer dials out to it, no open port needed." },
+      { "id": "door", "prop": "router", "label": "Front door", "at": [3, 1], "note": "A stable address that stays put while the server behind it is replaced." },
+      { "id": "server", "prop": "server", "label": "Server", "at": [4, 2], "note": "Routes calls from clients to the right session worker." },
+      { "id": "worker", "prop": "harness", "label": "Session worker", "at": [6, 2], "note": "Runs the agent loop for one session and keeps going with no client attached." },
+      { "id": "store", "prop": "database", "label": "Session store", "at": [6, 0], "note": "Where the worker saves the conversation." }
+    ],
+    "flows": [
+      { "id": "attach", "from": "tui", "to": "door", "label": "attach", "kind": "request" },
+      { "id": "route", "from": "door", "to": "server", "label": "route", "kind": "request" },
+      { "id": "call", "from": "server", "to": "worker", "label": "session call", "kind": "request" },
+      { "id": "save", "from": "worker", "to": "store", "label": "save", "kind": "data" },
+      { "id": "updates", "from": "worker", "to": "tui", "label": "updates", "kind": "data" },
+      { "id": "dial", "from": "phone", "to": "relay", "label": "connect", "kind": "request" },
+      { "id": "forward", "from": "relay", "to": "server", "label": "forward", "kind": "request" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "You start a task", "text": "You ask for a big refactor in the terminal UI. The UI attaches through the front door.",
+            "show": ["you", "tui", "door", "server"], "focus": ["tui"], "flows": ["attach", "route"], "states": { "server": "busy" },
+            "say": { "actor": "you", "text": "Refactor the billing module" } },
+          { "title": "A worker runs it", "text": "The server hands the session to its own worker process, which runs the agent and saves every step.",
+            "show": ["worker", "store"], "focus": ["worker"], "flows": ["call", "save", "updates"], "states": { "worker": "busy" } },
+          { "title": "You close the window", "text": "You close the terminal. The UI was only a client, so the worker keeps going on its own.",
+            "focus": ["worker"], "flows": ["save"], "states": { "tui": "off", "worker": "busy" } },
+          { "title": "Check from your phone", "text": "Later your phone connects through the hosted relay. Your computer dialled out to it, so no port was opened.",
+            "show": ["phone", "relay"], "focus": ["phone", "relay"], "flows": ["dial", "forward", "call"], "states": { "tui": "off", "worker": "busy", "phone": "busy" } },
+          { "title": "Same session, new screen", "text": "The phone shows the same session, still running. The worker finishes and saves the result.",
+            "focus": ["worker", "phone"], "flows": ["save"], "states": { "tui": "off", "worker": "ok", "phone": "ok", "store": "ok" } }
+        ]
+      },
+      {
+        "id": "without", "title": "Without it", "kind": "failure",
+        "steps": [
+          { "title": "One program does all", "text": "The screen and the agent are one program. You start the same refactor.",
+            "show": ["you", "tui", "store"], "focus": ["tui"], "states": { "tui": "busy" } },
+          { "title": "Window closes", "text": "Your terminal crashes or you close the laptop lid. The agent lived inside that window.",
+            "focus": ["tui"], "states": { "tui": "bad" } },
+          { "title": "Work stops halfway", "text": "The run stops mid-task. Nothing keeps working in the background, and no phone or second screen can look in.",
+            "show": ["phone"], "focus": ["tui", "phone"], "states": { "tui": "bad", "phone": "off" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi's experimental mode puts a stable coordinator in front of a replaceable server and one worker process per session, plus a hosted relay for remote clients.", "highlight": ["door", "worker", "relay"], "missing": [] },
+      "opencode": { "note": "opencode runs one HTTP server with a live event stream; its own terminal UI, the web app, editors and the SDK are all clients of it.", "highlight": ["server"], "missing": [] },
+      "codex": { "note": "codex's app-server hosts every thread and serves the TUI, IDEs and SDKs; approvals go out as server requests answered by whichever client replies first.", "highlight": ["server", "tui"], "missing": [] }
+    },
+    "numbers": [
+      { "label": "Server start timeout", "unit": "seconds", "values": { "pi": 10, "codex": 10 },
+        "note": "How long a client waits for the background server to come up before giving up." }
+    ]
+  },
+  "client-supplied-dynamic-tools": {
+    "simple": {
+      "oneLiner": "An app that hosts the agent hands it extra tools at the start, and answers those tool calls itself.",
+      "eli5": "A hotel guest arrives with a list: 'If I need my car, call the valet.' The hotel does not own the car. When the guest asks, the hotel phones the valet and passes back the answer.",
+      "plain": "Some apps embed the agent: an IDE, a desktop app, a program using an SDK. These apps own things the harness cannot reach, like what is selected in the editor. With client-supplied tools, the app lists its own tools, with their input schemas, when it starts a thread. The model sees them like any other tool. When the model calls one, the harness forwards the call back to the app over the protocol, and the app's answer, text or images, becomes the tool result. No plugin or MCP server is needed. The wait is tied to turn cancellation, so a stuck app cannot freeze the agent forever.",
+      "terms": [
+        { "term": "Schema", "meaning": "A description of the inputs a tool expects, such as 'a file path, as text'." },
+        { "term": "Thread", "meaning": "One conversation with the agent." },
+        { "term": "Embed", "meaning": "Run the agent inside another app instead of on its own." }
+      ]
+    },
+    "actors": [
+      { "id": "ide", "prop": "screen", "label": "Your IDE", "at": [0, 2], "note": "The host app; it knows things only it can see, like your cursor." },
+      { "id": "spec", "prop": "checklist", "label": "Tool list", "at": [1, 0], "note": "The tools the IDE declares when the thread starts." },
+      { "id": "harness", "prop": "harness", "label": "Agent server", "at": [3, 2], "note": "The harness; it does not know how to run these tools itself." },
+      { "id": "model", "prop": "model", "label": "Model", "at": [6, 2], "note": "Sees the IDE's tools next to the built-in ones." },
+      { "id": "clock", "prop": "clock", "label": "Waiting", "at": [3, 4], "level": 0, "note": "How long the harness has waited for the IDE to answer." }
+    ],
+    "flows": [
+      { "id": "start", "from": "ide", "to": "harness", "label": "start + tools", "kind": "request" },
+      { "id": "declare", "from": "harness", "to": "model", "label": "tool list", "kind": "data" },
+      { "id": "call", "from": "model", "to": "harness", "label": "call tool", "kind": "request" },
+      { "id": "forward", "from": "harness", "to": "ide", "label": "forward call", "kind": "request" },
+      { "id": "answer", "from": "ide", "to": "harness", "label": "text + image", "kind": "result" },
+      { "id": "result", "from": "harness", "to": "model", "label": "tool result", "kind": "result" },
+      { "id": "stall", "from": "harness", "to": "clock", "label": "no reply", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "IDE declares tools", "text": "Your IDE starts a thread and lists a tool called 'get selection', with a schema for its inputs.",
+            "show": ["ide", "spec", "harness"], "focus": ["spec"], "flows": ["start"], "states": { "harness": "busy" } },
+          { "title": "Model sees them", "text": "The harness adds the IDE's tool to the list it sends the model, next to its own tools.",
+            "show": ["model"], "focus": ["model"], "flows": ["declare"], "states": { "model": "busy" } },
+          { "title": "Model calls it", "text": "You ask 'explain the code I selected'. The model calls 'get selection'. The harness cannot run it, so it forwards the call to the IDE.",
+            "focus": ["harness", "ide"], "flows": ["call", "forward"], "states": { "ide": "busy" },
+            "say": { "actor": "model", "text": "get selection" } },
+          { "title": "IDE answers", "text": "The IDE replies with the selected text, and could add an image. That reply becomes the tool result.",
+            "focus": ["ide"], "flows": ["answer", "result"], "states": { "ide": "ok", "model": "busy" } },
+          { "title": "Model carries on", "text": "The model explains your code. The same harness serves many hosts, each with its own tools.",
+            "focus": ["model"], "states": { "model": "ok", "harness": "ok" } }
+        ]
+      },
+      {
+        "id": "stall", "title": "When the host stalls", "kind": "failure",
+        "steps": [
+          { "title": "Call forwarded", "text": "The model calls the IDE's tool. The harness forwards it and waits.",
+            "show": ["ide", "harness", "model", "clock"], "focus": ["harness"], "flows": ["call", "forward"], "states": { "harness": "busy" }, "levels": { "clock": 0.2 } },
+          { "title": "IDE never replies", "text": "The IDE froze. No answer comes back, and the wait keeps growing.",
+            "focus": ["clock", "ide"], "flows": ["stall"], "states": { "ide": "off", "harness": "busy" }, "levels": { "clock": 0.7 } },
+          { "title": "Agent would hang", "text": "If the wait were not tied to the turn, the agent would hang forever. That is why cancelling the turn also cancels this wait.",
+            "focus": ["harness"], "flows": ["stall"], "states": { "ide": "off", "harness": "bad" }, "levels": { "clock": 1 } }
+        ]
+      }
+    ],
+    "lens": {
+      "codex": { "note": "codex takes function or namespace tool specs at thread start, saves them with the thread, sends each call to the client as a server request, and accepts text and image results.", "highlight": ["spec", "harness"], "missing": [] }
+    }
+  },
+  "cross-session-prompt-history": {
+    "simple": {
+      "oneLiner": "Every prompt you type goes into one shared file, so the Up arrow can bring back yesterday's prompt.",
+      "eli5": "Your phone keyboard remembers words you typed in any app. This is the same for prompts: one notebook for every chat, and the Up arrow flips back through it.",
+      "plain": "You often want to rerun or tweak a prompt you typed in another session. Session transcripts are kept per session and are slow to search. So the harness keeps one more file: a prompt history, an append-only list of every prompt you submitted, from every session. Append-only means new lines are only added at the end. Several harness windows may write at once, so each write takes a short lock, a rule that lets one writer in at a time, and retries if busy. When the file grows past a size cap, the oldest lines are trimmed down to 80 percent of the cap, so trimming does not happen on every write.",
+      "terms": [
+        { "term": "Append-only", "meaning": "New lines are only added at the end; old lines are never edited." },
+        { "term": "Lock", "meaning": "A rule that lets one program write at a time." },
+        { "term": "Soft cap", "meaning": "Trim further than needed, so the next trim waits a while." }
+      ]
+    },
+    "zones": [
+      { "id": "home", "label": "Your home folder", "from": [4, 0], "to": [6, 4], "tone": "local" }
+    ],
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 2], "note": "You type prompts in two windows." },
+      { "id": "a", "prop": "screen", "label": "Session A", "at": [1, 0], "note": "One agent window, open on one project." },
+      { "id": "b", "prop": "screen", "label": "Session B", "at": [1, 4], "note": "A second agent window, running at the same time." },
+      { "id": "lock", "prop": "lock", "label": "File lock", "at": [3, 2], "note": "Lets one window write a line at a time." },
+      { "id": "history", "prop": "log", "label": "Prompt history", "at": [5, 2], "note": "One file holding every prompt you submitted, with session and time." },
+      { "id": "cap", "prop": "budget", "label": "Size cap", "at": [5, 0], "level": 0.3, "note": "The most bytes the history file may hold." },
+      { "id": "trash", "prop": "trash", "label": "Oldest lines", "at": [6, 4], "note": "Old prompts trimmed away when the file is too big." }
+    ],
+    "flows": [
+      { "id": "a-write", "from": "a", "to": "lock", "label": "append", "kind": "request" },
+      { "id": "b-write", "from": "b", "to": "lock", "label": "append", "kind": "request" },
+      { "id": "line", "from": "lock", "to": "history", "label": "one line", "kind": "data" },
+      { "id": "recall", "from": "history", "to": "b", "label": "Up arrow", "kind": "result" },
+      { "id": "trim", "from": "history", "to": "trash", "label": "trim", "kind": "data" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "You submit a prompt", "text": "In session A you type a long prompt about flaky tests. It is saved as one line with the session and time.",
+            "show": ["you", "a", "lock", "history"], "focus": ["a"], "flows": ["a-write", "line"], "states": { "lock": "closed" },
+            "say": { "actor": "you", "text": "Find flaky tests, list causes" } },
+          { "title": "Two windows write", "text": "Session B saves a prompt at the same moment. The lock lets one line in at a time; B retries a few times.",
+            "show": ["b"], "focus": ["lock"], "flows": ["a-write", "b-write", "line"], "states": { "lock": "closed", "b": "busy" } },
+          { "title": "Up arrow recalls it", "text": "Next day, in session B, you press Up. The prompt you typed in session A comes back, ready to tweak.",
+            "focus": ["b", "history"], "flows": ["recall"], "states": { "b": "ok", "lock": "open" } },
+          { "title": "File gets too big", "text": "Months later the file passes its size cap.",
+            "show": ["cap"], "focus": ["cap"], "states": { "cap": "bad" }, "levels": { "cap": 1 } },
+          { "title": "Trim the oldest", "text": "The harness drops the oldest lines until the file is at 80 percent of the cap, so it will not trim again on every write.",
+            "show": ["trash"], "focus": ["trash"], "flows": ["trim"], "states": { "cap": "ok" }, "levels": { "cap": 0.8 } }
+        ]
+      },
+      {
+        "id": "nolock", "title": "Without the lock", "kind": "failure",
+        "steps": [
+          { "title": "Both write at once", "text": "Two windows append to the same file at the same instant, with nothing keeping them apart.",
+            "show": ["a", "b", "history"], "focus": ["a", "b"], "flows": ["a-write", "b-write"], "states": { "a": "busy", "b": "busy" } },
+          { "title": "Lines get mixed", "text": "Half of one prompt and half of the other land on the same line. The history file is now corrupted.",
+            "focus": ["history"], "states": { "history": "bad" } },
+          { "title": "Recall breaks", "text": "Pressing Up brings back garbled text. That is why each write is one small append taken under a lock.",
+            "focus": ["b"], "flows": ["recall"], "states": { "history": "bad", "b": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "codex": { "note": "codex writes one line per prompt with session id, time and text, using a single append under a lock tried 10 times 100 ms apart, and trims to 80 percent of the byte cap; you can turn history off.", "highlight": ["lock", "history"], "missing": [] }
+    }
+  },
+  "differential-tui-rendering": {
+    "simple": {
+      "oneLiner": "The terminal screen redraws only the lines that changed, not the whole screen every time.",
+      "eli5": "When a teacher fixes one word on the whiteboard, they do not wipe and rewrite the whole board. The UI does the same: it finds the changed lines and rewrites only those.",
+      "plain": "A terminal UI shows the conversation as rows of text. While the model streams words and a spinner turns, the screen changes many times a second. Repainting everything each time flickers and burns CPU. A differential renderer keeps the last frame, draws the new one in memory, compares them line by line, and rewrites only the rows that changed. It wraps each update in synchronized output, a terminal feature that shows the change all at once, so you never see half a frame. It also waits about 16 milliseconds between renders, roughly 60 per second, but reacts at once to your keystrokes.",
+      "terms": [
+        { "term": "Frame", "meaning": "One full picture of what the screen should show." },
+        { "term": "Diff", "meaning": "The list of differences between the old frame and the new one." },
+        { "term": "Throttle", "meaning": "A limit on how often something may happen." }
+      ]
+    },
+    "actors": [
+      { "id": "model", "prop": "model", "label": "Model", "at": [0, 2], "note": "Streams words, one small piece at a time." },
+      { "id": "timer", "prop": "clock", "label": "16 ms timer", "at": [2, 4], "level": 0, "note": "Groups many updates into one render, about 60 per second." },
+      { "id": "last", "prop": "cache", "label": "Last frame", "at": [2, 0], "level": 0.6, "note": "A copy of what the screen showed last time." },
+      { "id": "diff", "prop": "editor", "label": "Line diff", "at": [3, 2], "note": "Compares new lines against the last frame." },
+      { "id": "screen", "prop": "screen", "label": "Your terminal", "at": [6, 2], "note": "The real terminal window you look at." },
+      { "id": "cpu", "prop": "budget", "label": "CPU use", "at": [6, 4], "level": 0.2, "note": "How hard the computer works to keep the screen fresh." }
+    ],
+    "flows": [
+      { "id": "tokens", "from": "model", "to": "timer", "label": "new words", "kind": "data" },
+      { "id": "frame", "from": "timer", "to": "diff", "label": "new frame", "kind": "data" },
+      { "id": "old", "from": "last", "to": "diff", "label": "old frame", "kind": "data" },
+      { "id": "rows", "from": "diff", "to": "screen", "label": "changed rows", "kind": "data" },
+      { "id": "load", "from": "screen", "to": "cpu", "label": "work", "kind": "data" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Words stream in", "text": "The model sends words many times a second while a spinner turns.",
+            "show": ["model", "timer"], "focus": ["model"], "flows": ["tokens"], "states": { "model": "busy" }, "levels": { "timer": 0.4 } },
+          { "title": "Wait a frame", "text": "Instead of drawing on every word, the renderer gathers updates for about 16 milliseconds and draws once.",
+            "focus": ["timer"], "flows": ["tokens"], "states": { "model": "busy" }, "levels": { "timer": 1 } },
+          { "title": "Compare with last", "text": "It draws the new frame in memory and compares it, line by line, with the last frame it showed.",
+            "show": ["last", "diff"], "focus": ["diff"], "flows": ["frame", "old"], "states": { "diff": "busy" } },
+          { "title": "Rewrite changed rows", "text": "Only the two lines that changed are rewritten, inside one synchronized update, so nothing flickers.",
+            "show": ["screen", "cpu"], "focus": ["screen"], "flows": ["rows", "load"], "states": { "screen": "ok" }, "levels": { "cpu": 0.2 } },
+          { "title": "Your key wins", "text": "When you press a key, the renderer skips the wait and redraws at once, so typing never lags.",
+            "focus": ["screen"], "flows": ["rows"], "states": { "screen": "ok", "diff": "ok" }, "levels": { "cpu": 0.2, "timer": 0 } }
+        ]
+      },
+      {
+        "id": "storm", "title": "When it breaks", "kind": "failure",
+        "steps": [
+          { "title": "Render on every word", "text": "In an older version, every event asked for a render right away, with no frame budget.",
+            "show": ["model", "diff", "screen", "cpu"], "focus": ["model"], "flows": ["rows"], "states": { "model": "busy" }, "levels": { "cpu": 0.5 } },
+          { "title": "CPU spikes", "text": "Fast streaming meant hundreds of renders a second. The computer worked hard drawing frames nobody could see.",
+            "focus": ["cpu"], "flows": ["rows", "load"], "states": { "model": "busy" }, "levels": { "cpu": 0.9 } },
+          { "title": "Typing lags", "text": "Your keystrokes waited behind the render storm, noticeably on Windows. The fix was the 16 ms throttle with input first.",
+            "focus": ["screen", "cpu"], "flows": ["load"], "states": { "screen": "bad", "cpu": "bad" }, "levels": { "cpu": 1 } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi's own TUI library diffs lines on the main screen and also offers an alternate-screen mode, the default since October 2026; it uses synchronized output, a 16 ms throttle and 1 MiB chunked writes.", "highlight": ["diff", "timer"], "missing": [] }
+    },
+    "numbers": [
+      { "label": "Render batching window", "unit": "ms", "values": { "pi": 16, "opencode": 16 },
+        "note": "pi throttles renders to 16 ms; opencode batches incoming events and flushes them within 16 ms." }
+    ]
+  },
+  "extension-event-hooks": {
+    "simple": {
+      "oneLiner": "At fixed moments the harness tells plugins what it is about to do, and they can watch, change or stop it.",
+      "eli5": "Before a plane takes off, the pilot calls the tower. The tower can say go, wait, or change runway. Plugins are the tower for the agent.",
+      "plain": "A hook is a fixed moment where the harness pauses and tells plugins what is happening: a prompt is being built, a tool is about to run, a session is ending. Each plugin can only watch, can change the value (a transform), or can block the step (a veto). With several plugins, rules decide who wins; chaining passes each plugin's result to the next. If a safety hook crashes, the safe choice is to block, called failing closed. This lets a small core push features like permission checks or plan mode out into plugins.",
+      "terms": [
+        { "term": "Hook", "meaning": "A fixed point where plugins get a say in what the harness does." },
+        { "term": "Veto", "meaning": "A plugin's answer that blocks the step." },
+        { "term": "Fail closed", "meaning": "If the check breaks, block the action instead of letting it through." }
+      ]
+    },
+    "zones": [
+      { "id": "remote", "label": "Remote VM", "from": [6, 0], "to": [6, 0], "tone": "safe" },
+      { "id": "laptop", "label": "Your laptop", "from": [6, 2], "to": [6, 4], "tone": "danger" }
+    ],
+    "actors": [
+      { "id": "model", "prop": "model", "label": "Model", "at": [0, 2], "note": "Asks for a shell command to run." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [2, 2], "note": "Pauses before the tool and fires a hook event." },
+      { "id": "policy", "prop": "plugin", "label": "Policy plugin", "at": [4, 0], "note": "Checks the command and sends it to a remote VM." },
+      { "id": "logger", "prop": "plugin", "label": "Logger plugin", "at": [4, 4], "note": "Records what happened; sees the policy plugin's result." },
+      { "id": "vm", "prop": "terminal", "label": "Remote VM", "at": [6, 0], "note": "A separate machine where commands are meant to run." },
+      { "id": "local", "prop": "terminal", "label": "Local shell", "at": [6, 2], "note": "The shell on your own laptop." },
+      { "id": "alarm", "prop": "alarm", "label": "Wrong machine", "at": [6, 4], "note": "Lights up when a command escapes to your laptop." }
+    ],
+    "flows": [
+      { "id": "ask", "from": "model", "to": "harness", "label": "run command", "kind": "request" },
+      { "id": "event", "from": "harness", "to": "policy", "label": "hook event", "kind": "control" },
+      { "id": "chain", "from": "policy", "to": "logger", "label": "chained result", "kind": "data" },
+      { "id": "route", "from": "policy", "to": "vm", "label": "run here", "kind": "request" },
+      { "id": "fallthrough", "from": "harness", "to": "local", "label": "default shell", "kind": "error" },
+      { "id": "warn", "from": "local", "to": "alarm", "label": "escaped", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Model wants a command", "text": "The model asks to run 'npm test'. Before running it, the harness pauses.",
+            "show": ["model", "harness"], "focus": ["model"], "flows": ["ask"], "states": { "harness": "busy" },
+            "say": { "actor": "model", "text": "run npm test" } },
+          { "title": "Hook fires", "text": "The harness sends a typed 'tool call' event to the plugins, in load order.",
+            "show": ["policy"], "focus": ["harness", "policy"], "flows": ["event"], "states": { "harness": "busy", "policy": "busy" } },
+          { "title": "Policy decides", "text": "The policy plugin may change the command or block it. Here it says: run it on the remote VM instead.",
+            "focus": ["policy"], "states": { "policy": "ok", "harness": "busy" } },
+          { "title": "Next plugin sees it", "text": "Hooks are chained: the logger receives the policy plugin's result, not the original, so nobody's change is lost.",
+            "show": ["logger"], "focus": ["logger"], "flows": ["chain"], "states": { "policy": "ok", "logger": "ok" } },
+          { "title": "Runs where intended", "text": "The command runs on the remote VM, as the policy asked.",
+            "show": ["vm"], "focus": ["vm"], "flows": ["route"], "states": { "vm": "ok", "harness": "ok" } }
+        ]
+      },
+      {
+        "id": "failopen", "title": "When it breaks", "kind": "failure",
+        "steps": [
+          { "title": "You run a command", "text": "You type a shell command. A plugin's hook is supposed to send it to a remote VM.",
+            "show": ["harness", "policy", "vm", "local"], "focus": ["harness"], "flows": ["event"], "states": { "harness": "busy" } },
+          { "title": "The hook crashes", "text": "The routing plugin throws an error. Back then, an error counted as 'no opinion'.",
+            "focus": ["policy"], "states": { "policy": "bad" } },
+          { "title": "Falls to your laptop", "text": "With no opinion, the harness used its default: your local shell. The command meant for the VM ran on your own machine.",
+            "show": ["alarm"], "focus": ["local", "alarm"], "flows": ["fallthrough", "warn"], "states": { "policy": "bad", "local": "bad", "vm": "off" } },
+          { "title": "Fix: fail closed", "text": "Now a crashing or malformed safety hook aborts the command, so the unsafe default is never used.",
+            "focus": ["harness"], "states": { "harness": "closed", "policy": "bad", "local": "off" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi has 41 typed events, chains transforms from one plugin to the next, fails closed on tool-call and user-shell hooks, and runs plugins in-process with no time limit.", "highlight": ["policy", "logger"], "missing": [] },
+      "opencode": { "note": "opencode hooks all take an input and an output object that plugins edit in place, run one after another in load order, with no timeouts and no error catching.", "highlight": ["logger"], "missing": [] },
+      "codex": { "note": "codex has two tiers: compiled first-party contributors, and outside command hooks that read JSON and return exit codes, with a 600 second default timeout and project hooks gated by trust.", "highlight": ["policy"], "missing": [] }
+    },
+    "numbers": [
+      { "label": "Default hook time limit", "unit": "seconds", "values": { "pi": null, "opencode": null, "codex": 600 },
+        "note": "How long a hook may run before it is stopped; pi and opencode set no limit." }
+    ]
+  },
+  "extension-ui-primitives": {
+    "simple": {
+      "oneLiner": "Plugins get a small kit of dialogs and widgets that work in any screen the harness runs in.",
+      "eli5": "A plugin wants to ask you 'yes or no?'. In a terminal it pops up a box. In an IDE the question travels to the IDE. With no screen at all, the plugin learns nobody is there.",
+      "plain": "Plugins often need you: a permission gate asks 'allow this?', a plan-mode plugin shows a checklist. The harness gives them UI primitives, ready-made building blocks like confirm, select, notify, status line and widget. The same call works across modes. In the terminal UI it draws a dialog. Over RPC, a protocol for other programs, the request is forwarded to the host app with a timeout. In print or JSON mode, with no screen, the harness reports that there is no UI, so the plugin never waits for an answer that cannot come. Core keys like interrupt are reserved so a plugin cannot capture them.",
+      "terms": [
+        { "term": "Primitive", "meaning": "A basic building block, like a yes/no dialog." },
+        { "term": "RPC", "meaning": "A way for another program to send commands to the harness and get answers." },
+        { "term": "Mode", "meaning": "How the harness is running: full terminal UI, RPC, or plain print." }
+      ]
+    },
+    "actors": [
+      { "id": "plugin", "prop": "plugin", "label": "Gate plugin", "at": [0, 2], "note": "A permission plugin that wants to ask you a question." },
+      { "id": "api", "prop": "router", "label": "UI kit", "at": [2, 2], "note": "Picks how to show the dialog for the current mode." },
+      { "id": "tui", "prop": "screen", "label": "Terminal UI", "at": [4, 0], "note": "Full mode: real dialogs, widgets and overlays." },
+      { "id": "ide", "prop": "screen", "label": "IDE over RPC", "at": [4, 2], "note": "The dialog is forwarded to the host app, with a timeout." },
+      { "id": "print", "prop": "terminal", "label": "Print mode", "at": [4, 4], "note": "No screen; the plugin is told there is no UI." },
+      { "id": "you", "prop": "user", "label": "You", "at": [6, 0], "note": "The person who answers the dialog." },
+      { "id": "alarm", "prop": "alarm", "label": "Cannot stop", "at": [6, 3], "note": "Lights up when your stop key no longer works." }
+    ],
+    "flows": [
+      { "id": "confirm", "from": "plugin", "to": "api", "label": "confirm?", "kind": "request" },
+      { "id": "draw", "from": "api", "to": "tui", "label": "dialog", "kind": "request" },
+      { "id": "fwd", "from": "api", "to": "ide", "label": "forwarded", "kind": "request" },
+      { "id": "none", "from": "api", "to": "print", "label": "no UI", "kind": "control" },
+      { "id": "answer", "from": "you", "to": "tui", "label": "Allow", "kind": "result" },
+      { "id": "stuck", "from": "tui", "to": "alarm", "label": "key captured", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Plugin needs you", "text": "The model wants to delete a folder. The gate plugin calls 'confirm' from the UI kit.",
+            "show": ["plugin", "api"], "focus": ["plugin"], "flows": ["confirm"], "states": { "plugin": "busy" },
+            "say": { "actor": "plugin", "text": "Delete the build folder?" } },
+          { "title": "Terminal shows a box", "text": "In the terminal UI, the kit draws a real dialog. You click Allow.",
+            "show": ["tui", "you"], "focus": ["tui", "you"], "flows": ["draw", "answer"], "states": { "tui": "ok" } },
+          { "title": "IDE gets it too", "text": "If an IDE drives the harness over RPC, the same call is forwarded to the IDE with a timeout, so it cannot wait forever.",
+            "show": ["ide"], "focus": ["ide"], "flows": ["fwd"], "states": { "ide": "busy" } },
+          { "title": "No screen, no wait", "text": "In print mode there is no screen. The kit reports 'no UI', and the plugin uses its default instead of hanging.",
+            "show": ["print"], "focus": ["print"], "flows": ["none"], "states": { "print": "ok", "plugin": "ok" } }
+        ]
+      },
+      {
+        "id": "keys", "title": "When it breaks", "kind": "failure",
+        "steps": [
+          { "title": "Plugin adds a shortcut", "text": "A plugin registers a keyboard shortcut on the same key the harness uses to interrupt.",
+            "show": ["plugin", "tui", "you"], "focus": ["plugin"], "states": { "plugin": "busy" } },
+          { "title": "Last one wins", "text": "Back then, the last registration won. The plugin's action replaced the core interrupt key.",
+            "focus": ["tui"], "states": { "tui": "bad" } },
+          { "title": "You cannot stop it", "text": "You press the key to stop a runaway agent and nothing stops. Now interrupt, exit and submit are reserved and plugins cannot take them.",
+            "show": ["alarm"], "focus": ["alarm", "you"], "flows": ["stuck"], "states": { "tui": "bad", "alarm": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi gives plugins dialogs, notifications, status, widgets, overlays and editor swaps; RPC forwards the simple ones with timeouts, rich custom components are stubbed, and core keys are reserved.", "highlight": ["api", "ide"], "missing": [] }
+    }
+  },
+  "external-agent-import": {
+    "simple": {
+      "oneLiner": "The harness finds your setup from another coding agent and converts it, so switching is painless.",
+      "eli5": "Moving to a new phone, an app copies your contacts, photos and alarms over for you, and fixes the parts that are stored differently. This does that for coding agents.",
+      "plain": "People invest time in a coding agent: instruction files, MCP servers (outside tool providers), hooks, custom commands, skills, saved sessions. Switching harnesses means redoing all that by hand, and the formats are close but not identical: paths, hook event names and marketplace names differ. External agent import detects another harness's setup on your machine, lets you choose which categories to bring over, rewrites each item into the new harness's form, and writes it. Imported sessions are recorded in a ledger, a list of what was already brought over, so running import twice does not create duplicates.",
+      "terms": [
+        { "term": "MCP server", "meaning": "An outside program that offers extra tools to an agent." },
+        { "term": "Ledger", "meaning": "A record of what was already imported, to avoid copying twice." }
+      ]
+    },
+    "zones": [
+      { "id": "old", "label": "Other agent", "from": [0, 1], "to": [0, 3], "tone": "neutral" },
+      { "id": "new", "label": "New harness", "from": [5, 0], "to": [6, 4], "tone": "safe" }
+    ],
+    "actors": [
+      { "id": "old", "prop": "folder", "label": "Old setup", "at": [0, 2], "note": "Your instruction files, MCP servers, hooks and commands from another agent." },
+      { "id": "detect", "prop": "search", "label": "Detector", "at": [2, 1], "note": "Looks for known setups from other agents on your machine." },
+      { "id": "pick", "prop": "checklist", "label": "Pick items", "at": [2, 3], "note": "You choose which categories to bring over." },
+      { "id": "rewrite", "prop": "editor", "label": "Rewriter", "at": [4, 2], "note": "Changes paths and names into the new harness's format." },
+      { "id": "config", "prop": "file", "label": "New config", "at": [6, 1], "note": "The converted settings the new harness reads." },
+      { "id": "ledger", "prop": "log", "label": "Import ledger", "at": [6, 3], "note": "Remembers which sessions were already imported." },
+      { "id": "alarm", "prop": "alarm", "label": "Not working", "at": [5, 4], "note": "Lights up when copied settings do not match." }
+    ],
+    "flows": [
+      { "id": "scan", "from": "old", "to": "detect", "label": "scan", "kind": "data" },
+      { "id": "list", "from": "detect", "to": "pick", "label": "found items", "kind": "data" },
+      { "id": "chosen", "from": "pick", "to": "rewrite", "label": "chosen", "kind": "data" },
+      { "id": "write", "from": "rewrite", "to": "config", "label": "converted", "kind": "result" },
+      { "id": "record", "from": "rewrite", "to": "ledger", "label": "sessions", "kind": "data" },
+      { "id": "raw", "from": "old", "to": "config", "label": "copied as-is", "kind": "error" },
+      { "id": "fail", "from": "config", "to": "alarm", "label": "mismatch", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Run import", "text": "You switch harnesses and run the import command. The detector finds your old agent's setup.",
+            "show": ["old", "detect"], "focus": ["detect"], "flows": ["scan"], "states": { "detect": "busy" } },
+          { "title": "Choose what to bring", "text": "It lists what it found: instructions, MCP servers, hooks, commands, skills, sessions. You tick the ones you want.",
+            "show": ["pick"], "focus": ["pick"], "flows": ["list"], "states": { "pick": "busy" } },
+          { "title": "Rewrite each item", "text": "Paths, hook event names and marketplace names are translated with a profile for that source agent.",
+            "show": ["rewrite"], "focus": ["rewrite"], "flows": ["chosen"], "states": { "rewrite": "busy", "pick": "ok" } },
+          { "title": "Write and record", "text": "Converted settings are written. Imported sessions go in the ledger, so a second import skips them.",
+            "show": ["config", "ledger"], "focus": ["config", "ledger"], "flows": ["write", "record"], "states": { "config": "ok", "ledger": "ok", "rewrite": "ok" } }
+        ]
+      },
+      {
+        "id": "byhand", "title": "Without it", "kind": "failure",
+        "steps": [
+          { "title": "Copy by hand", "text": "You copy your old settings files into the new harness's folder, unchanged.",
+            "show": ["old", "config"], "focus": ["old"], "flows": ["raw"] },
+          { "title": "Names do not match", "text": "The formats are close but not the same. Paths and hook event names differ, so the new harness misreads them.",
+            "focus": ["config"], "states": { "config": "bad" } },
+          { "title": "Setup breaks", "text": "Pieces of your setup quietly do not work, and finding which ones is slow and error-prone.",
+            "show": ["alarm"], "focus": ["alarm"], "flows": ["fail"], "states": { "config": "bad", "alarm": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "codex": { "note": "codex can import from Claude Code and Cursor, with detect and import calls on its app-server and an import command in the TUI; it also reads some Claude-style plugin manifests and hooks directly.", "highlight": ["detect", "rewrite", "ledger"], "missing": [] }
+    }
+  },
+  "feature-flag-stages": {
+    "simple": {
+      "oneLiner": "Every new feature has a switch with a life stage: hidden, try-it, normal, old, then gone.",
+      "eli5": "A new ride at a theme park is first closed, then open for test riders, then open to all. When it is torn down, the old sign stays so nobody's map breaks.",
+      "plain": "A fast-moving harness ships many half-built features. A feature flag is a named on/off switch for one feature. A central registry, one list of every flag, gives each flag a stage. Under development: hidden. Experimental: shown in a menu so you can opt in. Stable: on by default. Deprecated: on its way out. Removed: the feature is gone, but the setting name is still accepted and ignored, so your old config file keeps loading. Admins can pin flags for a whole organisation. Without stages, people depend on unfinished work, and deleting a feature breaks old configs.",
+      "terms": [
+        { "term": "Feature flag", "meaning": "A named switch that turns one feature on or off." },
+        { "term": "Registry", "meaning": "One central list where every flag and its stage is defined." },
+        { "term": "No-op", "meaning": "A setting that is accepted but does nothing." }
+      ]
+    },
+    "actors": [
+      { "id": "registry", "prop": "checklist", "label": "Flag registry", "at": [0, 2], "note": "The one list of all flags and their stages." },
+      { "id": "menu", "prop": "screen", "label": "Experiments menu", "at": [2, 0], "note": "Where experimental flags appear for you to try." },
+      { "id": "you", "prop": "user", "label": "You", "at": [3, 2], "note": "You opt in to try a new feature." },
+      { "id": "admin", "prop": "lock", "label": "Admin pin", "at": [2, 4], "note": "An organisation rule that fixes a flag on or off." },
+      { "id": "config", "prop": "file", "label": "Your config", "at": [5, 2], "note": "Your settings file, with the flags you turned on." },
+      { "id": "harness", "prop": "harness", "label": "Harness start", "at": [6, 4], "note": "Reads your config when the harness starts." }
+    ],
+    "flows": [
+      { "id": "show", "from": "registry", "to": "menu", "label": "experimental", "kind": "data" },
+      { "id": "optin", "from": "you", "to": "config", "label": "turn on", "kind": "request" },
+      { "id": "pin", "from": "admin", "to": "registry", "label": "org pin", "kind": "control" },
+      { "id": "load", "from": "config", "to": "harness", "label": "read flags", "kind": "data" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Hidden while built", "text": "A new feature starts as 'under development'. It is in the registry but hidden from menus and docs.",
+            "show": ["registry"], "focus": ["registry"], "states": { "registry": "busy" } },
+          { "title": "Ready to try", "text": "It moves to 'experimental' and appears in the experiments menu with a short description.",
+            "show": ["menu", "you"], "focus": ["menu"], "flows": ["show"], "states": { "menu": "ok" } },
+          { "title": "You opt in", "text": "You turn it on. Your config now names that flag, and the harness reads it at start.",
+            "show": ["config", "harness"], "focus": ["you", "config"], "flows": ["optin", "load"], "states": { "harness": "ok" },
+            "say": { "actor": "you", "text": "Let me try it" } },
+          { "title": "Admins can pin", "text": "An organisation can pin a flag on or off for everyone, and your choice cannot override it.",
+            "show": ["admin"], "focus": ["admin"], "flows": ["pin"], "states": { "admin": "closed" } },
+          { "title": "Removed, still readable", "text": "Later the feature is removed. Its flag name stays as a no-op, so your old config still loads fine.",
+            "focus": ["config", "harness"], "flows": ["load"], "states": { "config": "ok", "harness": "ok", "menu": "off" } }
+        ]
+      },
+      {
+        "id": "nostages", "title": "Without it", "kind": "failure",
+        "steps": [
+          { "title": "Ad hoc switches", "text": "Features are switched by loose settings, with no stage. Half-built ones are visible, and people start using them.",
+            "show": ["you", "config", "harness"], "focus": ["config"], "flows": ["optin"] },
+          { "title": "Feature deleted", "text": "The team deletes the feature and its setting name with it.",
+            "focus": ["harness"], "states": { "harness": "busy" } },
+          { "title": "Old config fails", "text": "Your config still names the old setting. The harness does not know it and refuses to start.",
+            "focus": ["config", "harness"], "flows": ["load"], "states": { "config": "bad", "harness": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "codex": { "note": "codex keeps one typed registry with five stages; a recent count was 67 under development, 3 experimental, 52 stable, 4 deprecated and 41 removed keys kept as no-ops, and admins can pin flags.", "highlight": ["registry", "admin"], "missing": [] }
+    }
+  },
+  "git-worktree-isolation": {
+    "simple": {
+      "oneLiner": "Each parallel agent gets its own copy of the project folder, so they never trip over each other.",
+      "eli5": "Two kids colouring one page will scribble over each other. Give each a photocopy and both finish cleanly. A worktree is that photocopy, made cheaply by git.",
+      "plain": "When several agents work on one project at once in the same folder, they collide. One runs 'git add' and sweeps in the other's half-done files; another runs 'git stash' or a hard reset and wipes the other's edits. A git worktree is a second working folder linked to the same repository: it shares the stored history, so it is cheap to make, but has its own files and branch. The harness creates one per parallel work stream. Each agent edits only its own folder and finishes with a branch you can review. It isolates files only; processes and network are still shared.",
+      "terms": [
+        { "term": "Worktree", "meaning": "An extra working folder linked to the same git repository." },
+        { "term": "Branch", "meaning": "A separate line of commits you can review and merge later." },
+        { "term": "Checkout", "meaning": "The folder of files you edit for one branch." }
+      ]
+    },
+    "actors": [
+      { "id": "repo", "prop": "database", "label": "Git history", "at": [0, 2], "note": "The shared store of all commits; every worktree reads from it." },
+      { "id": "wta", "prop": "folder", "label": "Worktree A", "at": [2, 0], "note": "Agent A's own folder with its own files." },
+      { "id": "wtb", "prop": "folder", "label": "Worktree B", "at": [2, 4], "note": "Agent B's own folder with its own files." },
+      { "id": "shared", "prop": "folder", "label": "One checkout", "at": [3, 2], "note": "A single shared folder, used when there is no isolation." },
+      { "id": "a", "prop": "agent", "label": "Agent A", "at": [4, 0], "note": "Fixes the login bug." },
+      { "id": "b", "prop": "agent", "label": "Agent B", "at": [4, 4], "note": "Updates the docs." },
+      { "id": "branches", "prop": "branch", "label": "Two branches", "at": [6, 2], "note": "Each stream ends as its own branch to review." },
+      { "id": "trash", "prop": "trash", "label": "Lost edits", "at": [6, 0], "note": "Work wiped by the other agent's git command." }
+    ],
+    "flows": [
+      { "id": "mka", "from": "repo", "to": "wta", "label": "new worktree", "kind": "data" },
+      { "id": "mkb", "from": "repo", "to": "wtb", "label": "new worktree", "kind": "data" },
+      { "id": "edita", "from": "a", "to": "wta", "label": "edits", "kind": "data" },
+      { "id": "editb", "from": "b", "to": "wtb", "label": "edits", "kind": "data" },
+      { "id": "outa", "from": "wta", "to": "branches", "label": "branch", "kind": "result" },
+      { "id": "outb", "from": "wtb", "to": "branches", "label": "branch", "kind": "result" },
+      { "id": "sa", "from": "a", "to": "shared", "label": "edits", "kind": "data" },
+      { "id": "sb", "from": "b", "to": "shared", "label": "git stash", "kind": "error" },
+      { "id": "lost", "from": "shared", "to": "trash", "label": "wiped", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Two jobs at once", "text": "You start two agents: one fixes a login bug, one updates docs. Both need the same project.",
+            "show": ["repo"], "focus": ["repo"] },
+          { "title": "Make two worktrees", "text": "The harness creates a worktree for each. They share git history, so this is quick, but each has its own files.",
+            "show": ["wta", "wtb"], "focus": ["wta", "wtb"], "flows": ["mka", "mkb"], "states": { "wta": "ok", "wtb": "ok" } },
+          { "title": "Each works alone", "text": "Agent A edits only worktree A; agent B edits only worktree B. A git command in one folder cannot touch the other.",
+            "show": ["a", "b"], "focus": ["a", "b"], "flows": ["edita", "editb"], "states": { "a": "busy", "b": "busy" } },
+          { "title": "Two clean branches", "text": "Each stream ends as its own branch, ready for you to review and merge.",
+            "show": ["branches"], "focus": ["branches"], "flows": ["outa", "outb"], "states": { "a": "ok", "b": "ok", "branches": "ok" } }
+        ]
+      },
+      {
+        "id": "shared", "title": "Without it", "kind": "failure",
+        "steps": [
+          { "title": "One shared folder", "text": "Both agents work in the same checkout, on different files.",
+            "show": ["shared", "a", "b"], "focus": ["shared"], "flows": ["sa"], "states": { "a": "busy", "b": "busy" } },
+          { "title": "B cleans up", "text": "Agent B runs 'git stash' to get a clean state. Stash grabs every unsaved change in the folder, including A's.",
+            "focus": ["b"], "flows": ["sb"], "states": { "a": "busy", "b": "busy", "shared": "bad" } },
+          { "title": "A's work is gone", "text": "Agent A's half-done fix vanishes. Nothing in the harness kept the two apart.",
+            "show": ["trash"], "focus": ["trash", "a"], "flows": ["lost"], "states": { "a": "bad", "shared": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "opencode": { "note": "opencode creates a worktree per stream in its own data folder on a new branch, can run a start command after creating it, and uses it as a local workspace target.", "highlight": ["wta", "wtb", "branches"], "missing": [] },
+      "codex": { "note": "codex makes a detached worktree per user thread with repo git hooks turned off and an owner file, keeps 15 and cleans up older ones; its sub-agents still share one folder.", "highlight": ["wta", "wtb"], "missing": [] }
+    }
+  },
+  "harness-evals": {
+    "simple": {
+      "oneLiner": "The team tests the harness itself with fair, sealed experiments before trusting a change.",
+      "eli5": "To test a new fertiliser, you grow two plant pots side by side, one with and one without. You also hide the answer sheet so nobody cheats. Harness evals work the same way.",
+      "plain": "When a team changes a prompt, a tool or the docs, they want proof the model really does better, not a hunch. An eval, short for evaluation, is a repeatable test run. A paired eval runs the agent twice on the same task: a control arm without the change and a treatment arm with it, each in its own locked container. A grader then checks the result by loading what the agent built and testing it, not by asking another model for an opinion. The expected answers are hidden from the agent. If any pair fails to run, the headline number is withheld, because missing is not zero.",
+      "terms": [
+        { "term": "Eval", "meaning": "A repeatable test run that measures how well the agent does." },
+        { "term": "Control arm", "meaning": "The run without the change, used for comparison." },
+        { "term": "Grader", "meaning": "The check that decides if a run passed." }
+      ]
+    },
+    "zones": [
+      { "id": "box", "label": "Sealed containers", "from": [2, 0], "to": [2, 4], "tone": "safe" }
+    ],
+    "actors": [
+      { "id": "change", "prop": "editor", "label": "Docs change", "at": [0, 2], "note": "The change being tested: better docs for the model." },
+      { "id": "ctrl", "prop": "sandbox", "label": "Without docs", "at": [2, 0], "note": "Control arm: an agent run where the docs are truly absent." },
+      { "id": "treat", "prop": "sandbox", "label": "With docs", "at": [2, 4], "note": "Treatment arm: the same task, docs installed." },
+      { "id": "judges", "prop": "lock", "label": "Hidden answers", "at": [4, 0], "note": "Expected results, locked so the agent cannot read them." },
+      { "id": "grader", "prop": "checklist", "label": "State check", "at": [4, 2], "note": "Loads what the agent built and tests that it works." },
+      { "id": "report", "prop": "file", "label": "Report", "at": [6, 2], "note": "The final comparison of the two arms." }
+    ],
+    "flows": [
+      { "id": "runc", "from": "change", "to": "ctrl", "label": "control", "kind": "request" },
+      { "id": "runt", "from": "change", "to": "treat", "label": "treatment", "kind": "request" },
+      { "id": "gc", "from": "ctrl", "to": "grader", "label": "result", "kind": "result" },
+      { "id": "gt", "from": "treat", "to": "grader", "label": "result", "kind": "result" },
+      { "id": "use", "from": "judges", "to": "grader", "label": "expected", "kind": "data" },
+      { "id": "out", "from": "grader", "to": "report", "label": "scores", "kind": "result" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "A change to test", "text": "The team rewrote the docs that teach the model to write plugins. Does it help?",
+            "show": ["change"], "focus": ["change"] },
+          { "title": "Two sealed runs", "text": "The same task runs twice, each in its own container: one with the docs, one where they are deleted.",
+            "show": ["ctrl", "treat"], "focus": ["ctrl", "treat"], "flows": ["runc", "runt"], "states": { "ctrl": "closed", "treat": "closed" } },
+          { "title": "Answers stay hidden", "text": "The expected answers are locked, and the run proves the agent cannot read them.",
+            "show": ["judges"], "focus": ["judges"], "states": { "judges": "closed", "ctrl": "busy", "treat": "busy" } },
+          { "title": "Check real state", "text": "The grader loads the plugin each agent wrote and tests it against a fake server. No model is asked to judge.",
+            "show": ["grader"], "focus": ["grader"], "flows": ["gc", "gt", "use"], "states": { "grader": "busy", "judges": "closed" } },
+          { "title": "Report or withhold", "text": "The report shows the lift. If any pair failed to run, the headline number is held back.",
+            "show": ["report"], "focus": ["report"], "flows": ["out"], "states": { "report": "ok", "grader": "ok" } }
+        ]
+      },
+      {
+        "id": "leak", "title": "When it breaks", "kind": "failure",
+        "steps": [
+          { "title": "Docs removed from prompt", "text": "At first, the control arm only dropped the docs section from the system prompt.",
+            "show": ["change", "ctrl", "treat"], "focus": ["ctrl"], "flows": ["runc", "runt"], "states": { "ctrl": "busy", "treat": "busy" } },
+          { "title": "Docs still on disk", "text": "The doc files were still installed. The control agent could find and read them with its tools.",
+            "focus": ["ctrl"], "states": { "ctrl": "open", "treat": "busy" } },
+          { "title": "Lift looks smaller", "text": "Both arms saw the docs, so the measured gain was too small. The fix: delete the files in the control image and verify they are gone.",
+            "show": ["grader", "report"], "focus": ["report"], "flows": ["gc", "gt", "out"], "states": { "ctrl": "open", "report": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi runs paired with-docs and without-docs evals in Docker with privileges dropped, grades only with deterministic checks, withholds the headline if a pair is blocked, and ships conformance suites for its pluggable backends.", "highlight": ["ctrl", "treat", "grader"], "missing": [] }
+    }
+  },
+  "harness-package-distribution": {
+    "simple": {
+      "oneLiner": "Plugins, skills and prompts travel as installable packages, like apps from an app store.",
+      "eli5": "Instead of emailing someone a zip of loose files, you publish a box with a label listing what is inside. Anyone can install it, update it, or keep one fixed version.",
+      "plain": "A harness that relies on plugins needs a way to share them. A package is a bundle of plugins, skills, prompt templates and themes, published to npm (a public code registry), a git repo or a local folder. A manifest, a small label file, lists what is inside. You install it for yourself or for one project, and you can pin a version so updates never move it. Packages must not ship their own copy of the harness's libraries, or two copies end up loaded and things register in the wrong place. Installing runs outside code, so trust matters.",
+      "terms": [
+        { "term": "Package", "meaning": "A versioned bundle of files you can install and update." },
+        { "term": "Manifest", "meaning": "A label file listing what a package contains." },
+        { "term": "Pin", "meaning": "Fix a package at one version so updates leave it alone." }
+      ]
+    },
+    "zones": [
+      { "id": "net", "label": "Registry", "from": [0, 1], "to": [0, 3], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "registry", "prop": "network", "label": "npm or git", "at": [0, 2], "note": "Where packages are published for anyone to install." },
+      { "id": "manifest", "prop": "checklist", "label": "Manifest", "at": [1, 0], "note": "Lists the plugins, skills, prompts and themes inside." },
+      { "id": "pkg", "prop": "folder", "label": "Package", "at": [2, 2], "note": "The downloaded bundle." },
+      { "id": "copy", "prop": "file", "label": "Own host copy", "at": [3, 4], "note": "A second copy of the harness's own library, bundled by mistake." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [4, 2], "note": "Loads what the manifest lists." },
+      { "id": "plugin", "prop": "plugin", "label": "Plugin", "at": [6, 0], "note": "New tools and hooks from the package." },
+      { "id": "skills", "prop": "book", "label": "Skills", "at": [6, 2], "note": "Know-how files the model can read when needed." },
+      { "id": "prompts", "prop": "prompt", "label": "Prompts", "at": [6, 4], "note": "Reusable prompt templates." }
+    ],
+    "flows": [
+      { "id": "get", "from": "registry", "to": "pkg", "label": "install", "kind": "data" },
+      { "id": "read", "from": "manifest", "to": "pkg", "label": "contents", "kind": "data" },
+      { "id": "load", "from": "pkg", "to": "harness", "label": "load", "kind": "data" },
+      { "id": "p", "from": "harness", "to": "plugin", "label": "register", "kind": "data" },
+      { "id": "s", "from": "harness", "to": "skills", "label": "register", "kind": "data" },
+      { "id": "t", "from": "harness", "to": "prompts", "label": "register", "kind": "data" },
+      { "id": "dup", "from": "copy", "to": "plugin", "label": "wrong copy", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Install a package", "text": "You install a package of review tools from npm, for this project only.",
+            "show": ["registry", "pkg"], "focus": ["registry"], "flows": ["get"], "states": { "pkg": "busy" },
+            "say": { "actor": "registry", "text": "review-tools 1.4.0" } },
+          { "title": "Read the label", "text": "The manifest says what is inside: one plugin, three skills, two prompt templates.",
+            "show": ["manifest"], "focus": ["manifest"], "flows": ["read"], "states": { "manifest": "ok" } },
+          { "title": "Load each part", "text": "The harness loads each part and registers it. The plugin uses the harness's own libraries, not a copy.",
+            "show": ["harness", "plugin", "skills", "prompts"], "focus": ["harness"], "flows": ["load", "p", "s", "t"], "states": { "harness": "busy" } },
+          { "title": "Pinned and ready", "text": "You pinned the version, so a later update command leaves it alone until you choose to move it.",
+            "focus": ["pkg"], "states": { "plugin": "ok", "skills": "ok", "prompts": "ok", "pkg": "ok" } }
+        ]
+      },
+      {
+        "id": "dup", "title": "When it breaks", "kind": "failure",
+        "steps": [
+          { "title": "Package bundles host", "text": "A package listed the harness's own UI library as a normal dependency, so install added a second copy.",
+            "show": ["pkg", "copy", "harness"], "focus": ["copy"], "states": { "copy": "busy" } },
+          { "title": "Two copies loaded", "text": "The plugin picks up its own copy instead of the harness's. Now two registries exist side by side.",
+            "show": ["plugin"], "focus": ["plugin"], "flows": ["dup"], "states": { "copy": "bad" } },
+          { "title": "Things go missing", "text": "Components register in the wrong registry and type checks fail. The fix: host libraries must be peer dependencies, and installs skip them.",
+            "focus": ["plugin", "harness"], "flows": ["dup"], "states": { "plugin": "bad", "copy": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi installs from npm, git, a URL or a local path, reads a manifest key listing extensions, skills, prompts and themes, never moves pinned versions, and requires host libraries as peer dependencies.", "highlight": ["manifest", "pkg"], "missing": [] },
+      "opencode": { "note": "opencode installs npm plugins listed in its config at start, with install scripts disabled, and reads skills from Claude Code and shared agent folders or a remote index.", "highlight": ["registry"], "missing": [] },
+      "codex": { "note": "codex plugins are declarative bundles of skills, MCP servers, app connectors, hooks and display info, with no code, offered through marketplaces; codex itself ships as an npm wrapper around native binaries.", "highlight": ["skills"], "missing": [] }
+    }
+  },
+  "headless-rpc-mode": {
+    "simple": {
+      "oneLiner": "Another program runs the agent with no screen and talks to it in lines of JSON.",
+      "eli5": "Instead of talking to a shop assistant face to face, you slide written order slips under the door and get written slips back. Each slip is one line, and nothing else may be slipped through.",
+      "plain": "Some programs want to drive the agent without a terminal screen: an IDE, a desktop app, another agent. In RPC mode (remote procedure call), the harness runs as a child process. The host writes commands as JSON, one per line, to the agent's input. The agent replies with a response and then a stream of events. A reply to 'prompt' means 'accepted', not 'done'; the host waits for a settled event. If a plugin needs a yes/no answer, that request also travels over the protocol. The output channel must carry only these lines; one stray print corrupts the stream.",
+      "terms": [
+        { "term": "JSON line", "meaning": "One message in JSON format, ending with a newline." },
+        { "term": "stdout", "meaning": "The output channel a program writes to; here it carries only protocol lines." },
+        { "term": "Child process", "meaning": "A program started and controlled by another program." }
+      ]
+    },
+    "actors": [
+      { "id": "ide", "prop": "screen", "label": "IDE host", "at": [0, 2], "note": "A program, not written in the harness's language, driving the agent." },
+      { "id": "agent", "prop": "harness", "label": "Agent process", "at": [3, 2], "note": "The harness running with no screen, reading commands line by line." },
+      { "id": "model", "prop": "model", "label": "Model", "at": [6, 2], "note": "The AI model the agent calls." },
+      { "id": "plugin", "prop": "plugin", "label": "Plugin", "at": [4, 4], "note": "A plugin that wants to ask the user something." },
+      { "id": "noise", "prop": "terminal", "label": "Stray print", "at": [5, 0], "note": "A package manager or library printing text to the same output." },
+      { "id": "alarm", "prop": "alarm", "label": "Parse error", "at": [1, 4], "note": "The host's reader choking on a broken line." }
+    ],
+    "flows": [
+      { "id": "cmd", "from": "ide", "to": "agent", "label": "prompt line", "kind": "request" },
+      { "id": "ack", "from": "agent", "to": "ide", "label": "accepted", "kind": "result" },
+      { "id": "llm", "from": "agent", "to": "model", "label": "request", "kind": "request" },
+      { "id": "ask", "from": "plugin", "to": "agent", "label": "confirm?", "kind": "control" },
+      { "id": "junk", "from": "noise", "to": "agent", "label": "plain text", "kind": "error" },
+      { "id": "broken", "from": "ide", "to": "alarm", "label": "bad JSON", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Host sends a command", "text": "Your IDE starts the agent as a child process and writes one JSON line: a prompt.",
+            "show": ["ide", "agent"], "focus": ["ide"], "flows": ["cmd"], "states": { "agent": "busy" },
+            "say": { "actor": "ide", "text": "prompt: fix the test" } },
+          { "title": "Accepted, not done", "text": "The agent answers 'accepted' right away. That only means it started.",
+            "focus": ["agent"], "flows": ["ack"], "states": { "agent": "busy" } },
+          { "title": "Events stream back", "text": "While it calls the model, the agent writes event lines back: text pieces, tool starts, tool ends.",
+            "show": ["model"], "focus": ["model"], "flows": ["llm", "ack"], "states": { "agent": "busy", "model": "busy" } },
+          { "title": "Plugin asks a question", "text": "A plugin needs a yes or no. The question goes to the IDE as a UI request line, and the IDE answers.",
+            "show": ["plugin"], "focus": ["plugin", "ide"], "flows": ["ask", "ack"], "states": { "plugin": "busy" } },
+          { "title": "Settled", "text": "A final settled event tells the IDE the work is really finished.",
+            "focus": ["ide"], "flows": ["ack"], "states": { "agent": "ok", "ide": "ok", "plugin": "ok" } }
+        ]
+      },
+      {
+        "id": "corrupt", "title": "When it breaks", "kind": "failure",
+        "steps": [
+          { "title": "Stream is running", "text": "The IDE is reading JSON lines from the agent's output.",
+            "show": ["ide", "agent", "noise"], "focus": ["agent"], "flows": ["ack"], "states": { "agent": "busy" } },
+          { "title": "Something prints", "text": "A package manager prints a progress message to the same output, between two JSON lines.",
+            "focus": ["noise"], "flows": ["junk", "ack"], "states": { "noise": "bad" } },
+          { "title": "Reader breaks", "text": "The IDE tries to read plain text as JSON and fails or hangs. The fix: the agent takes over its output and moves stray prints elsewhere.",
+            "show": ["alarm"], "focus": ["alarm", "ide"], "flows": ["broken"], "states": { "ide": "bad", "alarm": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi's RPC mode has 33 typed commands, splits lines only on a plain newline, sends stray writes to the error channel, and forwards plugin dialogs to the host.", "highlight": ["agent", "plugin"], "missing": [] },
+      "opencode": { "note": "opencode offers a one-shot run with JSON output and an editor protocol bridge to its local server; it has no two-way JSON-lines command protocol.", "highlight": ["ide"], "missing": [] },
+      "codex": { "note": "codex exec is a one-shot mode with approvals forced off and the sandbox still on, refusing to run outside a git repo by default; long-lived control uses the app-server over stdio.", "highlight": ["agent"], "missing": [] }
+    }
+  },
+  "install-telemetry": {
+    "simple": {
+      "oneLiner": "What the harness reports home about itself, and the switches that let you turn it off.",
+      "eli5": "Some apps send a postcard home saying 'a copy was installed'. A good app tells you, keeps the postcard tiny, and gives you a clear switch to stop sending it.",
+      "plain": "Telemetry is data a program sends to its makers about how it is used. Maintainers want to know how many people use a version. Users want privacy and a clear off switch. Harnesses choose differently. One sends only a tiny anonymous ping with the version number after an install or update, and lets you turn it off with a setting, an environment variable or an offline switch. Another sends usage metrics to the vendor by default. Another sends nothing unless you point it at your own tracing server. Tracing means recording timed steps, called spans, so you can see where time went.",
+      "terms": [
+        { "term": "Telemetry", "meaning": "Data a program sends home about how it is used." },
+        { "term": "Opt-out", "meaning": "On unless you switch it off." },
+        { "term": "Span", "meaning": "A timed record of one step, used to trace where time went." }
+      ]
+    },
+    "zones": [
+      { "id": "you", "label": "Your machine", "from": [0, 0], "to": [3, 4], "tone": "local" },
+      { "id": "vendor", "label": "Outside", "from": [5, 0], "to": [6, 4], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 0], "note": "You decide whether anything leaves your machine." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [1, 2], "note": "The agent, just updated to a new version." },
+      { "id": "switch", "prop": "gate", "label": "Off switch", "at": [3, 2], "note": "A setting or variable that stops every ping." },
+      { "id": "spans", "prop": "log", "label": "Trace spans", "at": [2, 4], "note": "Timed records of steps, kept local unless you send them." },
+      { "id": "vendor", "prop": "network", "label": "Vendor server", "at": [6, 1], "note": "The makers' server that counts installs or metrics." },
+      { "id": "yours", "prop": "server", "label": "Your tracer", "at": [5, 4], "note": "Your own tracing server, if you set one up." }
+    ],
+    "flows": [
+      { "id": "ping", "from": "harness", "to": "switch", "label": "version ping", "kind": "data" },
+      { "id": "out", "from": "switch", "to": "vendor", "label": "version only", "kind": "data" },
+      { "id": "off", "from": "you", "to": "switch", "label": "turn off", "kind": "control" },
+      { "id": "trace", "from": "harness", "to": "spans", "label": "spans", "kind": "data" },
+      { "id": "export", "from": "spans", "to": "yours", "label": "if enabled", "kind": "data" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "You update", "text": "You update the harness to a new version.",
+            "show": ["you", "harness"], "focus": ["harness"], "states": { "harness": "busy" } },
+          { "title": "A tiny ping", "text": "After the update it sends one anonymous message holding only the version number. Nothing about your code or prompts.",
+            "show": ["switch", "vendor"], "focus": ["switch"], "flows": ["ping", "out"], "states": { "switch": "open", "vendor": "ok" },
+            "say": { "actor": "harness", "text": "version 1.2 installed" } },
+          { "title": "You switch it off", "text": "You set the off switch, or turn on offline mode. From now on nothing is sent.",
+            "focus": ["you", "switch"], "flows": ["off"], "states": { "switch": "closed", "vendor": "off" } },
+          { "title": "Tracing stays local", "text": "Timed spans of each step are recorded inside the program. They only leave if you connect your own tracing server.",
+            "show": ["spans", "yours"], "focus": ["spans"], "flows": ["trace", "export"], "states": { "switch": "closed", "yours": "ok" } }
+        ]
+      },
+      {
+        "id": "compare", "title": "Three defaults", "kind": "compare",
+        "steps": [
+          { "title": "Ping after update", "text": "pi: a version-only ping after installs and updates, on unless you turn it off.",
+            "show": ["harness", "switch", "vendor"], "focus": ["switch"], "flows": ["ping", "out"], "states": { "switch": "open" } },
+          { "title": "Metrics by default", "text": "codex: usage metrics go to the vendor by default. Logging of prompts and responses is off unless you opt in.",
+            "focus": ["vendor"], "flows": ["out"], "states": { "switch": "open", "vendor": "busy" } },
+          { "title": "Nothing unless asked", "text": "opencode: no analytics or install ping was found. Traces go out only to a server you configure.",
+            "show": ["spans", "yours"], "focus": ["yours"], "flows": ["trace", "export"], "states": { "switch": "closed", "vendor": "off" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi sends an opt-out version ping after updates, honours a telemetry switch and an offline switch, and gates its gateway attribution headers behind the same switch.", "highlight": ["switch"], "missing": [] },
+      "opencode": { "note": "opencode has no product analytics or install ping in its core; it exports traces only when you set a tracing endpoint, with AI SDK spans behind a config flag.", "highlight": ["spans", "yours"], "missing": [] },
+      "codex": { "note": "codex sends metrics to a vendor endpoint by default, keeps prompt logging opt-in, and has a separate user-started feedback upload with recent logs.", "highlight": ["vendor"], "missing": [] }
+    }
+  },
+  "layered-settings": {
+    "simple": {
+      "oneLiner": "Settings come in layers, your global ones, the project's, and today's command line, merged into one.",
+      "eli5": "School rules, then class rules, then what the teacher says today. Each layer can change the one below it. The harness stacks settings the same way.",
+      "plain": "A harness reads settings from several places. Global settings apply everywhere. Project settings live in the repository and apply only there. Command-line flags apply to this one run. The harness merges them in order, later layers winning; objects are merged key by key, called a deep merge. Because a cloned repository could carry harmful project settings, project layers can be ignored until you trust the folder. Several harness windows may share one settings file, so saving must not overwrite another window's changes: take a lock and write only the keys you changed.",
+      "terms": [
+        { "term": "Layer", "meaning": "One source of settings, like global, project or command line." },
+        { "term": "Deep merge", "meaning": "Combining settings key by key instead of replacing the whole thing." },
+        { "term": "Trust", "meaning": "Your OK that a project folder's settings may be used." }
+      ]
+    },
+    "actors": [
+      { "id": "global", "prop": "file", "label": "Global settings", "at": [0, 0], "note": "Your settings for every project." },
+      { "id": "project", "prop": "file", "label": "Project settings", "at": [0, 2], "note": "Settings stored in this repository." },
+      { "id": "cli", "prop": "terminal", "label": "CLI flag", "at": [0, 4], "note": "A flag you typed for this run only." },
+      { "id": "trust", "prop": "gate", "label": "Trust check", "at": [2, 2], "note": "Blocks project settings until you trust the folder." },
+      { "id": "w1", "prop": "screen", "label": "Window 1", "at": [3, 0], "note": "One running harness window." },
+      { "id": "w2", "prop": "screen", "label": "Window 2", "at": [3, 4], "note": "A second harness window sharing the same global file." },
+      { "id": "merge", "prop": "router", "label": "Deep merge", "at": [4, 2], "note": "Combines the layers in order." },
+      { "id": "final", "prop": "checklist", "label": "Final settings", "at": [6, 2], "note": "The settings this run actually uses." }
+    ],
+    "flows": [
+      { "id": "g", "from": "global", "to": "merge", "label": "layer 1", "kind": "data" },
+      { "id": "p", "from": "project", "to": "trust", "label": "layer 2", "kind": "data" },
+      { "id": "pt", "from": "trust", "to": "merge", "label": "if trusted", "kind": "data" },
+      { "id": "c", "from": "cli", "to": "merge", "label": "layer 3", "kind": "data" },
+      { "id": "out", "from": "merge", "to": "final", "label": "merged", "kind": "result" },
+      { "id": "s1", "from": "w1", "to": "global", "label": "save theme", "kind": "data" },
+      { "id": "s2", "from": "w2", "to": "global", "label": "save whole file", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Global first", "text": "Your global settings pick a default model and a dark theme.",
+            "show": ["global", "merge"], "focus": ["global"], "flows": ["g"] },
+          { "title": "Project layer, if trusted", "text": "This repo's settings add a tool list. You trusted the folder, so the trust check lets them in.",
+            "show": ["project", "trust"], "focus": ["trust"], "flows": ["p", "pt"], "states": { "trust": "open" } },
+          { "title": "Flag for today", "text": "You start with a flag that picks a different model, for this run only.",
+            "show": ["cli"], "focus": ["cli"], "flows": ["c"], "states": { "trust": "open" },
+            "say": { "actor": "cli", "text": "--model fast-one" } },
+          { "title": "Merge in order", "text": "Layers merge key by key, later ones winning: your theme, the repo's tools, today's model.",
+            "show": ["final"], "focus": ["merge", "final"], "flows": ["g", "pt", "c", "out"], "states": { "merge": "busy", "final": "ok", "trust": "open" } }
+        ]
+      },
+      {
+        "id": "clobber", "title": "When it breaks", "kind": "failure",
+        "steps": [
+          { "title": "Two windows open", "text": "You have two harness windows open, both reading the same global settings file.",
+            "show": ["global", "w1", "w2"], "focus": ["w1", "w2"] },
+          { "title": "Window 1 saves", "text": "In window 1 you change the theme. It is saved to the file.",
+            "focus": ["w1"], "flows": ["s1"], "states": { "w1": "ok" } },
+          { "title": "Window 2 overwrites", "text": "Window 2 later saves its whole old copy of the settings. Your theme change is silently undone.",
+            "focus": ["w2", "global"], "flows": ["s2"], "states": { "global": "bad", "w2": "bad" } },
+          { "title": "Fix: lock and patch", "text": "Now each save takes a lock and writes only the keys changed in that window, on top of what is on disk.",
+            "focus": ["global"], "flows": ["s1"], "states": { "global": "ok", "w1": "ok", "w2": "ok" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi deep-merges global and project settings with command-line overrides, keeps the project layer empty until trusted, and saves with a file lock, writing only fields changed this session.", "highlight": ["trust", "merge"], "missing": [] },
+      "opencode": { "note": "opencode merges about ten layers, from remote organisation config through global, project and managed admin files, with text substitution of variables and no trust gate.", "highlight": ["merge"], "missing": ["trust"] },
+      "codex": { "note": "codex stacks ten labelled layers from built-in defaults to managed admin config, tracks where each key came from, and keeps admin requirements as a separate constraint stack; untrusted project layers load disabled.", "highlight": ["merge", "trust"], "missing": [] }
+    }
+  },
+  "location-scoped-runtime": {
+    "simple": {
+      "oneLiner": "One server serves many project folders, and each folder gets its own private set of settings and plugins.",
+      "eli5": "One hotel, many guests. Each room gets its own key, its own minibar, its own do-not-disturb sign. What you allow in your room does not apply next door.",
+      "plain": "A harness server may serve several projects or worktrees at once. Each project has its own config, plugins, tools and permission answers. Location-scoped means the server builds a separate set of these services for each folder, only when that folder is first used, and keeps it in a cache. Every request names its folder, so it reaches the right set. Idle sets are dropped after a while to free memory. The session store and event store stay shared. Without this, an approval you gave in one project could quietly apply in another.",
+      "terms": [
+        { "term": "Location", "meaning": "The project folder, or workspace, a request is about." },
+        { "term": "Service graph", "meaning": "The set of parts one project needs: config, plugins, tools, permissions." },
+        { "term": "Idle TTL", "meaning": "How long an unused cache entry lives before it is dropped." }
+      ]
+    },
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 2], "note": "You work on two projects at once." },
+      { "id": "server", "prop": "server", "label": "One server", "at": [2, 2], "note": "A single process serving every project." },
+      { "id": "a", "prop": "folder", "label": "Project A", "at": [4, 0], "note": "A web app with its own plugins and rules." },
+      { "id": "b", "prop": "folder", "label": "Project B", "at": [4, 4], "note": "A different repo with stricter rules." },
+      { "id": "sa", "prop": "cache", "label": "A's services", "at": [6, 0], "level": 0.7, "note": "Config, plugins, tools and approvals built for project A." },
+      { "id": "sb", "prop": "cache", "label": "B's services", "at": [6, 4], "level": 0, "note": "A separate set built for project B." },
+      { "id": "clock", "prop": "clock", "label": "Idle timer", "at": [6, 2], "level": 0, "note": "Drops a project's services after they sit unused." }
+    ],
+    "flows": [
+      { "id": "ra", "from": "server", "to": "a", "label": "folder A", "kind": "request" },
+      { "id": "rb", "from": "server", "to": "b", "label": "folder B", "kind": "request" },
+      { "id": "ask", "from": "you", "to": "server", "label": "request", "kind": "request" },
+      { "id": "ga", "from": "a", "to": "sa", "label": "use", "kind": "data" },
+      { "id": "gb", "from": "b", "to": "sb", "label": "build", "kind": "data" },
+      { "id": "leak", "from": "sa", "to": "b", "label": "shared rules", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Request names a folder", "text": "You send a request about project A. It carries the folder, so the server knows where it belongs.",
+            "show": ["you", "server", "a", "sa"], "focus": ["server"], "flows": ["ask", "ra", "ga"], "states": { "sa": "ok" } },
+          { "title": "B gets built", "text": "Your first request for project B arrives. The server builds B's own services on demand.",
+            "show": ["b", "sb"], "focus": ["b", "sb"], "flows": ["ask", "rb", "gb"], "states": { "sb": "busy" }, "levels": { "sb": 0.7 } },
+          { "title": "Kept apart", "text": "You approve a risky command in A. That approval lives in A's services and never reaches B.",
+            "focus": ["sa", "sb"], "states": { "sa": "ok", "sb": "ok" } },
+          { "title": "Idle ones drop", "text": "You stop using project B. After an hour idle, its services are dropped to free memory.",
+            "show": ["clock"], "focus": ["clock", "sb"], "states": { "sb": "off", "clock": "busy" }, "levels": { "clock": 1, "sb": 0 } }
+        ]
+      },
+      {
+        "id": "shared", "title": "Without it", "kind": "failure",
+        "steps": [
+          { "title": "One set for all", "text": "Imagine the server kept one set of config, plugins and approvals for every project.",
+            "show": ["server", "a", "b", "sa"], "focus": ["sa"], "flows": ["ra", "ga"] },
+          { "title": "Approve in A", "text": "In project A you allow the agent to run a deploy command.",
+            "focus": ["a"], "states": { "sa": "ok" } },
+          { "title": "Leaks into B", "text": "In project B the same approval applies, though you never gave it there. Each project must get its own set.",
+            "focus": ["b"], "flows": ["leak"], "states": { "b": "bad", "sa": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "opencode": { "note": "opencode picks the folder from a query value, a header, or the current directory; its newer design builds one service graph per location with a 60 minute idle timeout, while sessions and events stay global.", "highlight": ["server", "sa", "sb"], "missing": [] }
+    }
+  },
+  "plugin-tools": {
+    "simple": {
+      "oneLiner": "A plugin can add a brand-new tool the model can call, through the same path as built-in tools.",
+      "eli5": "A kitchen accepts new gadgets if each comes with a clear instruction card. The chef then uses it like any other tool. A plugin tool is a new gadget with its card.",
+      "plain": "Tools are actions the model can ask for, like reading a file. With plugin tools, add-on code can register its own tool: a name, a schema describing the inputs, the code that runs it, and optionally how to draw its result on screen. The harness adds it to the tool list it sends to the model. When the model calls it, the call goes through the same checks and hooks as built-in tools, so policy still applies. A tool with a broken schema is dangerous: the AI provider rejects the whole tool list, breaking every request, not only that tool.",
+      "terms": [
+        { "term": "Tool", "meaning": "An action the model can ask the harness to perform." },
+        { "term": "Schema", "meaning": "A description of a tool's inputs, such as 'an environment name, as text'." },
+        { "term": "Register", "meaning": "Tell the harness a new tool exists." }
+      ]
+    },
+    "actors": [
+      { "id": "plugin", "prop": "plugin", "label": "Deploy plugin", "at": [0, 2], "note": "Add-on code that offers a deploy tool." },
+      { "id": "schema", "prop": "checklist", "label": "Tool schema", "at": [1, 0], "note": "The deploy tool's name and input description." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [3, 2], "note": "Keeps the tool list and runs every call through checks." },
+      { "id": "checks", "prop": "shield", "label": "Checks and hooks", "at": [3, 4], "note": "The same validation and policy hooks built-in tools pass through." },
+      { "id": "provider", "prop": "provider", "label": "AI provider", "at": [6, 1], "note": "The model's service; it reads the tool list with each request." },
+      { "id": "screen", "prop": "screen", "label": "Your screen", "at": [6, 4], "note": "Shows the result using the plugin's own renderer." }
+    ],
+    "flows": [
+      { "id": "reg", "from": "plugin", "to": "harness", "label": "register", "kind": "request" },
+      { "id": "desc", "from": "schema", "to": "harness", "label": "inputs", "kind": "data" },
+      { "id": "list", "from": "harness", "to": "provider", "label": "tool list", "kind": "data" },
+      { "id": "call", "from": "provider", "to": "harness", "label": "call deploy", "kind": "request" },
+      { "id": "check", "from": "harness", "to": "checks", "label": "validate", "kind": "control" },
+      { "id": "show", "from": "harness", "to": "screen", "label": "result", "kind": "result" },
+      { "id": "reject", "from": "provider", "to": "harness", "label": "rejected", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Plugin registers a tool", "text": "A plugin adds a 'deploy' tool with a schema: it takes one input, the environment name.",
+            "show": ["plugin", "schema", "harness"], "focus": ["plugin", "schema"], "flows": ["reg", "desc"], "states": { "harness": "busy" } },
+          { "title": "Model sees it", "text": "The harness adds 'deploy' to the tool list it sends with each request.",
+            "show": ["provider"], "focus": ["provider"], "flows": ["list"], "states": { "provider": "busy" } },
+          { "title": "Model calls it", "text": "You ask to ship to staging. The model calls deploy with 'staging'.",
+            "focus": ["harness"], "flows": ["call"], "states": { "harness": "busy" },
+            "say": { "actor": "provider", "text": "deploy staging" } },
+          { "title": "Same checks apply", "text": "The call passes through the same validation and hooks as built-in tools, so a permission plugin can still block it.",
+            "show": ["checks"], "focus": ["checks"], "flows": ["check"], "states": { "checks": "ok" } },
+          { "title": "Result drawn", "text": "The plugin's code runs and its renderer draws a tidy result on your screen.",
+            "show": ["screen"], "focus": ["screen"], "flows": ["show"], "states": { "screen": "ok", "harness": "ok" } }
+        ]
+      },
+      {
+        "id": "noschema", "title": "When it breaks", "kind": "failure",
+        "steps": [
+          { "title": "Schema is missing", "text": "A plugin registers a tool without a proper input schema. Nothing complains yet.",
+            "show": ["plugin", "schema", "harness", "provider"], "focus": ["schema"], "flows": ["reg"], "states": { "schema": "bad" } },
+          { "title": "Whole list rejected", "text": "The next request sends the tool list. The provider rejects the entire list because one tool is malformed.",
+            "focus": ["provider"], "flows": ["list", "reject"], "states": { "schema": "bad", "provider": "bad" } },
+          { "title": "Session is broken", "text": "Every request now fails, not only calls to that tool. pi now refuses such tools at registration; opencode fills in an empty schema.",
+            "focus": ["harness"], "flows": ["reject"], "states": { "harness": "bad", "provider": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi plugins call registerTool with a typed schema, renderers and an exposure level such as deferred or hidden; a tool without an object schema is rejected when it registers.", "highlight": ["schema", "checks"], "missing": [] },
+      "opencode": { "note": "opencode takes plugin tools from a hook or from tool files in config folders, converts their input types to JSON Schema, and fills a missing schema with an empty one.", "highlight": ["plugin"], "missing": [] }
+    }
+  },
+  "remote-execution-env": {
+    "simple": {
+      "oneLiner": "The agent stays on your laptop, but its commands and file edits happen on another machine.",
+      "eli5": "You sit at home with a walkie-talkie. A helper at a building site does what you say and reports back. Your keys and notebook never leave home.",
+      "plain": "Sometimes the code lives on another machine: a big server, a VM, a lab computer. A remote execution environment keeps the agent, its session and your credentials local, and sends only tool work to the remote. A small daemon, a background helper program, is uploaded over SSH (a secure remote login), checked by its fingerprint, and started there. It reads files, runs commands and watches for changes, sending results back over one connection. Links are slow, so control messages like pings and cancels must jump ahead of big outputs, or the remote looks dead.",
+      "terms": [
+        { "term": "SSH", "meaning": "A secure way to log in to and run commands on another computer." },
+        { "term": "Daemon", "meaning": "A small program that runs in the background and waits for work." },
+        { "term": "Ping", "meaning": "A tiny 'are you alive?' message sent regularly." }
+      ]
+    },
+    "zones": [
+      { "id": "local", "label": "Your laptop", "from": [0, 0], "to": [1, 4], "tone": "local" },
+      { "id": "remote", "label": "Remote machine", "from": [4, 0], "to": [6, 4], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "agent", "prop": "agent", "label": "Agent", "at": [0, 2], "note": "The agent loop and session, staying on your laptop." },
+      { "id": "keys", "prop": "key", "label": "Your keys", "at": [1, 0], "note": "API keys and credentials, which never leave your laptop." },
+      { "id": "link", "prop": "network", "label": "SSH link", "at": [2, 2], "note": "One secure connection to the remote machine." },
+      { "id": "queue", "prop": "queue", "label": "Outgoing queue", "at": [3, 4], "level": 0.2, "note": "Messages waiting to cross the slow link." },
+      { "id": "daemon", "prop": "server", "label": "Small daemon", "at": [4, 2], "note": "A helper on the remote that does file and command work." },
+      { "id": "files", "prop": "folder", "label": "Remote files", "at": [6, 0], "note": "The project on the remote machine." },
+      { "id": "shell", "prop": "terminal", "label": "Remote shell", "at": [6, 4], "note": "Where commands like the test suite run." }
+    ],
+    "flows": [
+      { "id": "up", "from": "agent", "to": "link", "label": "upload helper", "kind": "data" },
+      { "id": "start", "from": "link", "to": "daemon", "label": "start", "kind": "control" },
+      { "id": "read", "from": "daemon", "to": "files", "label": "read file", "kind": "request" },
+      { "id": "run", "from": "daemon", "to": "shell", "label": "run tests", "kind": "request" },
+      { "id": "back", "from": "daemon", "to": "link", "label": "results", "kind": "result" },
+      { "id": "bulk", "from": "daemon", "to": "queue", "label": "big output", "kind": "data" },
+      { "id": "late", "from": "queue", "to": "link", "label": "ping stuck", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Keys stay home", "text": "You point the agent at a remote server. The agent, session and keys stay on your laptop.",
+            "show": ["agent", "keys", "link"], "focus": ["keys"], "states": { "keys": "ok" } },
+          { "title": "Upload the helper", "text": "Over SSH, the harness uploads a small daemon, checks its fingerprint matches, and starts it.",
+            "show": ["daemon"], "focus": ["daemon"], "flows": ["up", "start"], "states": { "daemon": "busy" } },
+          { "title": "Work runs remotely", "text": "The model asks to read a file and run the tests. The daemon does both on the remote machine.",
+            "show": ["files", "shell"], "focus": ["files", "shell"], "flows": ["read", "run"], "states": { "daemon": "busy", "shell": "busy" } },
+          { "title": "Results come back", "text": "Only results cross back. Pings flow both ways so each side knows the other is alive.",
+            "focus": ["agent"], "flows": ["back"], "states": { "shell": "ok", "agent": "ok", "daemon": "ok" } }
+        ]
+      },
+      {
+        "id": "starve", "title": "When it breaks", "kind": "failure",
+        "steps": [
+          { "title": "Huge output", "text": "A command prints megabytes of logs. The daemon queues all of it to send over the slow link.",
+            "show": ["agent", "link", "queue", "daemon", "shell"], "focus": ["queue"], "flows": ["run", "bulk"], "states": { "shell": "busy" }, "levels": { "queue": 0.8 } },
+          { "title": "Ping waits in line", "text": "Pings and your cancel reply sit behind the logs in one first-come line.",
+            "focus": ["queue"], "flows": ["late"], "states": { "queue": "bad" }, "levels": { "queue": 1 } },
+          { "title": "Looks dead", "text": "The agent hears nothing, thinks the remote is dead, and your cancel lands late. The fix: send control messages before bulk data.",
+            "focus": ["agent"], "states": { "agent": "bad", "queue": "bad" }, "levels": { "queue": 1 } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi's remote environment is a Rust daemon uploaded over SSH and checked by hash, with a control queue drained before bulk and a native file watcher; nothing in the repo uses it yet.", "highlight": ["daemon", "queue"], "missing": [] },
+      "opencode": { "note": "opencode's experimental workspaces treat a remote target as a full opencode server: requests are proxied over HTTP, events replayed back, and credentials forwarded.", "highlight": ["link"], "missing": [] },
+      "codex": { "note": "codex runs an exec-server for processes and files over a websocket, reached directly or through a relay; tools name which environment they target in multi-environment turns.", "highlight": ["daemon", "shell"], "missing": [] }
+    },
+    "numbers": [
+      { "label": "Remote start or connect timeout", "unit": "seconds", "values": { "pi": 60, "codex": 10 },
+        "note": "pi waits up to 60 s for its remote daemon to start; codex waits 10 s to connect to its exec-server." }
+    ]
+  },
+  "replaceable-builtin-extension": {
+    "simple": {
+      "oneLiner": "Built-in features are plugins like any other, so you can switch them off or swap in your own.",
+      "eli5": "A new bike comes with a bell, but the bell clips on like any accessory. Don't like it? Unclip it and fit your own. The bike frame stays simple.",
+      "plain": "Some harnesses keep the core small and build even in-box features, like MCP support or tool search, as plugins using the same public plugin API anyone can use. These built-in plugins load by default, so you still get batteries included. Because they are ordinary plugins, you can turn one off by name, or install a third-party plugin that does the same job. When a replaceable built-in sees another plugin registering the same tool, it steps aside with a warning instead of both running. This also proves the plugin API is powerful enough for real features.",
+      "terms": [
+        { "term": "Core", "meaning": "The small heart of the harness that everything else builds on." },
+        { "term": "Built-in plugin", "meaning": "A plugin that ships with the harness and loads by default." },
+        { "term": "MCP", "meaning": "A standard way to plug outside tool servers into an agent." }
+      ]
+    },
+    "actors": [
+      { "id": "core", "prop": "harness", "label": "Small core", "at": [0, 2], "note": "Only general mechanisms live here." },
+      { "id": "api", "prop": "router", "label": "Plugin API", "at": [2, 2], "note": "The same public API for built-in and third-party plugins." },
+      { "id": "builtin", "prop": "plugin", "label": "Built-in MCP", "at": [4, 0], "note": "MCP support that ships with the harness, as a plugin." },
+      { "id": "mine", "prop": "plugin", "label": "Your MCP plugin", "at": [4, 4], "note": "A third-party plugin that does the same job differently." },
+      { "id": "servers", "prop": "server", "label": "MCP servers", "at": [6, 2], "note": "Outside tool servers both plugins could connect to." },
+      { "id": "alarm", "prop": "alarm", "label": "Double tools", "at": [6, 0], "note": "Lights up when two plugins provide the same tools." }
+    ],
+    "flows": [
+      { "id": "boot", "from": "core", "to": "api", "label": "load plugins", "kind": "control" },
+      { "id": "b", "from": "api", "to": "builtin", "label": "built-in", "kind": "control" },
+      { "id": "m", "from": "api", "to": "mine", "label": "third-party", "kind": "control" },
+      { "id": "bc", "from": "builtin", "to": "servers", "label": "connect", "kind": "request" },
+      { "id": "mc", "from": "mine", "to": "servers", "label": "connect", "kind": "request" },
+      { "id": "dup", "from": "builtin", "to": "alarm", "label": "same tools", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Core loads plugins", "text": "The small core starts and loads plugins through its public API.",
+            "show": ["core", "api"], "focus": ["core"], "flows": ["boot"], "states": { "core": "busy" } },
+          { "title": "Built-in MCP loads", "text": "MCP support ships as a built-in plugin on the same API, so it works out of the box.",
+            "show": ["builtin", "servers"], "focus": ["builtin"], "flows": ["b", "bc"], "states": { "builtin": "ok" } },
+          { "title": "You bring your own", "text": "You install a third-party MCP plugin that registers the same tools.",
+            "show": ["mine"], "focus": ["mine"], "flows": ["m"], "states": { "builtin": "ok", "mine": "busy" } },
+          { "title": "Built-in steps aside", "text": "The built-in sees the same tool names and drops out with a warning. Only your plugin connects.",
+            "focus": ["builtin", "mine"], "flows": ["mc"], "states": { "builtin": "off", "mine": "ok", "servers": "ok" } }
+        ]
+      },
+      {
+        "id": "double", "title": "Without it", "kind": "failure",
+        "steps": [
+          { "title": "Both plugins load", "text": "Imagine the built-in MCP feature could not step aside, and you add your own MCP plugin.",
+            "show": ["api", "builtin", "mine", "servers"], "focus": ["api"], "flows": ["b", "m"], "states": { "builtin": "busy", "mine": "busy" } },
+          { "title": "Both connect", "text": "Both plugins connect to the same MCP servers.",
+            "focus": ["servers"], "flows": ["bc", "mc"], "states": { "servers": "busy" } },
+          { "title": "Double features", "text": "The same tools appear twice or clash. That is why replaceable built-ins step aside for a same-named plugin.",
+            "show": ["alarm"], "focus": ["alarm"], "flows": ["dup"], "states": { "alarm": "bad", "builtin": "bad", "mine": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi ships llama.cpp, code mode, tool search and MCP as built-in plugins; replaceable ones drop out when another plugin registers the same name, and you can disable any by name.", "highlight": ["builtin", "api"], "missing": [] },
+      "opencode": { "note": "opencode ships provider-login plugins as built-ins with one global off switch; its newer core boots agents, commands, skills and providers as internal plugins.", "highlight": ["builtin"], "missing": [] },
+      "codex": { "note": "codex moved features like memories, web search and MCP into compiled extension crates on an internal API; they are switched by feature flags, not replaceable by third parties.", "highlight": ["core"], "missing": ["mine"] }
+    }
+  },
+  "runtime-plugin-loading": {
+    "simple": {
+      "oneLiner": "The harness loads plugin source files while running, with no build step, and cleans up safely if one fails.",
+      "eli5": "A shop lets you hang your own sign on a hook. If the sign falls apart while you hang it, the shop removes every piece, so no half-sign is left dangling.",
+      "plain": "Plugins are often written in TypeScript and dropped in a folder. Runtime loading means the harness reads and runs that source code while it is running, without you compiling it first. It points the plugin's imports at the harness's own copy of shared libraries, so there is one copy, not two. Registration is a transaction: everything the plugin registers is staged first and only committed if loading finishes; on an error it is all rolled back. Reloading is explicit, with a command, and handles from the old load stop working instead of silently pointing at the wrong session.",
+      "terms": [
+        { "term": "Runtime", "meaning": "While the program is already running." },
+        { "term": "Transaction", "meaning": "A group of changes that all happen, or none do." },
+        { "term": "Reload", "meaning": "Throw away loaded plugins and load them fresh." }
+      ]
+    },
+    "actors": [
+      { "id": "file", "prop": "file", "label": "Plugin file", "at": [0, 2], "note": "A TypeScript plugin you dropped in your plugins folder." },
+      { "id": "loader", "prop": "router", "label": "Loader", "at": [2, 2], "note": "Reads the source and runs it without a build step." },
+      { "id": "host", "prop": "book", "label": "Host libraries", "at": [2, 0], "note": "The harness's own shared code, given to every plugin." },
+      { "id": "staged", "prop": "checklist", "label": "Staged list", "at": [4, 4], "note": "Registrations waiting to be committed." },
+      { "id": "plugin", "prop": "plugin", "label": "Live plugin", "at": [4, 1], "note": "The plugin once it is fully loaded." },
+      { "id": "harness", "prop": "harness", "label": "Running harness", "at": [6, 2], "note": "The harness, which keeps running throughout." },
+      { "id": "ghost", "prop": "alarm", "label": "Ghost listeners", "at": [6, 4], "note": "Leftover handlers from a failed load that keep firing." }
+    ],
+    "flows": [
+      { "id": "read", "from": "file", "to": "loader", "label": "source", "kind": "data" },
+      { "id": "alias", "from": "host", "to": "loader", "label": "shared copy", "kind": "data" },
+      { "id": "stage", "from": "loader", "to": "staged", "label": "stage", "kind": "data" },
+      { "id": "commit", "from": "staged", "to": "harness", "label": "commit", "kind": "control" },
+      { "id": "live", "from": "loader", "to": "plugin", "label": "loaded", "kind": "result" },
+      { "id": "leak", "from": "loader", "to": "ghost", "label": "left behind", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Drop in a file", "text": "You save a TypeScript plugin in your plugins folder. No compile step.",
+            "show": ["file", "loader"], "focus": ["file"], "flows": ["read"], "states": { "loader": "busy" } },
+          { "title": "Share host code", "text": "When the plugin imports the harness's libraries, the loader hands it the harness's own copy.",
+            "show": ["host"], "focus": ["host"], "flows": ["alias"], "states": { "loader": "busy" } },
+          { "title": "Stage, then commit", "text": "Its tools and listeners are written to a staged list. Only when loading finishes are they committed.",
+            "show": ["staged", "harness"], "focus": ["staged"], "flows": ["stage", "commit"], "states": { "staged": "ok" } },
+          { "title": "Plugin is live", "text": "The plugin now works. Edit it later and run the reload command to load the new version cleanly.",
+            "show": ["plugin"], "focus": ["plugin"], "flows": ["live"], "states": { "plugin": "ok", "harness": "ok" } }
+        ]
+      },
+      {
+        "id": "leak", "title": "When it breaks", "kind": "failure",
+        "steps": [
+          { "title": "Load starts", "text": "In an older version, a plugin registered a listener and a provider, each taking effect at once.",
+            "show": ["file", "loader", "harness"], "focus": ["loader"], "flows": ["read"], "states": { "loader": "busy" } },
+          { "title": "Crash halfway", "text": "Then the plugin threw an error before finishing. The load failed.",
+            "focus": ["loader"], "states": { "loader": "bad" } },
+          { "title": "Leftovers keep firing", "text": "The earlier registrations stayed active with no plugin behind them. Staging and rolling back on error fixed this.",
+            "show": ["ghost"], "focus": ["ghost"], "flows": ["leak"], "states": { "loader": "bad", "ghost": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi loads TypeScript at runtime with host-module aliases, stages registrations with commit or discard, rebuilds on an explicit reload command, and makes old handles throw.", "highlight": ["staged", "host"], "missing": [] },
+      "opencode": { "note": "opencode runs on Bun, which imports TypeScript plugin files directly; npm plugins come from config with scripts off, internal plugins load first, and there is no trust gate.", "highlight": ["loader"], "missing": [] }
+    }
+  },
+  "sdk-embedding": {
+    "simple": {
+      "oneLiner": "Other programs can use the whole agent as a library, plugging in their own model, storage and tools.",
+      "eli5": "Instead of driving to a restaurant, you hire the chef to cook in your own kitchen, with your own pots and ingredients. The SDK brings the agent into your program.",
+      "plain": "An SDK, or software development kit, lets you use the harness from your own code. With in-process embedding, your program creates an agent session directly, no separate process, and calls prompt, steer, abort and subscribe on it. Every boundary can be swapped: which model, which settings, where the session is stored (even only in memory), which tools are allowed. Bots, IDE back ends and the harness's own test suite use this. One catch: when a session is replaced by a new or forked one, your program must rebind to the new session, or it keeps talking to the old one.",
+      "terms": [
+        { "term": "SDK", "meaning": "A library that lets your code use a product directly." },
+        { "term": "In-process", "meaning": "Running inside your own program, not as a separate one." },
+        { "term": "Inject", "meaning": "Hand in your own part, like your own storage, instead of the default." }
+      ]
+    },
+    "actors": [
+      { "id": "bot", "prop": "server", "label": "Your bot app", "at": [0, 2], "note": "A chat bot you wrote that embeds the agent." },
+      { "id": "tools", "prop": "tool", "label": "Your tools", "at": [1, 4], "note": "Tools your bot hands to the agent." },
+      { "id": "s1", "prop": "harness", "label": "Session 1", "at": [2, 2], "note": "The agent session your bot created." },
+      { "id": "s2", "prop": "harness", "label": "Session 2", "at": [4, 2], "note": "A fresh session that replaces the first one." },
+      { "id": "model", "prop": "model", "label": "Model", "at": [6, 0], "note": "The model your bot chose for the session." },
+      { "id": "mem", "prop": "database", "label": "In-memory store", "at": [6, 4], "note": "Session storage kept in memory, not on disk." },
+      { "id": "alarm", "prop": "alarm", "label": "Wrong session", "at": [3, 0], "note": "Lights up when messages go to a session that is gone." }
+    ],
+    "flows": [
+      { "id": "create", "from": "bot", "to": "s1", "label": "create session", "kind": "request" },
+      { "id": "inject", "from": "tools", "to": "s1", "label": "inject tools", "kind": "data" },
+      { "id": "ask", "from": "s1", "to": "model", "label": "request", "kind": "request" },
+      { "id": "store", "from": "s1", "to": "mem", "label": "save", "kind": "data" },
+      { "id": "events", "from": "s1", "to": "bot", "label": "events", "kind": "data" },
+      { "id": "replace", "from": "s1", "to": "s2", "label": "new session", "kind": "control" },
+      { "id": "stale", "from": "s1", "to": "alarm", "label": "old handle", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Create a session", "text": "Your Slack bot imports the SDK and creates an agent session inside its own program.",
+            "show": ["bot", "s1"], "focus": ["bot"], "flows": ["create"], "states": { "s1": "busy" } },
+          { "title": "Plug in your parts", "text": "It hands in its own tools, picks a model, and keeps the session in memory instead of on disk.",
+            "show": ["tools", "model", "mem"], "focus": ["tools", "mem"], "flows": ["inject", "store"], "states": { "s1": "busy" } },
+          { "title": "Prompt and listen", "text": "A user asks a question in Slack. The bot calls prompt and subscribes to the event stream.",
+            "focus": ["s1", "model"], "flows": ["ask", "events"], "states": { "s1": "busy", "model": "busy" },
+            "say": { "actor": "bot", "text": "Why is the build red?" } },
+          { "title": "Reply goes out", "text": "Events stream back to the bot, which posts the answer. No separate process was started.",
+            "focus": ["bot"], "flows": ["events"], "states": { "s1": "ok", "model": "ok", "bot": "ok" } }
+        ]
+      },
+      {
+        "id": "stale", "title": "When it breaks", "kind": "failure",
+        "steps": [
+          { "title": "Start a new session", "text": "The bot asks for a new session. The harness replaces session 1 with session 2.",
+            "show": ["bot", "s1", "s2"], "focus": ["s2"], "flows": ["replace"], "states": { "s1": "off", "s2": "busy" } },
+          { "title": "Old handle kept", "text": "Code that grabbed session 1 earlier still holds it. Nothing tells it the session changed.",
+            "focus": ["s1"], "states": { "s1": "off", "s2": "busy" } },
+          { "title": "Messages go astray", "text": "Its messages go to the old, closed session, silently. The fix: hand out a fresh handle on replacement and make old ones throw an error.",
+            "show": ["alarm"], "focus": ["alarm"], "flows": ["stale"], "states": { "s1": "bad", "alarm": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi's createAgentSession returns a full session with injectable models, settings, store, resources and tools; a runtime object handles new, switch and fork, and the SDK does not auto-load the CLI's built-in plugins.", "highlight": ["s1", "tools", "mem"], "missing": [] },
+      "opencode": { "note": "opencode's original SDK is a generated HTTP client that starts its server; the newer one runs the server's router in memory with no listener.", "highlight": ["bot"], "missing": [] },
+      "codex": { "note": "codex SDKs wrap a subprocess: TypeScript runs exec with JSON output, Python talks to the app-server over stdio; only Rust can embed it in-process.", "highlight": ["bot"], "missing": [] }
+    }
+  },
+  "self-update": {
+    "simple": {
+      "oneLiner": "The harness checks for a newer version and upgrades itself the same way you installed it.",
+      "eli5": "If you bought a game from one store, updates should come from that store. Updating from a different store gives you two copies, and you might open the old one.",
+      "plain": "Coding agents ship new versions almost daily, and old versions can break against changing AI services. Self-update means the harness finds out how it was installed (npm, brew, a curl script, and others) and upgrades through that same channel. Using the wrong channel leaves two copies on your PATH, the list of places your shell looks for programs, and the old one may still run. Policies differ: install small patch releases silently and only announce bigger ones, or update only when you ask. Updates run package-manager code, so they are a supply-chain risk.",
+      "terms": [
+        { "term": "Install method", "meaning": "How the program got onto your computer, like npm or brew." },
+        { "term": "PATH", "meaning": "The list of folders your shell searches to find a program." },
+        { "term": "Patch release", "meaning": "A small fix version, such as 1.2.3 to 1.2.4." }
+      ]
+    },
+    "actors": [
+      { "id": "cli", "prop": "harness", "label": "Your CLI", "at": [0, 2], "note": "The harness, starting up." },
+      { "id": "detect", "prop": "search", "label": "How installed?", "at": [2, 2], "note": "Checks which package manager installed this copy." },
+      { "id": "feed", "prop": "network", "label": "Release feed", "at": [3, 0], "note": "Where new versions are announced." },
+      { "id": "pm", "prop": "terminal", "label": "npm or brew", "at": [4, 4], "note": "The package manager that installed it the first time." },
+      { "id": "notice", "prop": "message", "label": "Update notice", "at": [6, 0], "note": "A message that a bigger update is available." },
+      { "id": "newbin", "prop": "file", "label": "New version", "at": [6, 2], "note": "The upgraded program." },
+      { "id": "oldbin", "prop": "file", "label": "Old copy", "at": [6, 4], "note": "A leftover copy from a different install channel." }
+    ],
+    "flows": [
+      { "id": "check", "from": "cli", "to": "detect", "label": "check", "kind": "request" },
+      { "id": "latest", "from": "feed", "to": "detect", "label": "latest version", "kind": "data" },
+      { "id": "upgrade", "from": "detect", "to": "pm", "label": "upgrade", "kind": "request" },
+      { "id": "install", "from": "pm", "to": "newbin", "label": "install", "kind": "result" },
+      { "id": "tell", "from": "detect", "to": "notice", "label": "minor/major", "kind": "data" },
+      { "id": "wrong", "from": "pm", "to": "oldbin", "label": "other channel", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Check on start", "text": "The CLI starts and checks how it was installed. Here: with npm.",
+            "show": ["cli", "detect"], "focus": ["detect"], "flows": ["check"], "states": { "detect": "busy" } },
+          { "title": "Is there a new one?", "text": "It looks up the latest release. A small patch version is out.",
+            "show": ["feed"], "focus": ["feed"], "flows": ["latest"], "states": { "detect": "busy" } },
+          { "title": "Same channel upgrade", "text": "It upgrades through npm, the same way you installed it, so only one copy exists.",
+            "show": ["pm", "newbin"], "focus": ["pm"], "flows": ["upgrade", "install"], "states": { "newbin": "ok" } },
+          { "title": "Bigger ones: ask", "text": "If the release were a minor or major version, it would only show a notice and let you decide.",
+            "show": ["notice"], "focus": ["notice"], "flows": ["tell"], "states": { "notice": "ok", "newbin": "ok" } }
+        ]
+      },
+      {
+        "id": "twocopies", "title": "When it breaks", "kind": "failure",
+        "steps": [
+          { "title": "Installed with brew", "text": "You first installed the CLI with brew.",
+            "show": ["cli", "pm", "oldbin"], "focus": ["cli"] },
+          { "title": "Updated with npm", "text": "An update runs through npm instead, putting a second copy somewhere else.",
+            "show": ["newbin"], "focus": ["pm"], "flows": ["wrong", "install"], "states": { "pm": "busy" } },
+          { "title": "Old one still runs", "text": "Two copies are on your PATH. Your shell may still find the old one, with the bugs you wanted fixed.",
+            "focus": ["oldbin"], "states": { "oldbin": "bad", "cli": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "opencode": { "note": "opencode checks for updates on start across eight install methods, installs patch releases automatically and announces others; you can set notify-only or off, and some paths run install scripts.", "highlight": ["detect", "pm"], "missing": [] },
+      "pi": { "note": "pi updates only when you run its update command, per install method, always skipping package install scripts, with a locked managed installer.", "highlight": ["pm"], "missing": [] }
+    }
+  },
+  "session-export-share": {
+    "simple": {
+      "oneLiner": "Save a conversation as a web page or file, or share it with a link.",
+      "eli5": "Like printing a chat log to show a friend what happened. The print must be safe to open, and you should check it for passwords before you hand it over.",
+      "plain": "When something goes wrong, or you want to teach, you need to show others exactly what the agent did. Export turns the current branch of a session into a self-contained HTML page, a web page with the transcript inside it, or a data file. Share uploads it and gives you a link. Transcripts contain content from tools and web pages that an attacker could control, so the viewer must treat it as text, not run it; otherwise a malicious link could execute in your teammate's browser. Sessions are not cleaned of secrets automatically, so review before sharing.",
+      "terms": [
+        { "term": "Export", "meaning": "Save the conversation to a file you can open elsewhere." },
+        { "term": "XSS", "meaning": "When untrusted text runs as code inside a web page." },
+        { "term": "Transcript", "meaning": "The full record of messages and tool results." }
+      ]
+    },
+    "actors": [
+      { "id": "session", "prop": "log", "label": "Your session", "at": [0, 2], "note": "The conversation, including tool output and fetched web pages." },
+      { "id": "exporter", "prop": "editor", "label": "Exporter", "at": [2, 2], "note": "Turns the transcript into a page or file." },
+      { "id": "clean", "prop": "shield", "label": "Sanitizer", "at": [2, 0], "note": "Makes sure transcript content is shown as text, never run." },
+      { "id": "html", "prop": "file", "label": "HTML page", "at": [4, 1], "note": "A self-contained web page holding the transcript." },
+      { "id": "link", "prop": "network", "label": "Share link", "at": [4, 4], "note": "A hosted copy you can send to others." },
+      { "id": "mate", "prop": "user", "label": "Teammate", "at": [6, 2], "note": "Opens the page to see what happened." },
+      { "id": "alarm", "prop": "alarm", "label": "Script ran", "at": [6, 0], "note": "Lights up when transcript content runs as code." }
+    ],
+    "flows": [
+      { "id": "read", "from": "session", "to": "exporter", "label": "transcript", "kind": "data" },
+      { "id": "scrub", "from": "exporter", "to": "clean", "label": "check", "kind": "control" },
+      { "id": "page", "from": "exporter", "to": "html", "label": "page", "kind": "result" },
+      { "id": "upload", "from": "html", "to": "link", "label": "upload", "kind": "data" },
+      { "id": "open", "from": "link", "to": "mate", "label": "open link", "kind": "result" },
+      { "id": "run", "from": "html", "to": "alarm", "label": "bad link", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "You hit a bug", "text": "The agent did something strange. You want a teammate to see the whole session.",
+            "show": ["session"], "focus": ["session"] },
+          { "title": "Export a page", "text": "Export builds one web page with the transcript inside, including tool results drawn the same way as on screen.",
+            "show": ["exporter", "html"], "focus": ["exporter"], "flows": ["read", "page"], "states": { "exporter": "busy" } },
+          { "title": "Treat content as text", "text": "Links and markup from tool output or web pages are cleaned so they display but never run.",
+            "show": ["clean"], "focus": ["clean"], "flows": ["scrub"], "states": { "clean": "ok", "html": "ok" } },
+          { "title": "Share a link", "text": "You review it for secrets, then share. It uploads and you get a link for your teammate.",
+            "show": ["link", "mate"], "focus": ["link", "mate"], "flows": ["upload", "open"], "states": { "link": "ok", "mate": "ok" } }
+        ]
+      },
+      {
+        "id": "xss", "title": "When it breaks", "kind": "failure",
+        "steps": [
+          { "title": "Agent reads a bad page", "text": "During the session, the agent fetched a web page holding a hidden script link.",
+            "show": ["session", "exporter", "html"], "focus": ["session"], "flows": ["read", "page"] },
+          { "title": "Rendered as trusted", "text": "Early exports showed transcript content as trusted markup, so the script link stayed live.",
+            "focus": ["html"], "states": { "html": "bad" } },
+          { "title": "It runs for your mate", "text": "Your teammate opens the page and clicks. Attacker content runs in their browser. Fix: sanitize everything before showing it.",
+            "show": ["mate", "alarm"], "focus": ["alarm", "mate"], "flows": ["run"], "states": { "html": "bad", "alarm": "bad", "mate": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi exports the current branch to HTML or JSONL, reusing plugin renderers, and shares to a hosted artifact or a private gist with a viewer link; you are told to review for secrets.", "highlight": ["html", "link"], "missing": [] },
+      "opencode": { "note": "opencode shares a live mirror that keeps syncing in one-second batches until you unshare, and can export JSON with every content field redacted on request.", "highlight": ["link"], "missing": [] },
+      "codex": { "note": "codex exports a Markdown transcript only; it has no HTML viewer and no share link.", "highlight": ["exporter"], "missing": ["html", "link"] }
+    }
+  },
+  "spec-driven-agentic-development": {
+    "simple": {
+      "oneLiner": "Write the rules first, then let an agent build one piece at a time, with a human check after each.",
+      "eli5": "Before building a treehouse, draw the plan. Then build one floor, let a grown-up check it, and only then start the next floor.",
+      "plain": "Big redesigns done by trial and error churn: one team's remote protocol broke compatibility nine times in a month. Spec-driven development starts with a specification, a written set of rules the system must follow. The work is split into an ordered list of packages. A coding agent implements one package, runs the checks, and stops. A human reviews before the next package starts. Stopping after each piece keeps the agent from drifting or redesigning later layers, and the spec's rules can become shared test suites that every future version must pass.",
+      "terms": [
+        { "term": "Spec", "meaning": "A written set of rules a system must follow." },
+        { "term": "Package", "meaning": "Here, one planned chunk of work in a fixed order." },
+        { "term": "Review gate", "meaning": "A stop where a human checks the work before more is built." }
+      ]
+    },
+    "actors": [
+      { "id": "spec", "prop": "book", "label": "Spec", "at": [0, 2], "note": "The written rules and contracts for the new system." },
+      { "id": "plan", "prop": "checklist", "label": "Package list", "at": [2, 1], "note": "The ordered pieces of work, one after another." },
+      { "id": "agent", "prop": "agent", "label": "Coding agent", "at": [3, 3], "note": "Builds one package at a time." },
+      { "id": "checks", "prop": "terminal", "label": "Checks", "at": [5, 4], "note": "Tests and type checks run after each package." },
+      { "id": "gate", "prop": "gate", "label": "Stop point", "at": [5, 1], "note": "The agent must stop here until a human says go." },
+      { "id": "you", "prop": "user", "label": "Reviewer", "at": [6, 2], "note": "A person who reviews each package." },
+      { "id": "alarm", "prop": "alarm", "label": "Churn", "at": [6, 4], "note": "Lights up when the design keeps breaking and restarting." }
+    ],
+    "flows": [
+      { "id": "split", "from": "spec", "to": "plan", "label": "ordered pieces", "kind": "data" },
+      { "id": "next", "from": "plan", "to": "agent", "label": "package 1", "kind": "request" },
+      { "id": "test", "from": "agent", "to": "checks", "label": "run checks", "kind": "request" },
+      { "id": "stop", "from": "agent", "to": "gate", "label": "stop", "kind": "control" },
+      { "id": "review", "from": "gate", "to": "you", "label": "review", "kind": "request" },
+      { "id": "drift", "from": "agent", "to": "alarm", "label": "redesign", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Write the spec", "text": "The team writes the rules for a new storage system: what must always be true, and known traps.",
+            "show": ["spec"], "focus": ["spec"], "states": { "spec": "ok" } },
+          { "title": "Split into packages", "text": "The work becomes an ordered list. Each package is small and builds on the one before.",
+            "show": ["plan"], "focus": ["plan"], "flows": ["split"], "states": { "plan": "ok" } },
+          { "title": "Agent builds one", "text": "A coding agent implements package 1 and runs the checks.",
+            "show": ["agent", "checks"], "focus": ["agent"], "flows": ["next", "test"], "states": { "agent": "busy", "checks": "ok" } },
+          { "title": "Stop for review", "text": "The agent must stop. A human reviews the package before the next one starts.",
+            "show": ["gate", "you"], "focus": ["gate", "you"], "flows": ["stop", "review"], "states": { "gate": "closed", "agent": "ok" } },
+          { "title": "Then the next", "text": "Approved. The gate opens and package 2 begins.",
+            "focus": ["gate", "plan"], "flows": ["next"], "states": { "gate": "open", "you": "ok", "agent": "busy" } }
+        ]
+      },
+      {
+        "id": "adhoc", "title": "Without it", "kind": "failure",
+        "steps": [
+          { "title": "No written plan", "text": "A remote stack is built by trial and error, with no spec and no stop points.",
+            "show": ["agent", "checks"], "focus": ["agent"], "states": { "agent": "busy" } },
+          { "title": "Many layers at once", "text": "Work on many parts at once drifts; later layers get redesigned again and again.",
+            "focus": ["agent"], "flows": ["test"], "states": { "agent": "busy", "checks": "bad" } },
+          { "title": "Breaks again and again", "text": "pi's protocol broke compatibility nine times in one month, through several throwaway prototypes, before the spec-first version.",
+            "show": ["alarm"], "focus": ["alarm"], "flows": ["drift"], "states": { "alarm": "bad", "agent": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi wrote a spec for its durable runtime, then handed agents an ordered package list with a mandatory stop after each; a spec commit comes before each package.", "highlight": ["spec", "gate"], "missing": [] },
+      "opencode": { "note": "opencode keeps a shared glossary with words to avoid and a schema changelog giving a reason for each change, and rebuilds its v2 core beside the shipping one.", "highlight": ["spec"], "missing": [] }
+    }
+  },
+  "terminal-scrollback-tui": {
+    "simple": {
+      "oneLiner": "Finished messages go into the terminal's own scrollback; the app only redraws a small live area.",
+      "eli5": "A receipt printer prints each finished line and moves on; it never reprints the top of the roll. Only the line being typed is still changing.",
+      "plain": "Instead of redrawing the whole conversation, this kind of terminal UI keeps only a small live area at the bottom: the answer still streaming, the box where you type, pop-ups. When a message is finished, it is written once into the terminal's scrollback, the history the terminal itself keeps above the screen, using escape sequences, special codes that control the terminal. From then on the app never touches it. You get the terminal's own scrolling, search and copy, and the history survives after the app exits. The cost: finished lines cannot re-wrap when you resize the window.",
+      "terms": [
+        { "term": "Scrollback", "meaning": "The history your terminal keeps above the visible screen." },
+        { "term": "Escape sequence", "meaning": "Special codes a program sends to control the terminal." },
+        { "term": "Live area", "meaning": "The small bottom part of the screen that still changes." }
+      ]
+    },
+    "actors": [
+      { "id": "model", "prop": "model", "label": "Model", "at": [0, 2], "note": "Streams the answer word by word." },
+      { "id": "live", "prop": "screen", "label": "Live area", "at": [2, 2], "note": "The small bottom region the app keeps redrawing." },
+      { "id": "filter", "prop": "shield", "label": "Escape filter", "at": [3, 4], "note": "Removes control codes hidden in untrusted text." },
+      { "id": "done", "prop": "message", "label": "Finished message", "at": [4, 2], "note": "A message that will never change again." },
+      { "id": "scroll", "prop": "log", "label": "Terminal scrollback", "at": [6, 2], "note": "History kept by the terminal itself, not the app." },
+      { "id": "you", "prop": "user", "label": "You", "at": [6, 4], "note": "You scroll, search and copy with your terminal." }
+    ],
+    "flows": [
+      { "id": "stream", "from": "model", "to": "live", "label": "words", "kind": "data" },
+      { "id": "finish", "from": "live", "to": "done", "label": "finished", "kind": "data" },
+      { "id": "clean", "from": "done", "to": "filter", "label": "check text", "kind": "control" },
+      { "id": "push", "from": "done", "to": "scroll", "label": "write once", "kind": "data" },
+      { "id": "read", "from": "scroll", "to": "you", "label": "scroll back", "kind": "result" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Only the bottom changes", "text": "The model streams an answer. The app redraws only the small live area at the bottom.",
+            "show": ["model", "live"], "focus": ["live"], "flows": ["stream"], "states": { "live": "busy", "model": "busy" } },
+          { "title": "Message finishes", "text": "When the answer is complete, it becomes a finished message that will not change again.",
+            "show": ["done"], "focus": ["done"], "flows": ["finish"], "states": { "live": "ok" } },
+          { "title": "Clean, then write once", "text": "Control codes hidden in untrusted text are filtered. Then the message is written once into the terminal's scrollback.",
+            "show": ["filter", "scroll"], "focus": ["scroll"], "flows": ["clean", "push"], "states": { "filter": "ok", "scroll": "ok" } },
+          { "title": "Terminal keeps history", "text": "You scroll up, search and copy with your terminal's own tools. The history stays even after you quit.",
+            "show": ["you"], "focus": ["you"], "flows": ["read"], "states": { "you": "ok", "scroll": "ok" } }
+        ]
+      },
+      {
+        "id": "resize", "title": "The resize tradeoff", "kind": "compare",
+        "steps": [
+          { "title": "History is written", "text": "Dozens of finished messages already sit in the terminal's scrollback.",
+            "show": ["scroll", "live", "you"], "focus": ["scroll"], "states": { "scroll": "ok" } },
+          { "title": "You resize", "text": "You make the window narrower. The live area redraws to fit.",
+            "focus": ["live"], "states": { "live": "ok" } },
+          { "title": "Old lines stay put", "text": "Finished lines belong to the terminal now, so they cannot re-wrap or be collapsed. A full-screen transcript mode exists as an opt-in.",
+            "focus": ["scroll"], "states": { "scroll": "bad", "live": "ok" } }
+        ]
+      }
+    ],
+    "lens": {
+      "codex": { "note": "codex's TUI is built on ratatui with a forked terminal, writes each finished history cell into scrollback, offers an opt-in fullscreen transcript and a raw copy mode, and is itself an app-server client.", "highlight": ["live", "scroll"], "missing": [] }
+    }
+  }
+}

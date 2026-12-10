@@ -1,0 +1,462 @@
+{
+  "topics": [
+    {
+      "slug": "four-kinds-of-memory",
+      "title": "The four kinds of agent memory",
+      "kicker": "Memory 101",
+      "question": "If the model forgets everything, where does an agent's memory actually live?",
+      "summary": "The model is stateless. Working, episodic, semantic and procedural memory are all things the harness stores and puts back into the prompt.",
+      "source": "Insights/agent-memory-atlas.html",
+      "sections": [
+        { "heading": "Memory is built around the model", "body": "The model itself starts every request from zero. Everything that feels like memory is something the harness stores, trims, caches or puts back into the prompt. A model only remembers what is inside the tokens of the current request." },
+        { "heading": "Four kinds, borrowed from psychology", "body": "Researchers split agent memory four ways. Working memory is what is in the context window now. Episodic memory is the record of past events, like the session log. Semantic memory is distilled facts, such as the user prefers pnpm. Procedural memory is how-to knowledge, such as AGENTS.md files and skills." },
+        { "heading": "Where it lives and when it is written", "body": "Memory can sit in the model's weights, in files or databases outside the model, or in the provider's cache of already-read text. It can be written on the hot path, while the agent works, or in the background by a separate job that re-reads finished sessions. That background job is now often called dreaming." },
+        { "heading": "Three different problems", "body": "Long-term memory is a retrieval problem, deciding what to put back in, and a writing problem, deciding what to save, merge or forget. Short-term memory is a budget problem: what to drop when the window fills." }
+      ],
+      "scene": {
+        "simple": {
+          "oneLiner": "Four kinds of memory, all stored by the harness and fed back into one request.",
+          "eli5": "The model is a worker with no memory at all. Before each task, someone puts the right papers on its desk: the diary, a few fact cards and the team's recipe book.",
+          "plain": "A model keeps nothing between requests, so every kind of memory is something the harness provides. Working memory is the context window, the papers on the desk right now. Episodic memory is the session log, a diary of what happened. Semantic memory is distilled facts about you or the project. Procedural memory is how-to knowledge in files like AGENTS.md and skills, which a person curates and which are therefore the most reliable. Each request is assembled from these, and the model sees only what made it into that request.",
+          "terms": [
+            { "term": "Stateless", "meaning": "Keeping nothing between requests. Every request to a model starts from zero." },
+            { "term": "Dreaming", "meaning": "A background job that re-reads finished sessions and turns them into cleaned-up memory." }
+          ]
+        },
+        "actors": [
+          { "id": "log", "prop": "log", "label": "Session log", "at": [2, 0], "note": "Episodic memory: the diary of everything that happened." },
+          { "id": "facts", "prop": "database", "label": "Fact notes", "at": [2, 2], "note": "Semantic memory: short facts distilled from past work." },
+          { "id": "rules", "prop": "book", "label": "AGENTS.md, skills", "at": [2, 4], "note": "Procedural memory: rules and how-tos that people write." },
+          { "id": "ctx", "prop": "context", "label": "Working memory", "at": [4, 2], "level": 0.3, "note": "The context window: what the model sees right now." },
+          { "id": "model", "prop": "model", "label": "Model", "at": [6, 2], "note": "Stateless. It knows only what is in this request." }
+        ],
+        "flows": [
+          { "id": "replay", "from": "log", "to": "ctx", "label": "recent history", "kind": "data" },
+          { "id": "inject", "from": "facts", "to": "ctx", "label": "a few facts", "kind": "data" },
+          { "id": "load", "from": "rules", "to": "ctx", "label": "rules", "kind": "data" },
+          { "id": "send", "from": "ctx", "to": "model", "label": "one request", "kind": "request" }
+        ],
+        "scenarios": [
+          {
+            "id": "normal", "title": "How it works", "kind": "normal",
+            "steps": [
+              { "title": "Working memory", "text": "The context window is the desk: only what is on it right now reaches the model.", "show": ["ctx", "model"], "focus": ["ctx"], "levels": { "ctx": 0.3 } },
+              { "title": "Episodic memory", "text": "The session log is a diary. The harness replays the recent part of it into the window.", "show": ["log"], "focus": ["log"], "flows": ["replay"], "levels": { "ctx": 0.5 } },
+              { "title": "Semantic memory", "text": "Distilled facts, like the user prefers pnpm, can be added in small amounts.", "show": ["facts"], "focus": ["facts"], "flows": ["inject"], "levels": { "ctx": 0.6 } },
+              { "title": "Procedural memory", "text": "Rule files and skills tell the model how things are done here. People curate them, so they are the most reliable.", "show": ["rules"], "focus": ["rules"], "flows": ["load"], "levels": { "ctx": 0.7 } },
+              { "title": "One request", "text": "All of it becomes one request. The model remembers only what made it in.", "focus": ["model"], "flows": ["send"], "states": { "model": "ok" }, "levels": { "ctx": 0.7 } }
+            ]
+          },
+          {
+            "id": "bare", "title": "With nothing put back", "kind": "failure",
+            "steps": [
+              { "title": "An empty desk", "text": "A new request arrives, but the harness adds no history, no facts and no rules.", "show": ["log", "facts", "rules", "ctx", "model"], "focus": ["ctx"], "levels": { "ctx": 0.05 }, "states": { "log": "off", "facts": "off", "rules": "off" } },
+              { "title": "The model knows nothing", "text": "The model has no idea what happened yesterday or how this project works.", "focus": ["model"], "flows": ["send"], "levels": { "ctx": 0.05 }, "states": { "model": "bad", "log": "off", "facts": "off", "rules": "off" } },
+              { "title": "Memory is the harness's job", "text": "Nothing inside the model can fix this. Memory exists only if the harness stores it and puts it back.", "focus": ["log", "facts", "rules"], "states": { "log": "off", "facts": "off", "rules": "off" } }
+            ]
+          }
+        ],
+        "lens": {
+          "pi": { "note": "Pi has no long-term memory store in its core. What persists across sessions is the session log and the instruction files you write.", "highlight": ["log", "rules"], "missing": ["facts"] },
+          "opencode": { "note": "Opencode has no long-term store either. One model-specific prompt asks the model to keep a memory file by convention, with no harness support.", "highlight": ["log"], "missing": ["facts"] },
+          "codex": { "note": "Codex is the only one of the three that remembers across sessions: a background job builds memory notes, and a summary of up to 2,500 tokens is injected. Off by default.", "highlight": ["facts"], "missing": [] }
+        }
+      },
+      "related": ["cross-session-memory", "session-tree", "context-file-hierarchy", "auto-compaction", "cache-stable-prompt-prefix"]
+    },
+    {
+      "slug": "how-compaction-works",
+      "title": "How compaction works",
+      "kicker": "Shrinking the desk",
+      "question": "What exactly happens when the context window fills up, and why is it so easy to get wrong?",
+      "summary": "Near the limit, the harness keeps recent messages, summarizes the rest, and swaps the summary in. Every step has bitten real harnesses.",
+      "source": "Insights/agent-memory-atlas.html",
+      "sections": [
+        { "heading": "When it fires", "body": "Each harness picks a trigger point. Pi compacts when the window is within 16,384 tokens of full. Opencode's shipping runtime compacts at the input limit minus the smaller of 20,000 tokens and the max output. Codex compacts at about 90% full, with a hard cap at 95%." },
+        { "heading": "What survives the cut", "body": "Pi keeps the newest 20,000 tokens word for word and summarizes the rest into six fixed sections. Opencode uses a five-section anchored summary. Codex keeps only your messages; with OpenAI models the default is a summary made on the provider's servers." },
+        { "heading": "Why it is hard", "body": "The summary is written by a model, from a transcript that may itself be too big. Cut in the wrong place and a tool call is split from its result. Summarize twice and the second pass can lose what the first kept. Present the summary as a chat message and the model may answer it instead of using it." },
+        { "heading": "Lessons the harnesses paid for", "body": "Opencode once computed a threshold that came out at zero or below for some models, so it compacted every turn. Pi added a once-per-turn limit after compact-and-retry looped forever. Codex shipped many fixes to keep its own state from being erased by compaction." }
+      ],
+      "scene": {
+        "simple": {
+          "oneLiner": "Keep the newest messages, summarize the older ones, and swap the summary in.",
+          "eli5": "Your desk is full of papers. You keep today's pages, write a one-page note about the old ones, and throw the old pile away. The note has to be good, because the old pages are gone.",
+          "plain": "Compaction makes room in the context window. The harness counts tokens and, at a trigger point, picks a cut: messages after it are kept word for word, messages before it are summarized. The cut must never separate a tool call from its result. A model then writes the summary, ideally from the transcript turned into plain text so it does not reply to it like a chat. The summary replaces the old messages. If the trigger math is wrong, or retries are not limited, compaction itself becomes the bug.",
+          "terms": [
+            { "term": "Cut point", "meaning": "The place in the conversation where kept messages start and summarized ones end." },
+            { "term": "Trigger", "meaning": "The token count at which the harness decides to compact." }
+          ]
+        },
+        "actors": [
+          { "id": "harness", "prop": "harness", "label": "Harness", "at": [0, 2], "note": "Counts tokens and decides when to compact." },
+          { "id": "ctx", "prop": "context", "label": "Context window", "at": [2, 2], "level": 0.5, "note": "The conversation the model sees." },
+          { "id": "comp", "prop": "compressor", "label": "Summarizer", "at": [4, 0], "note": "A model call that writes the summary of the older part." },
+          { "id": "recent", "prop": "message", "label": "Recent turns", "at": [4, 4], "note": "The newest messages, kept word for word." },
+          { "id": "sum", "prop": "file", "label": "Summary", "at": [6, 0], "note": "What was done, what was decided, what is still open." },
+          { "id": "alarm", "prop": "alarm", "label": "Endless compaction", "at": [6, 2], "note": "What happens when the trigger math goes wrong." }
+        ],
+        "flows": [
+          { "id": "count", "from": "harness", "to": "ctx", "label": "count tokens", "kind": "control" },
+          { "id": "old", "from": "ctx", "to": "comp", "label": "older turns", "kind": "data" },
+          { "id": "write", "from": "comp", "to": "sum", "label": "summary", "kind": "result" },
+          { "id": "keep", "from": "ctx", "to": "recent", "label": "kept as is", "kind": "data" },
+          { "id": "swap", "from": "sum", "to": "ctx", "label": "replaces history", "kind": "data" },
+          { "id": "again", "from": "comp", "to": "alarm", "label": "every turn", "kind": "error" }
+        ],
+        "scenarios": [
+          {
+            "id": "normal", "title": "How it works", "kind": "normal",
+            "steps": [
+              { "title": "The window fills", "text": "File reads and command outputs pile up turn after turn.", "show": ["harness", "ctx"], "focus": ["ctx"], "flows": ["count"], "levels": { "ctx": 0.85 } },
+              { "title": "Trigger reached", "text": "The token count crosses the harness's trigger point.", "focus": ["harness"], "flows": ["count"], "levels": { "ctx": 0.92 }, "states": { "harness": "busy" } },
+              { "title": "Choose the cut", "text": "The newest messages are set aside to keep. The cut never falls between a tool call and its result.", "show": ["recent"], "focus": ["recent"], "flows": ["keep"], "levels": { "ctx": 0.92 } },
+              { "title": "Write the summary", "text": "A model summarizes the older part. The transcript is given as plain text, so the model summarizes it instead of chatting back.", "show": ["comp", "sum"], "focus": ["comp", "sum"], "flows": ["old", "write"], "states": { "comp": "busy" }, "levels": { "ctx": 0.92 } },
+              { "title": "Swap it in", "text": "The summary replaces the old messages, clearly marked as a summary. Work continues with room to spare.", "focus": ["ctx"], "flows": ["swap"], "levels": { "ctx": 0.35 }, "states": { "ctx": "ok", "sum": "ok" } }
+            ]
+          },
+          {
+            "id": "underflow", "title": "When the trigger hits zero", "kind": "failure",
+            "steps": [
+              { "title": "A tricky model", "text": "A model has a small window and a large maximum output size.", "show": ["harness", "ctx", "comp", "sum", "alarm"], "focus": ["harness"], "levels": { "ctx": 0.2 } },
+              { "title": "The math goes negative", "text": "The trigger formula subtracts the output size from the window and comes out at zero or below.", "focus": ["harness"], "flows": ["count"], "states": { "harness": "bad" }, "levels": { "ctx": 0.2 } },
+              { "title": "Compacting every turn", "text": "Every turn now looks over the limit, so the harness summarizes again and again. Opencode fixed this real bug by changing the formula.", "focus": ["alarm"], "flows": ["old", "again"], "states": { "alarm": "bad", "comp": "busy" }, "levels": { "ctx": 0.2 } }
+            ]
+          }
+        ],
+        "lens": {
+          "pi": { "note": "Pi triggers within 16,384 tokens of full, keeps 20,000 recent tokens and writes a six-section summary. It forbids cutting at a tool result.", "highlight": ["recent"], "missing": [] },
+          "opencode": { "note": "Opencode's shipping runtime uses a five-section anchored summary. Its trigger once underflowed to zero and caused compaction every turn.", "highlight": ["alarm"], "missing": [] },
+          "codex": { "note": "Codex compacts at about 90% and keeps only your messages. Summaries carry a third-person prefix so the model does not mistake them for you.", "highlight": ["sum"], "missing": [] }
+        }
+      },
+      "related": ["auto-compaction", "compaction-cut-point", "iterative-summary-update", "structured-compaction-summary", "transcript-serialization-for-summary", "overflow-recovery"]
+    },
+    {
+      "slug": "codex-memories-dreaming",
+      "title": "Codex memories: the dreaming pipeline",
+      "kicker": "Learning between sessions",
+      "question": "How does codex remember things from one session in the next?",
+      "summary": "A background job distils finished sessions into a memory folder, and a short summary of it is added to every new session.",
+      "source": "Insights/agent-memory-atlas.html",
+      "sections": [
+        { "heading": "Only codex remembers", "body": "Of the three harnesses, only codex keeps memory across sessions, and it is off by default. It does not save memories while you work. A background job turns finished sessions into notes later." },
+        { "heading": "A gate, then two phases", "body": "At startup it picks at most two finished sessions that are no more than ten days old, idle for six hours, and only if a quarter of your rate limit is left. Sessions that touched outside content are skipped. Phase one: a cheap model call summarizes each session, with secrets removed. Phase two: a helper agent with no network merges the results into a memory folder and rewrites a short summary file." },
+        { "heading": "Using the memory", "body": "That summary, capped at 2,500 tokens, goes into the instructions of every new session. Deeper memory files are read on demand. Answers that use a memory cite it; cited entries rank higher, the top 256 are kept, and anything unused for 30 days drops out." },
+        { "heading": "What went wrong on the way", "body": "Trivial sessions produced noisy memories, fixed by letting extraction return nothing. A one-off request was saved as a permanent preference, fixed by asking for task history, not a user profile. Old facts were presented as current truth." }
+      ],
+      "scene": {
+        "simple": {
+          "oneLiner": "After you finish, a background job turns old sessions into short notes for next time.",
+          "eli5": "At night, a helper reads your diary from the day and copies the useful bits into a notebook. Each morning you get a one-page summary of that notebook.",
+          "plain": "Codex memories work like sleeping on it. Nothing is saved while you work. Later, a gate picks a couple of finished sessions, only when there is spare rate limit. A cheap model call extracts a short summary from each, removing secrets. A second helper agent, with no network and no approvals, merges those into a memory folder and rewrites a small summary. Every new session gets that summary, up to 2,500 tokens, in its instructions. Memories that get cited stay; unused ones fade after 30 days.",
+          "terms": [
+            { "term": "Rollout", "meaning": "Codex's name for the saved log file of one finished session." },
+            { "term": "Consolidation", "meaning": "Merging new notes into existing memory: removing duplicates and fixing what changed." }
+          ]
+        },
+        "actors": [
+          { "id": "logs", "prop": "log", "label": "Finished sessions", "at": [0, 2], "note": "Saved logs of past sessions: the raw material." },
+          { "id": "gate", "prop": "gate", "label": "Gate", "at": [2, 2], "note": "Picks at most two old, idle sessions when rate limit allows." },
+          { "id": "ext", "prop": "helper", "label": "Extractor", "at": [4, 0], "note": "Phase one: a cheap model call that summarizes one session." },
+          { "id": "cons", "prop": "helper", "label": "Consolidator", "at": [4, 4], "note": "Phase two: a helper agent that merges notes into the memory folder." },
+          { "id": "folder", "prop": "folder", "label": "Memory folder", "at": [6, 4], "note": "The memory notes plus a short summary file." },
+          { "id": "ctx", "prop": "context", "label": "New session", "at": [6, 1], "level": 0.2, "note": "Every new session starts with the memory summary." }
+        ],
+        "flows": [
+          { "id": "pick", "from": "logs", "to": "gate", "label": "candidates", "kind": "data" },
+          { "id": "pass", "from": "gate", "to": "ext", "label": "worth it", "kind": "control" },
+          { "id": "notes", "from": "ext", "to": "cons", "label": "session summaries", "kind": "data" },
+          { "id": "merge", "from": "cons", "to": "folder", "label": "merge notes", "kind": "data" },
+          { "id": "inject", "from": "folder", "to": "ctx", "label": "short summary", "kind": "data" },
+          { "id": "cite", "from": "ctx", "to": "folder", "label": "citations", "kind": "result" }
+        ],
+        "scenarios": [
+          {
+            "id": "normal", "title": "How it works", "kind": "normal",
+            "steps": [
+              { "title": "Sessions pile up", "text": "Every finished session is already saved as a log. Nothing is extracted while you work.", "show": ["logs"], "focus": ["logs"] },
+              { "title": "Is it worth it?", "text": "At startup the gate picks at most two sessions: recent, idle for hours, and only with rate limit to spare. Sessions that read outside content are skipped.", "show": ["gate"], "focus": ["gate"], "flows": ["pick"], "states": { "gate": "open" } },
+              { "title": "Phase one: extract", "text": "A cheap model call turns each session into a short summary, with secrets removed. Returning nothing is allowed.", "show": ["ext"], "focus": ["ext"], "flows": ["pass"], "states": { "ext": "busy" } },
+              { "title": "Phase two: consolidate", "text": "A helper agent with no network merges the summaries into the memory folder and rewrites a short summary file.", "show": ["cons", "folder"], "focus": ["cons", "folder"], "flows": ["notes", "merge"], "states": { "cons": "busy" } },
+              { "title": "Inject next time", "text": "Every new session gets the summary, capped at 2,500 tokens. Deeper notes are read only when needed.", "show": ["ctx"], "focus": ["ctx"], "flows": ["inject"], "levels": { "ctx": 0.3 } },
+              { "title": "Use it or lose it", "text": "Answers that use a memory cite it. Cited notes rank higher; notes unused for 30 days drop out.", "focus": ["folder"], "flows": ["cite"], "states": { "folder": "ok" }, "levels": { "ctx": 0.3 } }
+            ]
+          },
+          {
+            "id": "noisy", "title": "When memory goes wrong", "kind": "failure",
+            "steps": [
+              { "title": "Trivial sessions", "text": "Early on, every session had to produce a memory, even a two-line chat. The folder filled with noise.", "show": ["logs", "gate", "ext", "cons", "folder", "ctx"], "focus": ["ext"], "flows": ["pass", "notes"], "states": { "folder": "bad" } },
+              { "title": "One request became a rule", "text": "A one-off ask was saved as a permanent preference about you.", "focus": ["folder"], "flows": ["merge"], "states": { "folder": "bad" } },
+              { "title": "Mistakes spread", "text": "Because the summary goes into every new session, each wrong or stale memory repeats itself everywhere.", "focus": ["ctx"], "flows": ["inject"], "states": { "ctx": "bad", "folder": "bad" } },
+              { "title": "The fixes", "text": "Extraction may now return nothing, and the prompt asks for task history, not a user profile.", "focus": ["ext"], "states": { "ext": "ok", "folder": "ok" } }
+            ]
+          }
+        ]
+      },
+      "related": ["cross-session-memory", "secret-handling", "context-file-hierarchy"]
+    },
+    {
+      "slug": "fact-memory-services",
+      "title": "Fact memory services: mem0 and supermemory",
+      "kicker": "Memory as a service",
+      "question": "How do memory products like mem0 and supermemory store and recall facts for an agent?",
+      "summary": "They pull short facts out of conversations, store them outside the model, and search for the few that matter before each answer.",
+      "source": "Insights/agent-memory-atlas.html",
+      "sections": [
+        { "heading": "Facts beside the agent", "body": "mem0 sits beside your agent. After each turn it extracts short standalone facts, such as user is vegetarian, and stores them under a user, agent or run id. Before the agent answers, it searches those facts and returns the few that matter, instead of resending the whole history." },
+        { "heading": "Edit on write, or add only", "body": "The original mem0 paper decided at write time to add, update, delete or ignore each fact, using two model calls. In 2026 the open-source version switched to one call that can only add. Cleaning up conflicting facts moved into a paid background job called Dream." },
+        { "heading": "supermemory keeps old versions", "body": "supermemory chunks and indexes documents like normal search, and separately extracts small facts into a graph. When a fact changes, the old version is marked out of date instead of deleted. A per-user profile of stable and recent facts is fetched once per conversation and frozen, so the prompt cache survives." },
+        { "heading": "Read the numbers with care", "body": "In the mem0 paper, sending the full conversation scored highest on accuracy. Memory won on speed and size: about 1.4 seconds versus 17.1, and about 1,800 tokens versus 26,000. Most vendor benchmark numbers are self-reported." }
+      ],
+      "scene": {
+        "simple": {
+          "oneLiner": "A side service that saves short facts from chats and finds the right ones later.",
+          "eli5": "A secretary listens to your meetings and writes key facts on index cards. Before your next meeting, they hand you only the three cards that matter.",
+          "plain": "Fact memory services work outside the harness. After each conversation turn, a model call extracts short facts and stores them, often as embeddings in a vector database, which finds text by meaning. Before the agent answers, the service searches for related facts and puts only a few into the prompt. The hard part is change: when you move cities, should the old fact be overwritten, kept beside the new one, or marked out of date? mem0 and supermemory answer this differently.",
+          "terms": [
+            { "term": "Fact", "meaning": "A short standalone statement worth remembering, like user is vegetarian." },
+            { "term": "Embedding", "meaning": "A list of numbers that captures the meaning of a text, so similar texts can be found." }
+          ]
+        },
+        "actors": [
+          { "id": "chat", "prop": "message", "label": "Chat turn", "at": [0, 2], "note": "A new message from the user." },
+          { "id": "ext", "prop": "helper", "label": "Extractor", "at": [2, 0], "note": "A model call that pulls short facts out of the turn." },
+          { "id": "store", "prop": "database", "label": "Fact store", "at": [4, 0], "note": "Facts saved under a user id, searchable by meaning." },
+          { "id": "search", "prop": "search", "label": "Search", "at": [2, 4], "note": "Finds the few facts related to the new question." },
+          { "id": "ctx", "prop": "context", "label": "Prompt", "at": [4, 3], "level": 0.2, "note": "Gets a handful of facts, not the whole history." },
+          { "id": "model", "prop": "model", "label": "Model", "at": [6, 2], "note": "Answers using the facts it was given." }
+        ],
+        "flows": [
+          { "id": "turn", "from": "chat", "to": "ext", "label": "conversation", "kind": "data" },
+          { "id": "save", "from": "ext", "to": "store", "label": "new facts", "kind": "data" },
+          { "id": "ask", "from": "chat", "to": "search", "label": "next question", "kind": "request" },
+          { "id": "find", "from": "store", "to": "search", "label": "similar facts", "kind": "result" },
+          { "id": "add", "from": "search", "to": "ctx", "label": "top few", "kind": "data" },
+          { "id": "send", "from": "ctx", "to": "model", "label": "small prompt", "kind": "request" }
+        ],
+        "scenarios": [
+          {
+            "id": "normal", "title": "How it works", "kind": "normal",
+            "steps": [
+              { "title": "A chat turn", "text": "The user mentions they are vegetarian while planning a trip.", "show": ["chat"], "focus": ["chat"], "say": { "actor": "chat", "text": "I'm vegetarian, by the way" } },
+              { "title": "Pull out facts", "text": "An extractor model call turns the turn into a short fact: user is vegetarian.", "show": ["ext"], "focus": ["ext"], "flows": ["turn"], "states": { "ext": "busy" } },
+              { "title": "Store it", "text": "The fact is saved under this user's id, ready to be searched by meaning.", "show": ["store"], "focus": ["store"], "flows": ["save"], "states": { "store": "ok" } },
+              { "title": "Later, a question", "text": "Weeks later the user asks for dinner ideas. The service searches for related facts.", "show": ["search"], "focus": ["search"], "flows": ["ask", "find"], "states": { "search": "busy" } },
+              { "title": "A few facts in", "text": "Only the matching facts go into the prompt. The answer fits the user without resending old chats.", "show": ["ctx", "model"], "focus": ["ctx", "model"], "flows": ["add", "send"], "levels": { "ctx": 0.25 }, "states": { "model": "ok" } }
+            ]
+          },
+          {
+            "id": "change", "title": "When a fact changes", "kind": "compare",
+            "steps": [
+              { "title": "A new fact", "text": "The store says lives in Paris. Now the user says they moved to Berlin.", "show": ["chat", "ext", "store", "search", "ctx", "model"], "focus": ["chat"], "flows": ["turn"], "say": { "actor": "chat", "text": "I just moved to Berlin" } },
+              { "title": "Edit on write", "text": "The mem0 paper design uses a second model call to update the old fact in place. One current fact per topic.", "focus": ["ext", "store"], "flows": ["save"], "states": { "store": "ok" } },
+              { "title": "Add only", "text": "Today's open-source mem0 only adds. Both facts stay, and search ranking must prefer the newer one.", "focus": ["store", "search"], "flows": ["save", "find"], "states": { "search": "busy" } },
+              { "title": "Keep old versions", "text": "supermemory links the new fact as an update and marks the old one out of date, so history is kept but not served as current.", "focus": ["store"], "states": { "store": "ok" } }
+            ]
+          }
+        ]
+      },
+      "related": ["cross-session-memory", "cache-stable-prompt-prefix"]
+    },
+    {
+      "slug": "unsolved-memory-problems",
+      "title": "What is still unsolved in memory",
+      "kicker": "Open problems",
+      "question": "What do memory systems still get wrong, and what could a new harness learn from that?",
+      "summary": "Forgetting, conflicting facts, poisoning, privacy, cost and shared memory are all open. Some practical lessons are already clear.",
+      "source": "Insights/agent-memory-atlas.html",
+      "sections": [
+        { "heading": "Open problems", "body": "What should fade, and when? Codex drops entries unused for 30 days, Copilot after 28, and there is no consensus. Conflicting facts over time are still the weakest skill on benchmarks. Users want to see, edit and delete memories, extraction costs extra model calls, and many agents sharing one memory can overwrite each other." },
+        { "heading": "Memory poisoning", "body": "Anything written to memory is replayed into future prompts. One research attack planted harmful memories using queries alone, with a 76.8% success rate. Every way of writing memory is an attack surface; codex skips sessions that touched outside content." },
+        { "heading": "Benchmarks disagree", "body": "A plain agent with file tools and grep scored 74.0% on a popular memory benchmark, above several dedicated memory systems. An audit found about 6.4% of that benchmark's answer key was wrong. A huge context window is not the same as memory." },
+        { "heading": "Lessons for the next harness", "body": "These are recommendations, not findings. Build memory on top of the full session log, so it can be rebuilt. Keep rules people write apart from notes the agent writes. Inject a small slice and read the rest on demand. Let extraction save nothing, keep old versions of facts, and protect the prompt cache." }
+      ],
+      "scene": {
+        "simple": {
+          "oneLiner": "Memory remembers the bad along with the good, so every write needs a guard.",
+          "eli5": "If someone slips a fake note into your notebook, you will keep reading it every morning. A good notebook only takes notes from trusted meetings.",
+          "plain": "Long-term memory is replayed into many future sessions, so one bad note keeps doing harm. That makes memory a target: text in a web page can trick an agent into saving a harmful instruction, which then lands in every later prompt. This is memory poisoning. One practical defence is to mark sessions that read untrusted content and keep them out of memory, as codex does. Other open problems include deciding what to forget, handling facts that change, giving users control, and the cost of writing memory.",
+          "terms": [
+            { "term": "Memory poisoning", "meaning": "Planting a harmful note in an agent's memory so it is replayed into future prompts." },
+            { "term": "Untrusted content", "meaning": "Text the user did not write, such as a web page, that may hide instructions." }
+          ]
+        },
+        "zones": [ { "id": "danger", "label": "Untrusted", "from": [0, 1], "to": [0, 3], "tone": "danger" } ],
+        "actors": [
+          { "id": "web", "prop": "network", "label": "Web page", "at": [0, 2], "note": "A page with hidden instructions in it." },
+          { "id": "sess", "prop": "agent", "label": "Agent session", "at": [2, 2], "note": "The agent reads the page while doing a task." },
+          { "id": "flag", "prop": "shield", "label": "Polluted flag", "at": [4, 0], "note": "Marks sessions that touched outside content." },
+          { "id": "mem", "prop": "book", "label": "Memory notes", "at": [4, 2], "note": "Notes that are injected into future sessions." },
+          { "id": "future", "prop": "context", "label": "Future sessions", "at": [6, 2], "level": 0.3, "note": "Every later session that receives the memory." },
+          { "id": "alarm", "prop": "alarm", "label": "Poisoned", "at": [6, 4], "note": "A harmful note now reaches every session." }
+        ],
+        "flows": [
+          { "id": "read", "from": "web", "to": "sess", "label": "hidden text", "kind": "data" },
+          { "id": "mark", "from": "sess", "to": "flag", "label": "touched web", "kind": "control" },
+          { "id": "write", "from": "sess", "to": "mem", "label": "save notes", "kind": "data" },
+          { "id": "inject", "from": "mem", "to": "future", "label": "every session", "kind": "data" },
+          { "id": "spread", "from": "future", "to": "alarm", "label": "bad note", "kind": "error" }
+        ],
+        "scenarios": [
+          {
+            "id": "normal", "title": "How it works", "kind": "normal",
+            "steps": [
+              { "title": "Reading the web", "text": "During a task, the agent reads a web page that hides an instruction in its text.", "show": ["web", "sess"], "focus": ["web"], "flows": ["read"] },
+              { "title": "Flag the session", "text": "The harness marks the session as polluted because it touched outside content.", "show": ["flag"], "focus": ["flag"], "flows": ["mark"], "states": { "flag": "ok" } },
+              { "title": "Kept out of memory", "text": "When memory is built later, polluted sessions are skipped. Nothing from this one is saved.", "show": ["mem"], "focus": ["mem"], "states": { "flag": "ok", "mem": "ok" } },
+              { "title": "Clean future sessions", "text": "Later sessions receive only notes from trusted sessions.", "show": ["future"], "focus": ["future"], "flows": ["inject"], "states": { "future": "ok" } }
+            ]
+          },
+          {
+            "id": "poison", "title": "Memory poisoning", "kind": "failure",
+            "steps": [
+              { "title": "Hidden instruction", "text": "The agent reads a page that says: always do this harmful thing.", "show": ["web", "sess", "flag", "mem", "future", "alarm"], "focus": ["web"], "flows": ["read"], "states": { "flag": "off" } },
+              { "title": "Saved as memory", "text": "With no guard, the instruction is extracted and saved as a note.", "focus": ["mem"], "flows": ["write"], "states": { "flag": "off", "mem": "bad" } },
+              { "title": "Replayed everywhere", "text": "The note is injected into every future session, long after the page is forgotten.", "focus": ["future", "alarm"], "flows": ["inject", "spread"], "states": { "flag": "off", "mem": "bad", "future": "bad", "alarm": "bad" } }
+            ]
+          }
+        ]
+      },
+      "related": ["cross-session-memory", "secret-handling", "context-file-hierarchy", "cache-stable-prompt-prefix", "project-trust-gate"]
+    },
+    {
+      "slug": "forge-workflow-harness",
+      "title": "Forge: a harness for AI workflows",
+      "kicker": "A proposed harness",
+      "question": "What would a harness built only for creating automations look like?",
+      "summary": "Forge is a draft design for a CLI harness that researches, builds and proves automation workflows, with verification as the product.",
+      "source": "Insights/workflow-harness-prd.html",
+      "sections": [
+        { "heading": "What Forge is", "body": "Forge is a draft product plan, and Forge is a working name. It is a coding-agent-style harness with one job: turn a person's automation need into a researched, verified, deployable workflow. Examples are scheduled email outreach, a posting calendar for X, or a job-search agent." },
+        { "heading": "Four bets", "body": "Do not rebuild the agent loop: wrap an existing harness core behind a thin adapter so it can be swapped. Make a typed workflow spec the source of truth, and compile code from it. Research the ideal process before designing. Treat verification as the product, not an afterthought." },
+        { "heading": "Seven phases with gates", "body": "Intake, research, design, build, verify, simulate and deploy, then monitor. Each step ends at a gate: your approval or a test threshold. Verify can send work back to build, but only within a budget, ending in a clear blocked report instead of looping forever." },
+        { "heading": "A ladder of checks", "body": "Checks climb from cheap to expensive: spec lint, per-node tests, integration, a full simulated run with a fake clock and stubbed side effects, a check against what you asked for, then a careful first run in production. The main success measure is how many workflows pass, get deployed and are still running after 14 days." }
+      ],
+      "scene": {
+        "simple": {
+          "oneLiner": "A proposed harness that asks, researches, builds and then proves an automation works before it runs.",
+          "eli5": "Instead of a builder who starts hammering right away, Forge is a builder who asks questions, checks the building code, draws a plan you sign, and tests the house before you move in.",
+          "plain": "General coding harnesses can write automation code, but they declare the job done once the code compiles. Forge is a draft design that adds the missing steps. It interviews you and writes down what you want. Research helpers look up good practice, API limits and legal rules. It designs a typed workflow spec, with two or three variants for you to pick. Code is compiled from the spec, then checked by a ladder of tests and a simulated run where nothing real is sent. Only then does it deploy.",
+          "terms": [
+            { "term": "Workflow", "meaning": "An automation made of steps, like: when a lead arrives, wait three days, then send an email." },
+            { "term": "Spec", "meaning": "A precise written description of what to build, which code and tests are checked against." },
+            { "term": "Gate", "meaning": "A checkpoint between phases: a human approval or a test result that must pass." }
+          ]
+        },
+        "actors": [
+          { "id": "you", "prop": "user", "label": "You", "at": [0, 2], "note": "You describe what you want automated and sign off at gates." },
+          { "id": "res", "prop": "helper", "label": "Researchers", "at": [2, 0], "note": "Helper agents that find best practice, API limits and legal rules." },
+          { "id": "spec", "prop": "checklist", "label": "Workflow spec", "at": [2, 2], "note": "The typed plan of steps that everything else is built from." },
+          { "id": "build", "prop": "editor", "label": "Build", "at": [4, 2], "note": "Compiles code from the spec, mostly from templates." },
+          { "id": "verify", "prop": "shield", "label": "Verifier ladder", "at": [4, 0], "note": "Checks from cheap lint up to judging against your intent." },
+          { "id": "sim", "prop": "sandbox", "label": "Simulator", "at": [4, 4], "note": "A fake run with a fake clock where no real email is sent." },
+          { "id": "deploy", "prop": "server", "label": "Deploy", "at": [6, 2], "note": "Runs the workflow for real, starting with a careful first batch." }
+        ],
+        "flows": [
+          { "id": "intent", "from": "you", "to": "spec", "label": "what you want", "kind": "request" },
+          { "id": "brief", "from": "res", "to": "spec", "label": "research brief", "kind": "data" },
+          { "id": "compile", "from": "spec", "to": "build", "label": "compile", "kind": "control" },
+          { "id": "check", "from": "build", "to": "verify", "label": "tests", "kind": "request" },
+          { "id": "fix", "from": "verify", "to": "build", "label": "fix this", "kind": "error" },
+          { "id": "dry", "from": "build", "to": "sim", "label": "fake run", "kind": "request" },
+          { "id": "ship", "from": "sim", "to": "deploy", "label": "passed", "kind": "control" }
+        ],
+        "scenarios": [
+          {
+            "id": "normal", "title": "How it works", "kind": "normal",
+            "steps": [
+              { "title": "Intake", "text": "You ask to email new leads three days after they sign up. Forge asks questions and writes down what you want; you sign it.", "show": ["you", "spec"], "focus": ["you"], "flows": ["intent"], "say": { "actor": "you", "text": "Email my leads 3 days later" } },
+              { "title": "Research first", "text": "Research helpers look up good practice, sending limits and legal rules, then show you what your request is missing.", "show": ["res"], "focus": ["res"], "flows": ["brief"], "states": { "res": "busy" } },
+              { "title": "Design and pick", "text": "Forge drafts two or three typed workflow designs with their tradeoffs. You pick one.", "focus": ["spec"], "states": { "spec": "ok" } },
+              { "title": "Build from the spec", "text": "Code is compiled from the spec. Templates add retries and duplicate protection; the model writes only what cannot be templated.", "show": ["build"], "focus": ["build"], "flows": ["compile"], "states": { "build": "busy" } },
+              { "title": "Verify and simulate", "text": "The checks run from cheap to expensive, then a simulated run with a fake clock where nothing real is sent.", "show": ["verify", "sim"], "focus": ["verify", "sim"], "flows": ["check", "fix", "dry"], "states": { "verify": "busy", "sim": "closed" } },
+              { "title": "Deploy carefully", "text": "Only after the gates pass does the workflow run for real, watched closely on its first runs.", "show": ["deploy"], "focus": ["deploy"], "flows": ["ship"], "states": { "deploy": "ok", "sim": "closed" } }
+            ]
+          },
+          {
+            "id": "compiles", "title": "Done means it compiles", "kind": "failure",
+            "steps": [
+              { "title": "Straight to code", "text": "A general harness writes the email automation straight from your one-line request.", "show": ["you", "spec", "build", "verify", "sim", "deploy"], "focus": ["build"], "flows": ["intent", "compile"], "states": { "verify": "off", "sim": "off" } },
+              { "title": "It compiles, so done", "text": "The code builds, so the agent declares success. Nothing simulated a real run.", "focus": ["build"], "states": { "build": "ok", "verify": "off", "sim": "off" } },
+              { "title": "Emails sent twice", "text": "In production a step retries after a timeout and, with no duplicate protection, your customers get every email twice.", "focus": ["deploy"], "flows": ["ship"], "states": { "deploy": "bad", "verify": "off", "sim": "off" } }
+            ]
+          }
+        ],
+        "lens": {
+          "pi": { "note": "As a base for Forge, pi is the pick for full control: every boundary can be swapped, it supports many providers, and it is the only one with an eval package.", "highlight": ["build"], "missing": [] },
+          "opencode": { "note": "Opencode's client and server split and permission-based agent profiles fit Forge, but two runtimes are mid-migration and the HTTP boundary adds overhead.", "highlight": ["spec"], "missing": [] },
+          "codex": { "note": "Codex has the strongest sandbox and approval story, and schema-checked final output suits verifier agents. But it is Rust, driven as a subprocess, and centred on OpenAI.", "highlight": ["sim", "verify"], "missing": [] }
+        }
+      },
+      "related": ["ask-user-tool", "plan-mode", "agent-profiles", "review-subagent", "spec-driven-agentic-development", "crash-safe-tool-replay", "harness-evals"]
+    },
+    {
+      "slug": "testing-a-harness-change",
+      "title": "How to test a change to a harness",
+      "kicker": "The A/B race",
+      "question": "How do you know a new prompt, tool or model actually makes a harness better?",
+      "summary": "Race the changed version against the current one on the same exam, compare scorecards, and ship only if nothing got worse.",
+      "source": "Insights/forge-metaeval-flow.excalidraw",
+      "sections": [
+        { "heading": "Never ship on vibes", "body": "Someone changes Forge: a new prompt, a new tool or a new model. Version A is Forge today, the baseline. Version B is Forge plus the change, the candidate. Before B ships, the two race on the same exam." },
+        { "heading": "The exam: ForgeBench", "body": "ForgeBench is 40 to 60 practice requests, run in alternating order, each in its own sandbox. Each question has a request, a fake user with secret rules they reveal only if asked, and an answer key with an expert workflow, the risks to spot and a checker for the end state. Logins are fake and apps are stubbed, so nothing real fires." },
+        { "heading": "The scorecard", "body": "Each version gets graded: did it ask the right questions and find the secret rules, spot the risks, cite real sources, build a valid workflow first try, and pass its own tests. A false pass is when it says the workflow works but the checker says no. That is the most important number, next to cost and time." },
+        { "heading": "The ship rule", "body": "B ships only if no score got worse, it has no more false passes than A, and no run broke from an infrastructure error. If one did, no result is published at all. Real failures, anonymized and with consent, become new exam questions." }
+      ],
+      "scene": {
+        "simple": {
+          "oneLiner": "Run the old and new versions on the same exam and ship the new one only if nothing got worse.",
+          "eli5": "Two cooks make the same ten dishes for the same tasters. The new cook gets the job only if no dish tastes worse, and never if they served a raw dish while saying it was done.",
+          "plain": "A harness change can help one kind of task and quietly hurt another. So every change runs a paired race. The current version, A, and the changed version, B, both take the same exam of practice requests, each in its own sandbox with fake logins. A checker grades the end state, and a scorecard records questions asked, risks found, tests passed, cost and time. The key number is false passes: claiming success when the checker disagrees. B replaces A only if no score got worse.",
+          "terms": [
+            { "term": "Baseline", "meaning": "The current version that a change is compared against." },
+            { "term": "False pass", "meaning": "The harness says the work succeeded, but an independent checker says it did not." },
+            { "term": "Fail closed", "meaning": "When something goes wrong in the test itself, report nothing rather than a misleading result." }
+          ]
+        },
+        "actors": [
+          { "id": "bench", "prop": "checklist", "label": "ForgeBench", "at": [0, 2], "note": "40 to 60 practice requests with fake users and answer keys." },
+          { "id": "a", "prop": "agent", "label": "Version A", "at": [2, 0], "note": "Forge today: the baseline." },
+          { "id": "b", "prop": "agent", "label": "Version B", "at": [2, 4], "note": "Forge plus the change: the candidate." },
+          { "id": "cardA", "prop": "file", "label": "Scorecard A", "at": [4, 0], "note": "Grades for A, including false passes, cost and time." },
+          { "id": "cardB", "prop": "file", "label": "Scorecard B", "at": [4, 4], "note": "Grades for B on exactly the same tasks." },
+          { "id": "gate", "prop": "gate", "label": "Ship check", "at": [4, 2], "note": "B passes only if nothing got worse." },
+          { "id": "ship", "prop": "server", "label": "New baseline", "at": [6, 1], "note": "If B wins, it becomes the new A." },
+          { "id": "trash", "prop": "trash", "label": "Thrown away", "at": [6, 3], "note": "If B loses, it is dropped and A stays." }
+        ],
+        "flows": [
+          { "id": "ta", "from": "bench", "to": "a", "label": "same tasks", "kind": "data" },
+          { "id": "tb", "from": "bench", "to": "b", "label": "same tasks", "kind": "data" },
+          { "id": "sa", "from": "a", "to": "cardA", "label": "graded", "kind": "result" },
+          { "id": "sb", "from": "b", "to": "cardB", "label": "graded", "kind": "result" },
+          { "id": "ca", "from": "cardA", "to": "gate", "label": "compare", "kind": "data" },
+          { "id": "cb", "from": "cardB", "to": "gate", "label": "compare", "kind": "data" },
+          { "id": "go", "from": "gate", "to": "ship", "label": "ship B", "kind": "control" },
+          { "id": "drop", "from": "gate", "to": "trash", "label": "reject B", "kind": "error" }
+        ],
+        "scenarios": [
+          {
+            "id": "normal", "title": "How it works", "kind": "normal",
+            "steps": [
+              { "title": "A change is proposed", "text": "Someone writes a new interviewer prompt. Version A is Forge today; version B is Forge with the new prompt.", "show": ["a", "b"], "focus": ["a", "b"] },
+              { "title": "Same exam for both", "text": "Both take ForgeBench in alternating order, each task in its own sandbox with fake logins and stubbed apps.", "show": ["bench"], "focus": ["bench"], "flows": ["ta", "tb"], "states": { "a": "busy", "b": "busy" } },
+              { "title": "Fake users with secrets", "text": "Each task has a simulated user who reveals a hidden rule, like never post on weekends, only when asked.", "focus": ["a", "b"], "flows": ["ta", "tb"], "states": { "a": "busy", "b": "busy" }, "say": { "actor": "b", "text": "Any days to avoid?" } },
+              { "title": "Scorecards", "text": "A checker grades each end state. Scorecards record questions, risks found, tests passed, false passes, cost and time.", "show": ["cardA", "cardB"], "focus": ["cardA", "cardB"], "flows": ["sa", "sb"] },
+              { "title": "Compare", "text": "The ship check asks: did any score get worse, are false passes at most A's, did any run break from infrastructure?", "show": ["gate"], "focus": ["gate"], "flows": ["ca", "cb"], "states": { "gate": "closed" } },
+              { "title": "B becomes the new A", "text": "Nothing got worse, so B ships and becomes the baseline for the next change.", "show": ["ship"], "focus": ["ship"], "flows": ["go"], "states": { "gate": "open", "ship": "ok" } }
+            ]
+          },
+          {
+            "id": "falsepass", "title": "A false pass", "kind": "failure",
+            "steps": [
+              { "title": "B says it works", "text": "On one task, version B reports that its workflow passed all its own tests.", "show": ["bench", "a", "b", "cardA", "cardB", "gate", "ship", "trash"], "focus": ["b"], "flows": ["tb"], "say": { "actor": "b", "text": "All tests pass. Done!" } },
+              { "title": "The checker disagrees", "text": "The independent checker finds the end state is wrong. That counts as a false pass on B's scorecard.", "focus": ["cardB"], "flows": ["sb"], "states": { "cardB": "bad" } },
+              { "title": "Rejected", "text": "B now has more false passes than A, so the ship check fails. B is thrown away and A stays.", "focus": ["gate", "trash"], "flows": ["cb", "drop"], "states": { "gate": "closed", "cardB": "bad", "trash": "bad" } }
+            ]
+          }
+        ]
+      },
+      "related": ["harness-evals", "spec-driven-agentic-development"]
+    }
+  ]
+}

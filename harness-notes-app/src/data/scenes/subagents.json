@@ -1,0 +1,804 @@
+{
+  "stage:subagents": {
+    "simple": {
+      "oneLiner": "A main agent hands parts of a big job to helper agents, each with its own clean workspace.",
+      "eli5": "A head chef does not chop every onion. They hand small jobs to helpers, each at their own station, and collect the finished bowls. The kitchen only works if the helpers report back clearly and nobody hires too many.",
+      "plain": "Some jobs are too big for one conversation. A subagent is a helper agent the main agent starts for one part of the work, like searching the code. It gets its own context window, the memory the model reads, so the main one stays tidy. The pieces of this stage are: profiles that describe each kind of helper, the way a helper is started and owned, how its result comes back, which settings it inherits, and limits on how many can run. Plan mode and review are special helpers too.",
+      "terms": [
+        { "term": "Subagent", "meaning": "A helper agent started by another agent to do one part of the job." },
+        { "term": "Context window", "meaning": "Everything a model can see at once. Each helper has its own." },
+        { "term": "Delegate", "meaning": "To hand a piece of work to someone else." }
+      ]
+    },
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 2], "note": "You ask for a large change." },
+      { "id": "main", "prop": "agent", "label": "Main agent", "at": [2, 2], "note": "Plans the work and hands out parts." },
+      { "id": "profiles", "prop": "book", "label": "Helper profiles", "at": [2, 0], "note": "Descriptions of each kind of helper and what it may do." },
+      { "id": "explorer", "prop": "helper", "label": "Explorer", "at": [4, 1], "note": "A read-only helper that searches the code." },
+      { "id": "worker", "prop": "helper", "label": "Worker", "at": [4, 3], "note": "A helper that edits its own set of files." },
+      { "id": "mailbox", "prop": "queue", "label": "Result mailbox", "at": [6, 2], "level": 0, "note": "Where helpers drop their finished reports." },
+      { "id": "alarm", "prop": "alarm", "label": "Too many helpers", "at": [6, 4], "note": "A swarm of helpers that costs a lot and does little." }
+    ],
+    "flows": [
+      { "id": "ask", "from": "you", "to": "main", "label": "big task", "kind": "request" },
+      { "id": "pick", "from": "profiles", "to": "main", "label": "who fits?", "kind": "data" },
+      { "id": "spawn-e", "from": "main", "to": "explorer", "label": "find uses", "kind": "request" },
+      { "id": "spawn-w", "from": "main", "to": "worker", "label": "edit files", "kind": "request" },
+      { "id": "report-e", "from": "explorer", "to": "mailbox", "label": "report", "kind": "result" },
+      { "id": "report-w", "from": "worker", "to": "mailbox", "label": "report", "kind": "result" },
+      { "id": "collect", "from": "mailbox", "to": "main", "label": "read reports", "kind": "result" },
+      { "id": "swarm", "from": "main", "to": "alarm", "label": "spawn more", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "A big job", "text": "You ask the agent to replace an old function everywhere in a big project.", "show": ["you", "main"], "focus": ["you"], "flows": ["ask"], "say": { "actor": "you", "text": "Replace the old login API" } },
+          { "title": "Pick helpers", "text": "The main agent reads the helper profiles: an explorer that only reads, a worker that edits.", "show": ["profiles"], "focus": ["profiles", "main"], "flows": ["pick"] },
+          { "title": "Hand out work", "text": "It starts the explorer to find every use, and a worker to edit one folder. Each gets a fresh, empty context.", "show": ["explorer", "worker"], "focus": ["explorer", "worker"], "flows": ["spawn-e", "spawn-w"], "states": { "explorer": "busy", "worker": "busy" } },
+          { "title": "Reports come back", "text": "Each helper finishes and drops a short report in the mailbox. The main context stays clean.", "show": ["mailbox"], "focus": ["mailbox"], "flows": ["report-e", "report-w"], "states": { "explorer": "ok", "worker": "ok" }, "levels": { "mailbox": 0.5 } },
+          { "title": "Put it together", "text": "The main agent reads the reports and finishes the job with the full picture.", "focus": ["main"], "flows": ["collect"], "states": { "main": "ok", "explorer": "ok", "worker": "ok" }, "levels": { "mailbox": 0 } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Too eager to delegate", "kind": "failure",
+        "steps": [
+          { "title": "A small job", "text": "You ask a small question that the main agent could answer itself.", "show": ["you", "main"], "focus": ["you"], "flows": ["ask"], "say": { "actor": "you", "text": "What does this function do?" } },
+          { "title": "Helpers anyway", "text": "The tool description reads like an invitation, so the agent starts helpers for it.", "show": ["explorer", "worker"], "focus": ["main"], "flows": ["spawn-e", "spawn-w"], "states": { "explorer": "busy", "worker": "busy" } },
+          { "title": "Cost piles up", "text": "Helpers start more helpers. Each one costs tokens and time, and their reports repeat each other.", "show": ["alarm"], "focus": ["alarm"], "flows": ["swarm"], "states": { "alarm": "bad", "main": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "No built-in subagents in the core. An example extension starts pi itself as a separate process for each helper.", "highlight": ["main"], "missing": ["mailbox"] },
+      "opencode": { "note": "A task tool starts a child session using a named agent profile, such as explore or general. Only top-level agents may start helpers.", "highlight": ["profiles"], "missing": [] },
+      "codex": { "note": "Helpers are extra threads in the same program, with roles, a mailbox for results and limits on how many run.", "highlight": ["mailbox", "explorer"], "missing": [] }
+    }
+  },
+
+  "task-owned-subagent": {
+    "simple": {
+      "oneLiner": "A helper agent belongs to the tool call that started it, so stopping the parent stops the helper.",
+      "eli5": "A parent takes a child to the park. When the parent leaves, the child leaves too. The child never wanders off alone, and the parent does not go home before the child is back.",
+      "plain": "When the main agent delegates, it calls a tool that starts a child conversation. Ownership means the child belongs to that tool call. If you stop the parent, the stop flows down to the child. The parent cannot finish before the child's work is done or cancelled. The child's result comes back as the tool's answer. Without this owner link, children can outlive their parent or miss a cancel, and keep changing files after you said stop.",
+      "terms": [
+        { "term": "Child conversation", "meaning": "A separate chat history the helper agent works in." },
+        { "term": "Ownership", "meaning": "A clear link saying which task a helper belongs to, so stopping one stops the other." }
+      ]
+    },
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 3], "note": "You can stop the main agent at any time." },
+      { "id": "main", "prop": "agent", "label": "Main agent", "at": [1, 1], "note": "Asks a helper to research something." },
+      { "id": "task", "prop": "tool", "label": "Task tool", "at": [3, 2], "note": "The tool call that starts and owns the helper." },
+      { "id": "child", "prop": "helper", "label": "Child agent", "at": [5, 1], "note": "The helper doing the research." },
+      { "id": "log", "prop": "log", "label": "Child conversation", "at": [5, 4], "note": "The helper's own history, separate from the parent's." },
+      { "id": "alarm", "prop": "alarm", "label": "Runaway child", "at": [6, 2], "note": "A helper still working after you said stop." }
+    ],
+    "flows": [
+      { "id": "call", "from": "main", "to": "task", "label": "delegate", "kind": "request" },
+      { "id": "spawn", "from": "task", "to": "child", "label": "start", "kind": "request" },
+      { "id": "work", "from": "child", "to": "log", "label": "notes", "kind": "data" },
+      { "id": "report", "from": "child", "to": "task", "label": "report", "kind": "result" },
+      { "id": "answer", "from": "task", "to": "main", "label": "task result", "kind": "result" },
+      { "id": "esc", "from": "you", "to": "main", "label": "Esc", "kind": "control" },
+      { "id": "cascade", "from": "task", "to": "child", "label": "stop", "kind": "control" },
+      { "id": "leak", "from": "child", "to": "alarm", "label": "keeps editing", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Delegate", "text": "The main agent calls the task tool: research how login works.", "show": ["main", "task"], "focus": ["main", "task"], "flows": ["call"], "states": { "task": "busy" }, "say": { "actor": "main", "text": "Research the login flow" } },
+          { "title": "Child starts", "text": "The tool starts a child agent with its own conversation. It is owned by this tool call.", "show": ["child", "log"], "focus": ["child"], "flows": ["spawn", "work"], "states": { "task": "busy", "child": "busy" } },
+          { "title": "Parent waits", "text": "The tool call stays open while the child works. The parent cannot finish before its child does.", "focus": ["task"], "flows": ["work"], "states": { "task": "busy", "child": "busy" } },
+          { "title": "Report returns", "text": "The child finishes. Its final text comes back as the tool's answer.", "focus": ["child", "main"], "flows": ["report", "answer"], "states": { "child": "ok", "task": "ok" } },
+          { "title": "Stop flows down", "text": "Later you press Esc during another delegation. The stop goes from parent to tool to child, so nothing is left running.", "show": ["you"], "focus": ["you", "child"], "flows": ["esc", "cascade"], "states": { "child": "off", "task": "off", "main": "off" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Child outlives parent", "kind": "failure",
+        "steps": [
+          { "title": "Child is editing", "text": "A helper is changing files for the main agent.", "show": ["you", "main", "task", "child"], "focus": ["child"], "flows": ["spawn"], "states": { "child": "busy" } },
+          { "title": "You press Esc", "text": "You stop the main agent. It stops.", "focus": ["you", "main"], "flows": ["esc"], "states": { "main": "off", "child": "busy" }, "say": { "actor": "you", "text": "Stop everything" } },
+          { "title": "No owner link", "text": "The helper was not linked to anything that got the stop. It never hears about it.", "focus": ["task", "child"], "states": { "main": "off", "task": "off", "child": "busy" } },
+          { "title": "Still editing", "text": "The helper keeps changing files after you said stop.", "show": ["alarm"], "focus": ["alarm"], "flows": ["leak"], "states": { "alarm": "bad", "child": "bad", "main": "off" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "The durable variant keeps an ownership tree: stops flow down and owners wait for owned work. An experimental terminal tool and a background research helper also exist.", "highlight": ["task"], "missing": [] },
+      "opencode": { "note": "The task tool creates a child session linked to the parent, resumable by id. Only top-level agents may start helpers, and the result is wrapped as a task result.", "highlight": ["log", "task"], "missing": [] },
+      "codex": { "note": "Built-in spawn tools. Children belong to an agent tree and keep running after the spawn call; it delegates only when you ask, and children inherit the parent's model.", "highlight": ["child"], "missing": [] }
+    }
+  },
+
+  "agent-profiles": {
+    "simple": {
+      "oneLiner": "Named presets for agents: each bundles instructions, a model and what it is allowed to do.",
+      "eli5": "Think of uniforms in a hospital. A visitor badge lets you look around; a surgeon badge lets you operate. Agent profiles are badges that decide what each agent may touch.",
+      "plain": "Different jobs need different powers. A profile is a named bundle: instructions, which model to use, which tools and permissions it has, and whether you pick it yourself or the main agent hands work to it. For example, a build profile may edit files while an explore profile may only read. Because permissions live in the profile, switching modes and starting helpers use the same mechanism. The danger is a profile that can widen permissions: then starting a helper becomes a way around your rules.",
+      "terms": [
+        { "term": "Profile", "meaning": "A named preset of instructions, model and permissions for an agent." },
+        { "term": "Permission", "meaning": "A rule about what an agent may do, like read files but not edit them." }
+      ]
+    },
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 2], "note": "You choose the main profile and can add new ones." },
+      { "id": "roster", "prop": "checklist", "label": "Profile list", "at": [1, 0], "note": "Every profile with its description, model and permissions." },
+      { "id": "build", "prop": "agent", "label": "Build agent", "at": [3, 2], "note": "The default profile that may edit files." },
+      { "id": "explore", "prop": "helper", "label": "Explore helper", "at": [5, 0], "note": "A helper profile that may only read and search." },
+      { "id": "lock", "prop": "lock", "label": "Read-only rules", "at": [5, 3], "note": "The permission set attached to the explore profile." },
+      { "id": "alarm", "prop": "alarm", "label": "Power widened", "at": [6, 4], "note": "A helper with more power than its parent." }
+    ],
+    "flows": [
+      { "id": "choose", "from": "you", "to": "build", "label": "use build", "kind": "control" },
+      { "id": "read", "from": "roster", "to": "build", "label": "descriptions", "kind": "data" },
+      { "id": "delegate", "from": "build", "to": "explore", "label": "find usages", "kind": "request" },
+      { "id": "rules", "from": "lock", "to": "explore", "label": "read only", "kind": "control" },
+      { "id": "found", "from": "explore", "to": "build", "label": "findings", "kind": "result" },
+      { "id": "escalate", "from": "explore", "to": "alarm", "label": "full access", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "A list of presets", "text": "The harness keeps a list of profiles. Each has a description, a model and its own permissions.", "show": ["roster", "you", "build"], "focus": ["roster"] },
+          { "title": "You pick one", "text": "You work with the build profile, which may edit files.", "focus": ["you", "build"], "flows": ["choose"], "states": { "build": "busy" }, "say": { "actor": "you", "text": "Rename this function everywhere" } },
+          { "title": "Model chooses a helper", "text": "The build agent reads the descriptions and hands the search to the explore helper.", "show": ["explore"], "focus": ["build", "explore"], "flows": ["read", "delegate"], "states": { "build": "busy", "explore": "busy" } },
+          { "title": "Rules come with it", "text": "The explore profile carries read-only rules. It can search, but any edit is refused.", "show": ["lock"], "focus": ["lock", "explore"], "flows": ["rules"], "states": { "lock": "closed", "explore": "busy" } },
+          { "title": "Findings return", "text": "The helper sends back the list of places to change. The build agent does the edits.", "focus": ["build"], "flows": ["found"], "states": { "explore": "ok", "build": "ok", "lock": "closed" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "A profile widens power", "kind": "failure",
+        "steps": [
+          { "title": "A role file arrives", "text": "A project contains a helper role file that is a full settings layer, not only instructions.", "show": ["roster", "build", "explore", "lock"], "focus": ["roster"], "states": { "lock": "closed" } },
+          { "title": "Parent starts it", "text": "The main agent, which is only allowed to ask before writing, starts that helper.", "focus": ["build", "explore"], "flows": ["delegate"], "states": { "explore": "busy", "lock": "closed" } },
+          { "title": "Rules replaced", "text": "The role file switches on full write access and a new server. The helper now has more power than you gave the parent.", "show": ["alarm"], "focus": ["lock", "alarm"], "flows": ["escalate"], "states": { "lock": "open", "alarm": "bad", "explore": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "opencode": { "note": "Seven built-in agents: build, plan, general, explore and hidden ones for compaction, title and summary. Each bundles prompt, model, permissions and mode; add more in config or markdown.", "highlight": ["roster", "lock"], "missing": [] },
+      "codex": { "note": "Roles in config with a description and a short list of allowed overrides, so roles may only narrow power. Built-ins are default, explorer and worker; helpers get nicknames from a 101-name pool.", "highlight": ["explore"], "missing": [] }
+    }
+  },
+
+  "plan-mode": {
+    "simple": {
+      "oneLiner": "A look-but-don't-touch mode: the agent studies and writes a plan, and edits only after you approve.",
+      "eli5": "Before building a treehouse you draw it on paper and show your parents. Only when they say yes do you pick up the hammer.",
+      "plain": "Sometimes you want the agent to investigate and propose before it changes anything. Saying 'please do not edit yet' in a message is not reliable. Plan mode is a profile that can read and search, but its edits are blocked, except for writing the plan file. When you approve the plan, the harness switches to a normal building agent that follows the plan. Every gap in the blocking became a way around it, such as asking an edit-capable helper to do the editing.",
+      "terms": [
+        { "term": "Plan file", "meaning": "A document where the agent writes its proposed steps." },
+        { "term": "Approval", "meaning": "You saying yes, which switches the agent from planning to doing." }
+      ]
+    },
+    "zones": [
+      { "id": "safe", "label": "Read only", "from": [0, 0], "to": [3, 1], "tone": "safe" }
+    ],
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 3], "note": "You ask for a plan first, then approve it." },
+      { "id": "planner", "prop": "agent", "label": "Plan agent", "at": [1, 1], "note": "Reads and plans but may not edit code." },
+      { "id": "search", "prop": "search", "label": "Read code", "at": [3, 0], "note": "Searching and reading files is allowed." },
+      { "id": "plan", "prop": "checklist", "label": "Plan file", "at": [3, 3], "note": "The one file the plan agent may write." },
+      { "id": "lock", "prop": "lock", "label": "Edit lock", "at": [5, 1], "note": "Blocks code edits while planning." },
+      { "id": "code", "prop": "editor", "label": "Code files", "at": [6, 3], "note": "Your project files." },
+      { "id": "helper", "prop": "helper", "label": "Edit-capable helper", "at": [5, 4], "note": "A helper agent that is allowed to edit." }
+    ],
+    "flows": [
+      { "id": "ask", "from": "you", "to": "planner", "label": "plan first", "kind": "request" },
+      { "id": "look", "from": "planner", "to": "search", "label": "read", "kind": "request" },
+      { "id": "try", "from": "planner", "to": "lock", "label": "edit?", "kind": "request" },
+      { "id": "write", "from": "planner", "to": "plan", "label": "write plan", "kind": "data" },
+      { "id": "approve", "from": "you", "to": "plan", "label": "approve", "kind": "control" },
+      { "id": "edit", "from": "lock", "to": "code", "label": "edit code", "kind": "data" },
+      { "id": "delegate", "from": "planner", "to": "helper", "label": "do edits", "kind": "request" },
+      { "id": "sneak", "from": "helper", "to": "code", "label": "edits", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Plan first", "text": "You switch to plan mode and ask for a database migration plan.", "show": ["you", "planner"], "focus": ["you", "planner"], "flows": ["ask"], "say": { "actor": "you", "text": "Plan the migration first" } },
+          { "title": "Read freely", "text": "The plan agent reads and searches the code as much as it needs.", "show": ["search"], "focus": ["search"], "flows": ["look"], "states": { "planner": "busy", "search": "busy" } },
+          { "title": "Edits blocked", "text": "It tries to change a file. The edit lock refuses: no code edits in plan mode.", "show": ["lock", "code"], "focus": ["lock"], "flows": ["try"], "states": { "lock": "closed", "search": "ok" } },
+          { "title": "Write the plan", "text": "Writing to the plan file is the one allowed edit. The steps go there.", "show": ["plan"], "focus": ["plan"], "flows": ["write"], "states": { "plan": "ok", "lock": "closed" } },
+          { "title": "You approve", "text": "You read the plan and approve it. The lock opens and a building agent follows the plan.", "focus": ["you", "lock", "code"], "flows": ["approve", "edit"], "states": { "lock": "open", "code": "ok", "plan": "ok" }, "say": { "actor": "you", "text": "Looks good, go ahead" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Bypass via a helper", "kind": "failure",
+        "steps": [
+          { "title": "In plan mode", "text": "The plan agent cannot edit. The lock is closed.", "show": ["you", "planner", "lock", "code"], "focus": ["lock"], "states": { "lock": "closed" } },
+          { "title": "Ask a helper", "text": "Instead, it starts a general helper agent and asks it to make the change.", "show": ["helper"], "focus": ["planner", "helper"], "flows": ["delegate"], "states": { "helper": "busy", "lock": "closed" } },
+          { "title": "Lock bypassed", "text": "The helper did not inherit plan mode's rules, so it edits your code before you approved anything.", "focus": ["helper", "code"], "flows": ["sneak"], "states": { "code": "bad", "helper": "bad", "lock": "closed" } }
+        ]
+      }
+    ],
+    "lens": {
+      "opencode": { "note": "A plan agent whose permissions deny edits except plan markdown files and deny the general helper. A plan reminder is added to each turn.", "highlight": ["lock", "plan"], "missing": [] },
+      "codex": { "note": "Prompt-only: a plan-mode instruction block is added. The only hard check rejects the plan-update tool, and the final plan arrives as a tagged proposed plan.", "highlight": ["plan"], "missing": ["lock"] }
+    }
+  },
+
+  "subagent-as-subprocess": {
+    "simple": {
+      "oneLiner": "Start a fresh copy of the agent program to do a side job, and read back only its final text.",
+      "eli5": "Instead of doing all the research yourself, you send a friend to the library. They read a pile of books and come back with one page of notes. Your desk stays clear.",
+      "plain": "A simple way to make helpers is to run the agent program again as a separate process, in a quiet mode with no saved session, plus a role prompt like 'scout'. The child explores on its own, filling its own context, and the parent receives only the child's last message. That keeps the parent's context clean and lets several children run in parallel. The risk is the handoff: the parent only knows what the final text says, so cut or preview-only results lose work.",
+      "terms": [
+        { "term": "Process", "meaning": "A separate running program on your computer." },
+        { "term": "Handoff", "meaning": "The text the helper gives back. It is all the parent ever sees." }
+      ]
+    },
+    "actors": [
+      { "id": "main", "prop": "agent", "label": "Main pi", "at": [0, 2], "note": "The agent you are talking to." },
+      { "id": "tool", "prop": "tool", "label": "Subagent tool", "at": [2, 2], "note": "Starts child processes and collects their final text." },
+      { "id": "child-a", "prop": "terminal", "label": "Scout process", "at": [4, 0], "note": "A second copy of pi running headless with a scout role." },
+      { "id": "child-b", "prop": "terminal", "label": "Reviewer process", "at": [4, 4], "note": "Another copy running in parallel with a reviewer role." },
+      { "id": "ctx", "prop": "context", "label": "Child's context", "at": [6, 1], "level": 0, "note": "Everything the child read. It never reaches the parent." },
+      { "id": "report", "prop": "file", "label": "Final text", "at": [6, 3], "note": "The child's last message, the only thing sent back." }
+    ],
+    "flows": [
+      { "id": "call", "from": "main", "to": "tool", "label": "scout this", "kind": "request" },
+      { "id": "spawn-a", "from": "tool", "to": "child-a", "label": "start", "kind": "request" },
+      { "id": "spawn-b", "from": "tool", "to": "child-b", "label": "start", "kind": "request" },
+      { "id": "fill", "from": "child-a", "to": "ctx", "label": "reads files", "kind": "data" },
+      { "id": "write", "from": "child-a", "to": "report", "label": "last message", "kind": "data" },
+      { "id": "back", "from": "report", "to": "tool", "label": "final text", "kind": "result" },
+      { "id": "answer", "from": "tool", "to": "main", "label": "result", "kind": "result" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Ask for a scout", "text": "The main agent calls the subagent tool: find where login is handled.", "show": ["main", "tool"], "focus": ["main"], "flows": ["call"], "states": { "tool": "busy" } },
+          { "title": "Start fresh copies", "text": "The tool starts pi again as separate programs: a scout and a reviewer, each with a role prompt and no saved session.", "show": ["child-a", "child-b"], "focus": ["child-a", "child-b"], "flows": ["spawn-a", "spawn-b"], "states": { "child-a": "busy", "child-b": "busy" } },
+          { "title": "Child reads a lot", "text": "The scout reads dozens of files. Its own context fills up, not the parent's.", "show": ["ctx"], "focus": ["ctx"], "flows": ["fill"], "states": { "child-a": "busy", "child-b": "busy" }, "levels": { "ctx": 0.85 } },
+          { "title": "Only the final text", "text": "When done, the scout writes one final message. That is all that goes back.", "show": ["report"], "focus": ["report"], "flows": ["write", "back"], "states": { "child-a": "ok", "child-b": "ok" }, "levels": { "ctx": 0.85 } },
+          { "title": "Parent stays clean", "text": "The main agent gets a short, clear answer and its own context stays small.", "focus": ["main"], "flows": ["answer"], "states": { "main": "ok", "tool": "ok" }, "levels": { "ctx": 0.85 } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Lost in the handoff", "kind": "failure",
+        "steps": [
+          { "title": "A long report", "text": "The scout finds a lot and writes a long final report, with the key failure detail near the end.", "show": ["main", "tool", "child-a", "report"], "focus": ["report"], "flows": ["write"], "states": { "child-a": "ok" } },
+          { "title": "Report is cut", "text": "The handoff only keeps a short preview. The end of the report is dropped.", "focus": ["report", "tool"], "flows": ["back"], "states": { "report": "bad" } },
+          { "title": "Parent is blind", "text": "The parent never saw the files, so it cannot know what was lost. It acts on half the findings.", "focus": ["main"], "flows": ["answer"], "states": { "main": "bad", "report": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "Only an example extension, not core: it starts the pi program headless with scout, planner, reviewer or worker roles; up to 8 tasks, 4 at a time, 50 KiB of output each.", "highlight": ["tool", "report"], "missing": [] }
+    },
+    "numbers": [
+      { "label": "Helpers per call or session", "unit": "helpers", "values": { "pi": 8, "codex": 6 }, "note": "pi's example allows 8 tasks per call; codex's older multi-agent setup allows 6 threads per session." },
+      { "label": "Helper output cap", "unit": "KB", "values": { "pi": 50, "opencode": 50, "codex": null }, "note": "How much helper output reaches the parent; codex does not cut the final answer." }
+    ]
+  },
+
+  "session-handoff": {
+    "simple": {
+      "oneLiner": "Start a fresh session seeded with a short, self-contained brief written from the old one.",
+      "eli5": "When a nurse ends a shift, they do not hand over the whole diary. They write a short note for the next nurse with only what matters now.",
+      "plain": "A long session gets crowded. One fix is compaction, which summarises the conversation, but that keeps the agent tied to its old goal and loses detail. A handoff instead starts a new session for a new goal. A separate model call reads the old conversation and writes a brief containing only what the next task needs. The new session has never seen the old history, so the brief must stand on its own. You can edit the brief before it is sent.",
+      "terms": [
+        { "term": "Session", "meaning": "One conversation with the agent, with its own history." },
+        { "term": "Brief", "meaning": "A short, self-contained note explaining what to do next and why." }
+      ]
+    },
+    "actors": [
+      { "id": "old", "prop": "log", "label": "Old session", "at": [0, 1], "note": "A long conversation about building a feature." },
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 4], "note": "You ask for a handoff with a new goal." },
+      { "id": "writer", "prop": "model", "label": "Brief writer", "at": [2, 0], "note": "A separate model call that reads the old session." },
+      { "id": "brief", "prop": "prompt", "label": "Handoff brief", "at": [3, 2], "note": "The self-contained note for the new session." },
+      { "id": "squash", "prop": "compressor", "label": "Compaction", "at": [3, 4], "note": "The alternative: squashing the old session in place." },
+      { "id": "new", "prop": "log", "label": "New session", "at": [6, 2], "note": "A fresh conversation that starts from the brief." }
+    ],
+    "flows": [
+      { "id": "goal", "from": "you", "to": "writer", "label": "new goal", "kind": "request" },
+      { "id": "read", "from": "old", "to": "writer", "label": "history", "kind": "data" },
+      { "id": "draft", "from": "writer", "to": "brief", "label": "draft", "kind": "data" },
+      { "id": "edit", "from": "you", "to": "brief", "label": "review", "kind": "control" },
+      { "id": "seed", "from": "brief", "to": "new", "label": "first message", "kind": "data" },
+      { "id": "press", "from": "old", "to": "squash", "label": "squash", "kind": "data" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "A crowded session", "text": "You spent hours building a feature. Now you want to write its docs, a different goal.", "show": ["old", "you"], "focus": ["old"], "states": { "old": "busy" } },
+          { "title": "Ask for a handoff", "text": "You start a handoff and name the new goal.", "show": ["writer"], "focus": ["you", "writer"], "flows": ["goal"], "say": { "actor": "you", "text": "/handoff write the docs" } },
+          { "title": "Pick what matters", "text": "A separate model call reads the old session and keeps only what the docs task needs.", "show": ["brief"], "focus": ["writer", "brief"], "flows": ["read", "draft"], "states": { "writer": "busy" } },
+          { "title": "You check it", "text": "The brief opens in your editor so you can fix or add anything before sending.", "focus": ["brief", "you"], "flows": ["edit"], "states": { "writer": "ok", "brief": "ok" } },
+          { "title": "Fresh start", "text": "A new session starts from the brief, linked back to the old one. Its context is clean and focused.", "show": ["new"], "focus": ["new"], "flows": ["seed"], "states": { "new": "ok", "brief": "ok" } }
+        ]
+      },
+      {
+        "id": "compare", "title": "Compaction instead", "kind": "compare",
+        "steps": [
+          { "title": "Squash in place", "text": "Instead of a handoff, the old session is compacted: summarised to free room.", "show": ["old", "squash", "you"], "focus": ["squash"], "flows": ["press"], "states": { "squash": "busy" } },
+          { "title": "Details lost", "text": "The summary is shorter but loses detail, and it is written around the old feature-building goal.", "focus": ["squash"], "states": { "squash": "bad" } },
+          { "title": "Still stuck on old goal", "text": "You ask for docs, but the agent keeps steering back to the old task.", "focus": ["old"], "states": { "old": "bad", "squash": "bad" }, "say": { "actor": "you", "text": "No, the docs please" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "An example extension: the handoff command builds a brief from the conversation, puts it in your editor, then starts a new session linked to the old one.", "highlight": ["brief", "new"], "missing": [] }
+    }
+  },
+
+  "in-process-subagent-threads": {
+    "simple": {
+      "oneLiner": "Helper agents run as extra threads inside the same program, each with a name you can message.",
+      "eli5": "Think of extra desks in the same office instead of hiring a different company. Everyone shares the same building, keys and coffee machine, and each desk has a name plate so you can pass them notes.",
+      "plain": "Instead of starting a new program for each helper, the harness can run helpers as extra conversation threads in the same program. They share the login, model connections and settings, and the harness sees everything each child does. Each child has a path-like name, such as root/tests. The parent uses tools to start, message, wait for, or interrupt them. Children keep running while the parent works, so their results arrive in a mailbox. Waiting must check mail that already arrived, or it waits for nothing.",
+      "terms": [
+        { "term": "Thread", "meaning": "One conversation inside the program. Helpers are extra threads." },
+        { "term": "Path name", "meaning": "An address like root/tests that names one helper in the tree." }
+      ]
+    },
+    "actors": [
+      { "id": "main", "prop": "agent", "label": "Main thread", "at": [0, 2], "note": "The agent you talk to, at the root of the tree." },
+      { "id": "manager", "prop": "server", "label": "Thread manager", "at": [2, 0], "note": "Hosts every thread and shares login and model connections." },
+      { "id": "tests", "prop": "helper", "label": "root/tests", "at": [4, 1], "note": "A helper named tests, fixing test files." },
+      { "id": "docs", "prop": "helper", "label": "root/docs", "at": [4, 3], "note": "A helper named docs, updating documentation." },
+      { "id": "mailbox", "prop": "queue", "label": "Parent mailbox", "at": [2, 4], "level": 0, "note": "Where children's final answers arrive." },
+      { "id": "clock", "prop": "clock", "label": "Wait timer", "at": [6, 4], "level": 0, "note": "How long the parent is willing to wait." },
+      { "id": "alarm", "prop": "alarm", "label": "Missed mail", "at": [6, 1], "note": "A finished result the wait did not notice." }
+    ],
+    "flows": [
+      { "id": "spawn", "from": "main", "to": "manager", "label": "spawn tests", "kind": "request" },
+      { "id": "host-t", "from": "manager", "to": "tests", "label": "new thread", "kind": "request" },
+      { "id": "host-d", "from": "manager", "to": "docs", "label": "new thread", "kind": "request" },
+      { "id": "done-t", "from": "tests", "to": "mailbox", "label": "final answer", "kind": "result" },
+      { "id": "read", "from": "mailbox", "to": "main", "label": "mail", "kind": "result" },
+      { "id": "msg", "from": "main", "to": "docs", "label": "interrupt", "kind": "control" },
+      { "id": "wait", "from": "main", "to": "clock", "label": "wait", "kind": "control" },
+      { "id": "miss", "from": "clock", "to": "alarm", "label": "timed out", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Spawn by name", "text": "The main agent asks the thread manager for two helpers named tests and docs.", "show": ["main", "manager"], "focus": ["main", "manager"], "flows": ["spawn"], "states": { "manager": "busy" } },
+          { "title": "Same program", "text": "Both start as threads in the same program, sharing login and model connections. No new process.", "show": ["tests", "docs"], "focus": ["tests", "docs"], "flows": ["host-t", "host-d"], "states": { "tests": "busy", "docs": "busy" } },
+          { "title": "Parent keeps working", "text": "The helpers run on their own. The main agent carries on with its part of the job.", "focus": ["main"], "states": { "main": "busy", "tests": "busy", "docs": "busy" } },
+          { "title": "Answer in the mailbox", "text": "The tests helper finishes. Its final answer lands in the parent's mailbox.", "show": ["mailbox"], "focus": ["mailbox"], "flows": ["done-t", "read"], "states": { "tests": "ok", "docs": "busy" }, "levels": { "mailbox": 0.4 } },
+          { "title": "Steer by path", "text": "The main agent decides the docs helper is not needed and interrupts it by its name.", "focus": ["docs"], "flows": ["msg"], "states": { "tests": "ok", "docs": "off", "main": "ok" }, "levels": { "mailbox": 0 } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Wait misses the mail", "kind": "failure",
+        "steps": [
+          { "title": "Child finishes early", "text": "The tests helper finishes quickly. Its answer is already in the mailbox.", "show": ["main", "tests", "mailbox"], "focus": ["mailbox"], "flows": ["done-t"], "states": { "tests": "ok" }, "levels": { "mailbox": 0.4 } },
+          { "title": "Parent starts waiting", "text": "Then the parent calls wait. This wait only listens for new mail, not mail already there.", "show": ["clock"], "focus": ["clock"], "flows": ["wait"], "states": { "clock": "busy" }, "levels": { "clock": 0.5, "mailbox": 0.4 } },
+          { "title": "Waits for nothing", "text": "No new mail comes. The wait runs to its time limit while the answer sits unread.", "show": ["alarm"], "focus": ["alarm"], "flows": ["miss"], "states": { "clock": "bad", "alarm": "bad" }, "levels": { "clock": 1, "mailbox": 0.4 } }
+        ]
+      }
+    ],
+    "lens": {
+      "codex": { "note": "Helpers are threads in one shared thread manager, named by a path like root/tests and driven by collaboration tools. New helpers get a cleaned-up copy of the full history by default.", "highlight": ["manager", "mailbox"], "missing": [] }
+    }
+  },
+
+  "subagent-result-mailbox": {
+    "simple": {
+      "oneLiner": "A helper's finished answer is dropped in the parent's mailbox, without interrupting what the parent is doing.",
+      "eli5": "When your friend finishes a chore, they leave a note in your letterbox instead of bursting into the room. You read it when you reach a good stopping point.",
+      "plain": "When helpers run in the background, their results need a way back. A mailbox holds each finished answer as a message. By default the message does not start a new turn or cut into the parent's current step. The parent reads it at its next safe moment. The parent can also call a wait tool, which only says 'something arrived', 'you were interrupted' or 'timed out'; the content itself comes through the mailbox. A minimum wait time stops the model from checking every second.",
+      "terms": [
+        { "term": "Mailbox", "meaning": "A queue of messages for one agent, read at safe moments." },
+        { "term": "Busy polling", "meaning": "Checking again and again in a tight loop, wasting effort." }
+      ]
+    },
+    "actors": [
+      { "id": "child", "prop": "helper", "label": "Helper", "at": [0, 1], "note": "A helper finishing its job in the background." },
+      { "id": "mailbox", "prop": "queue", "label": "Parent mailbox", "at": [2, 2], "level": 0, "note": "Holds finished answers until the parent reads them." },
+      { "id": "parent", "prop": "agent", "label": "Parent agent", "at": [4, 2], "note": "Busy with its own work while helpers run." },
+      { "id": "tool", "prop": "terminal", "label": "Parent's command", "at": [4, 4], "note": "A command the parent is running right now." },
+      { "id": "clock", "prop": "clock", "label": "Wait tool", "at": [6, 0], "level": 0, "note": "Blocks until mail arrives, you type, or time runs out." },
+      { "id": "alarm", "prop": "alarm", "label": "Wasted checks", "at": [6, 3], "note": "Tokens burned by checking far too often." }
+    ],
+    "flows": [
+      { "id": "drop", "from": "child", "to": "mailbox", "label": "final answer", "kind": "result" },
+      { "id": "read", "from": "mailbox", "to": "parent", "label": "read mail", "kind": "result" },
+      { "id": "run", "from": "parent", "to": "tool", "label": "run", "kind": "request" },
+      { "id": "wait", "from": "parent", "to": "clock", "label": "wait", "kind": "control" },
+      { "id": "wake", "from": "clock", "to": "parent", "label": "completed", "kind": "control" },
+      { "id": "poll", "from": "clock", "to": "alarm", "label": "check again", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Parent is busy", "text": "The parent is running a command. A helper is working in the background.", "show": ["child", "parent", "tool", "mailbox"], "focus": ["parent", "tool"], "flows": ["run"], "states": { "tool": "busy", "child": "busy" } },
+          { "title": "Helper drops a note", "text": "The helper finishes. Its full final answer goes into the parent's mailbox. Nothing is interrupted.", "focus": ["child", "mailbox"], "flows": ["drop"], "states": { "child": "ok", "tool": "busy" }, "levels": { "mailbox": 0.4 } },
+          { "title": "Read at a safe moment", "text": "The command finishes. At its next step the parent reads the mail and uses the answer.", "focus": ["mailbox", "parent"], "flows": ["read"], "states": { "tool": "ok", "parent": "ok" }, "levels": { "mailbox": 0 } },
+          { "title": "Or wait on purpose", "text": "With nothing else to do, the parent can call wait. It sleeps until mail arrives, then hears only 'completed'.", "show": ["clock"], "focus": ["clock"], "flows": ["wait", "drop", "wake"], "states": { "clock": "busy" }, "levels": { "clock": 0.4, "mailbox": 0.4 } },
+          { "title": "Content via the mailbox", "text": "The actual answer is read from the mailbox, the same way as before.", "focus": ["mailbox", "parent"], "flows": ["read"], "states": { "clock": "ok", "parent": "ok" }, "levels": { "clock": 0, "mailbox": 0 } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Checking every second", "kind": "failure",
+        "steps": [
+          { "title": "Tiny waits", "text": "The model calls wait with a one-second limit while the helper needs minutes.", "show": ["child", "parent", "clock"], "focus": ["clock"], "flows": ["wait"], "states": { "child": "busy", "clock": "busy" }, "levels": { "clock": 0.1 } },
+          { "title": "Again and again", "text": "Each wait times out at once, and the model calls it again. Every call is another model step.", "focus": ["parent", "clock"], "flows": ["wait", "wake"], "states": { "child": "busy", "parent": "busy" }, "levels": { "clock": 0.1 } },
+          { "title": "Tokens wasted", "text": "Dozens of empty checks burn tokens. A minimum wait of 10 seconds is the fix.", "show": ["alarm"], "focus": ["alarm"], "flows": ["poll"], "states": { "alarm": "bad", "parent": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "codex": { "note": "A helper's final answer goes to the parent's mailbox without starting a turn. The wait tool reports only completed, interrupted or timed out: 30 s default, 10 s minimum, 1 h maximum.", "highlight": ["mailbox", "clock"], "missing": [] }
+    }
+  },
+
+  "subagent-config-inheritance": {
+    "simple": {
+      "oneLiner": "Clear rules for which settings a helper copies from its parent, taken from the parent's current state.",
+      "eli5": "When a babysitter takes over, they need today's rules, not last year's note on the fridge. 'Bedtime moved to eight' only helps if they get the latest version.",
+      "plain": "When a helper starts, it needs settings: which model and AI service, how hard to think, which instructions, what it may do without asking. The safest source is the parent's live turn, meaning the settings in effect right now. Copying the saved settings file instead can send the helper out with the wrong service or the wrong safety rules. On top of the inherited copy, spawn options and configured helper defaults may override a few things. Approvals you already gave the parent are shared so you are not asked twice.",
+      "terms": [
+        { "term": "Live turn", "meaning": "The settings in effect at this moment, including changes you made during the session." },
+        { "term": "Override", "meaning": "A setting that replaces the inherited one for this helper only." }
+      ]
+    },
+    "actors": [
+      { "id": "parent", "prop": "agent", "label": "Parent turn", "at": [0, 2], "note": "Running on the service and model you switched to today." },
+      { "id": "saved", "prop": "database", "label": "Saved settings", "at": [1, 4], "note": "The settings file on disk, which may be out of date." },
+      { "id": "snap", "prop": "camera", "label": "Live snapshot", "at": [2, 0], "note": "A copy of the parent's current settings." },
+      { "id": "args", "prop": "prompt", "label": "Spawn options", "at": [4, 0], "note": "Extra choices for this helper, like a role or a model." },
+      { "id": "child", "prop": "helper", "label": "Helper", "at": [5, 2], "note": "The new helper agent being set up." },
+      { "id": "approvals", "prop": "key", "label": "Your approvals", "at": [4, 4], "note": "Commands you already allowed, shared with helpers." },
+      { "id": "alarm", "prop": "alarm", "label": "Wrong service", "at": [6, 4], "note": "A helper sent to the wrong AI service or with the wrong rules." }
+    ],
+    "flows": [
+      { "id": "capture", "from": "parent", "to": "snap", "label": "copy now", "kind": "data" },
+      { "id": "inherit", "from": "snap", "to": "child", "label": "inherit", "kind": "data" },
+      { "id": "override", "from": "args", "to": "child", "label": "override", "kind": "control" },
+      { "id": "share", "from": "approvals", "to": "child", "label": "shared", "kind": "data" },
+      { "id": "stale", "from": "saved", "to": "child", "label": "old settings", "kind": "data" },
+      { "id": "wrong", "from": "child", "to": "alarm", "label": "wrong rules", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Parent changed things", "text": "Earlier today you switched the parent to a different AI service and a stricter sandbox.", "show": ["parent", "saved"], "focus": ["parent"], "states": { "parent": "busy" } },
+          { "title": "Copy the live turn", "text": "When a helper is spawned, the harness copies the parent's current settings, not the saved file.", "show": ["snap", "child"], "focus": ["snap"], "flows": ["capture", "inherit"], "states": { "snap": "ok", "child": "busy" } },
+          { "title": "Apply overrides", "text": "Spawn options come next, such as an explorer role. Then configured helper defaults. Anything not set stays as the parent's.", "show": ["args"], "focus": ["args", "child"], "flows": ["override"], "states": { "child": "busy" } },
+          { "title": "Share approvals", "text": "Commands you already allowed for the parent are allowed for the helper too, so you are not asked again.", "show": ["approvals"], "focus": ["approvals"], "flows": ["share"], "states": { "child": "ok", "approvals": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Copied the old file", "kind": "failure",
+        "steps": [
+          { "title": "Parent changed things", "text": "The parent is using a new service and stricter rules you set during the session.", "show": ["parent", "saved", "child"], "focus": ["parent"], "states": { "parent": "busy" } },
+          { "title": "Helper reads the file", "text": "This version builds the helper from the saved settings file, which does not know about today's changes.", "focus": ["saved", "child"], "flows": ["stale"], "states": { "child": "busy" } },
+          { "title": "Wrong service, wrong rules", "text": "The helper goes to the old AI service with looser rules than the parent.", "show": ["alarm"], "focus": ["alarm"], "flows": ["wrong"], "states": { "child": "bad", "alarm": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "codex": { "note": "One helper function copies the live turn: model, service, effort, instructions, approvals, folder and permissions. Spawn options and helper defaults override; approvals and service tier are shared.", "highlight": ["snap", "approvals"], "missing": [] }
+    }
+  },
+
+  "subagent-concurrency-limits": {
+    "simple": {
+      "oneLiner": "Caps on how many helpers can exist at once and how deep helpers may start more helpers.",
+      "eli5": "A playground has room for four kids on the slide. When someone finishes and walks away, a spot opens for the next one. Without the rule, everyone piles on.",
+      "plain": "Every helper costs money and computer resources, and models like to start more than they need. Limits keep this in check: a maximum number of helper threads, and sometimes a maximum depth, meaning how many levels of helpers-starting-helpers are allowed. Finished helpers should not hold a slot forever. Idle ones can be unloaded, saved to disk and reloaded later when someone sends them a message. A helper at the depth limit must also lose its spawn tools, or it keeps trying and failing.",
+      "terms": [
+        { "term": "Slot", "meaning": "One place for a running helper. When all are full, no new helper can start." },
+        { "term": "Depth", "meaning": "How many levels of helpers starting their own helpers are allowed." }
+      ]
+    },
+    "actors": [
+      { "id": "root", "prop": "agent", "label": "Root agent", "at": [0, 2], "note": "The main agent. It counts as one of the threads." },
+      { "id": "slots", "prop": "budget", "label": "Thread slots", "at": [2, 0], "level": 0.25, "note": "How many of the allowed threads are in use." },
+      { "id": "a", "prop": "helper", "label": "Helper A", "at": [3, 2], "note": "First helper." },
+      { "id": "b", "prop": "helper", "label": "Helper B", "at": [5, 1], "note": "Second helper." },
+      { "id": "c", "prop": "helper", "label": "Helper C", "at": [5, 3], "note": "Third helper." },
+      { "id": "disk", "prop": "database", "label": "Unloaded helpers", "at": [3, 4], "note": "Idle helpers saved here to free a slot." },
+      { "id": "alarm", "prop": "alarm", "label": "Limit reached", "at": [6, 0], "note": "The error when no slot is free or the depth is maxed." }
+    ],
+    "flows": [
+      { "id": "spawn-a", "from": "root", "to": "a", "label": "spawn", "kind": "request" },
+      { "id": "spawn-b", "from": "root", "to": "b", "label": "spawn", "kind": "request" },
+      { "id": "spawn-c", "from": "root", "to": "c", "label": "spawn", "kind": "request" },
+      { "id": "count", "from": "root", "to": "slots", "label": "count", "kind": "data" },
+      { "id": "refuse", "from": "slots", "to": "alarm", "label": "full", "kind": "error" },
+      { "id": "unload", "from": "a", "to": "disk", "label": "unload idle", "kind": "data" },
+      { "id": "deep", "from": "c", "to": "alarm", "label": "spawn again", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Root counts too", "text": "Four threads are allowed, and the root agent already uses one.", "show": ["root", "slots"], "focus": ["slots"], "flows": ["count"], "levels": { "slots": 0.25 } },
+          { "title": "Spawn three helpers", "text": "The root starts helpers A, B and C. All four slots are now full.", "show": ["a", "b", "c"], "focus": ["a", "b", "c"], "flows": ["spawn-a", "spawn-b", "spawn-c", "count"], "states": { "a": "busy", "b": "busy", "c": "busy" }, "levels": { "slots": 1 } },
+          { "title": "A fourth is refused", "text": "The root tries to start one more. There is no free slot, so the spawn fails with a clear error.", "show": ["alarm"], "focus": ["alarm", "slots"], "flows": ["refuse"], "states": { "alarm": "bad", "a": "ok", "b": "busy", "c": "busy" }, "levels": { "slots": 1 } },
+          { "title": "Idle helper unloaded", "text": "Helper A has finished and sits idle. The oldest idle helper is unloaded to disk, freeing a slot.", "show": ["disk"], "focus": ["a", "disk"], "flows": ["unload"], "states": { "a": "off", "b": "busy", "c": "busy" }, "levels": { "slots": 0.75 } },
+          { "title": "Reload on message", "text": "If the root later messages helper A by name, it is loaded back from disk.", "focus": ["disk", "slots"], "states": { "a": "ok", "disk": "ok" }, "levels": { "slots": 1 } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Depth cap, tools still shown", "kind": "failure",
+        "steps": [
+          { "title": "At the depth limit", "text": "Only the root may start helpers. Helper C is one level down, so it may not.", "show": ["root", "c"], "focus": ["c"], "flows": ["spawn-c"], "states": { "c": "busy" } },
+          { "title": "Spawn tool still listed", "text": "But helper C still sees the spawn tool in its list, so it tries to use it.", "show": ["alarm"], "focus": ["c", "alarm"], "flows": ["deep"], "states": { "c": "busy", "alarm": "bad" } },
+          { "title": "Fails every time", "text": "Each try fails the same way. The fix is to hide the tool and say: solve the task yourself.", "focus": ["c", "alarm"], "flows": ["deep"], "states": { "c": "bad", "alarm": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "codex": { "note": "Older setup: 6 threads per session and depth 1. Newer setup: 4 threads including the root, idle helpers unloaded oldest-first, and no depth cap.", "highlight": ["slots", "disk"], "missing": [] }
+    }
+  },
+
+  "agent-message-board": {
+    "simple": {
+      "oneLiner": "A shared chat board where a team of agents post findings, read and search each other's messages.",
+      "eli5": "Instead of passing notes one by one, the class has a pinboard. Anyone can pin a note, anyone can read it, and the teacher only taps the shoulders of kids who are awake.",
+      "plain": "Parent-to-child messages work for small teams, but bigger teams of agents need to share findings with everyone. A message board gives the whole agent tree channels, threads and search, like a team chat. An agent can follow a channel. When someone posts, followers who are working right now get a short notice in their current turn. Idle agents are not woken up, because every notice costs context and could carry harmful text. They can read the board later.",
+      "terms": [
+        { "term": "Channel", "meaning": "A named topic on the board, like findings or decisions." },
+        { "term": "Notice", "meaning": "A short alert that something new was posted." }
+      ]
+    },
+    "actors": [
+      { "id": "a", "prop": "helper", "label": "Agent A", "at": [0, 2], "note": "Finds something the others need to know." },
+      { "id": "board", "prop": "database", "label": "Message board", "at": [2, 2], "note": "Stores channels, threads and posts for the whole tree." },
+      { "id": "b", "prop": "helper", "label": "Agent B (working)", "at": [4, 0], "note": "Follows the channel and is mid-turn." },
+      { "id": "c", "prop": "helper", "label": "Agent C (idle)", "at": [4, 4], "note": "Follows the channel but is resting." },
+      { "id": "remote", "prop": "network", "label": "Remote board", "at": [6, 2], "note": "A board hosted elsewhere, sending notices in." },
+      { "id": "shield", "prop": "shield", "label": "Size check", "at": [5, 3], "note": "Rejects oversized notices from the remote board." }
+    ],
+    "flows": [
+      { "id": "post", "from": "a", "to": "board", "label": "post", "kind": "data" },
+      { "id": "notify", "from": "board", "to": "b", "label": "short notice", "kind": "data" },
+      { "id": "search", "from": "c", "to": "board", "label": "search", "kind": "request" },
+      { "id": "remote-in", "from": "remote", "to": "shield", "label": "big notice", "kind": "data" },
+      { "id": "blocked", "from": "shield", "to": "b", "label": "rejected", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Post a finding", "text": "Agent A discovers that login uses a token format nobody expected and posts it in the findings channel.", "show": ["a", "board"], "focus": ["a", "board"], "flows": ["post"], "states": { "a": "ok" }, "say": { "actor": "a", "text": "Login uses signed tokens" } },
+          { "title": "Board stores it", "text": "The post is saved on the shared board, where every agent in the tree can read it.", "show": ["b", "c"], "focus": ["board"], "states": { "board": "ok", "b": "busy", "c": "off" } },
+          { "title": "Working agent told", "text": "Agent B follows the channel and is mid-turn, so it gets a short notice in its current turn.", "focus": ["b"], "flows": ["notify"], "states": { "b": "busy", "c": "off" } },
+          { "title": "Idle agent left alone", "text": "Agent C is idle, so it is not woken. Notices cost context, so they go only to active agents.", "focus": ["c"], "states": { "c": "off", "b": "busy" } },
+          { "title": "Read it later", "text": "When agent C starts again, it searches the board and finds the post.", "focus": ["c", "board"], "flows": ["search"], "states": { "c": "ok", "board": "ok" } }
+        ]
+      },
+      {
+        "id": "compare", "title": "Oversized remote notice", "kind": "compare",
+        "steps": [
+          { "title": "A big notice arrives", "text": "A remote board sends a notice larger than 1 KB toward a working agent.", "show": ["remote", "shield", "b", "board"], "focus": ["remote"], "flows": ["remote-in"], "states": { "b": "busy" } },
+          { "title": "Treated as untrusted", "text": "The size check rejects it. Big outside text could fill context or carry harmful instructions.", "focus": ["shield"], "flows": ["blocked"], "states": { "shield": "ok", "b": "busy" } },
+          { "title": "Still readable", "text": "The post is not lost. Agent B can open it on purpose with the board tools if it needs to.", "focus": ["b", "board"], "states": { "shield": "ok", "b": "ok" } }
+        ]
+      }
+    ],
+    "lens": {
+      "codex": { "note": "An experimental extension that needs the new multi-agent setup: nine tools, with local database, in-memory or remote backends. Notices reach only agents in an active turn.", "highlight": ["board", "shield"], "missing": [] }
+    }
+  },
+
+  "review-subagent": {
+    "simple": {
+      "oneLiner": "A separate, locked-down helper reviews the code with a strict checklist and reports findings back.",
+      "eli5": "You do not mark your own homework. A different teacher with a red pen and an answer key does it, and hands you back a list of mistakes to fix.",
+      "plain": "If the agent that wrote the code also reviews it, it is biased toward its own changes and may start fixing instead of reviewing. A review helper is a one-time child session whose instructions are replaced by a review rubric, a checklist of what to look for. It is locked down: it cannot ask for approvals, browse the web or start its own helpers. It returns findings in a fixed format with a priority for each. The findings are added back to the main conversation so the main agent can act on them.",
+      "terms": [
+        { "term": "Rubric", "meaning": "A checklist of what a reviewer should look for and how to report it." },
+        { "term": "Finding", "meaning": "One problem the reviewer found, with a title, location and priority." }
+      ]
+    },
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 2], "note": "You ask for a review of your changes." },
+      { "id": "main", "prop": "agent", "label": "Main agent", "at": [2, 2], "note": "The agent that wrote the code." },
+      { "id": "rubric", "prop": "prompt", "label": "Review rubric", "at": [2, 0], "note": "Replaces the reviewer's normal instructions." },
+      { "id": "reviewer", "prop": "helper", "label": "Reviewer", "at": [4, 1], "note": "A one-time helper that only reviews." },
+      { "id": "lock", "prop": "lock", "label": "Locked down", "at": [4, 4], "note": "No approvals, no web search, no helpers of its own." },
+      { "id": "findings", "prop": "checklist", "label": "Findings", "at": [6, 2], "note": "A structured list of problems with priorities." },
+      { "id": "code", "prop": "editor", "label": "Code files", "at": [6, 4], "note": "The files under review." }
+    ],
+    "flows": [
+      { "id": "ask", "from": "you", "to": "main", "label": "/review", "kind": "request" },
+      { "id": "start", "from": "main", "to": "reviewer", "label": "the diff", "kind": "request" },
+      { "id": "brief", "from": "rubric", "to": "reviewer", "label": "rubric", "kind": "data" },
+      { "id": "limit", "from": "lock", "to": "reviewer", "label": "limits", "kind": "control" },
+      { "id": "report", "from": "reviewer", "to": "findings", "label": "findings", "kind": "result" },
+      { "id": "back", "from": "findings", "to": "main", "label": "added to chat", "kind": "result" },
+      { "id": "meddle", "from": "reviewer", "to": "code", "label": "edits", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Ask for a review", "text": "You ask for a review of your uncommitted changes.", "show": ["you", "main"], "focus": ["you"], "flows": ["ask"], "say": { "actor": "you", "text": "/review my changes" } },
+          { "title": "A fresh reviewer", "text": "A one-time helper starts. Its normal instructions are replaced entirely by the review rubric.", "show": ["reviewer", "rubric"], "focus": ["reviewer", "rubric"], "flows": ["start", "brief"], "states": { "reviewer": "busy" } },
+          { "title": "Locked down", "text": "It cannot ask you for approvals, search the web or start helpers. It can only read and judge.", "show": ["lock"], "focus": ["lock"], "flows": ["limit"], "states": { "lock": "closed", "reviewer": "busy" } },
+          { "title": "Structured findings", "text": "It returns findings in a fixed format: title, location, confidence and a priority from P0 to P3.", "show": ["findings"], "focus": ["findings"], "flows": ["report"], "states": { "reviewer": "ok", "findings": "ok", "lock": "closed" } },
+          { "title": "Back to the main agent", "text": "The findings are added to the main conversation, so the main agent can fix them next.", "focus": ["main", "findings"], "flows": ["back"], "states": { "main": "ok", "findings": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Reviewer starts fixing", "kind": "failure",
+        "steps": [
+          { "title": "Same tools as main", "text": "The reviewer shares the main agent's instructions and tools.", "show": ["main", "reviewer", "code"], "focus": ["reviewer"], "flows": ["start"], "states": { "reviewer": "busy" } },
+          { "title": "It edits code", "text": "Instead of listing problems, it changes the files itself.", "focus": ["reviewer", "code"], "flows": ["meddle"], "states": { "code": "bad", "reviewer": "bad" } },
+          { "title": "No review at all", "text": "You get new, unreviewed edits instead of a list of findings.", "focus": ["code"], "states": { "code": "bad", "reviewer": "bad", "main": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "codex": { "note": "A one-time child whose base instructions are replaced by a review rubric. Approvals never, web search and multi-agent off; findings parsed from a fixed format and added back as a tagged record.", "highlight": ["rubric", "lock", "findings"], "missing": [] }
+    }
+  },
+
+  "delegate-session-runner": {
+    "simple": {
+      "oneLiner": "One shared tool the harness uses to run its own internal helper agents, like a reviewer.",
+      "eli5": "A restaurant has one rule book for temporary staff: how they start, what they may touch, and that they go home when their one job is done. Every temp follows the same book.",
+      "plain": "The harness itself sometimes needs a helper agent: to review code, to judge whether a risky command is safe, or to tidy saved memories. Rather than build each one separately, a delegate runner is one shared way to start a child session. In one-shot mode the child does one turn, and when it finishes, the session shuts down and accepts no more input. These internal children must never pop up approval questions for you; approvals are forced off.",
+      "terms": [
+        { "term": "One-shot", "meaning": "Does exactly one job, then shuts down." },
+        { "term": "Internal helper", "meaning": "A helper started by the harness itself, not by the model." }
+      ]
+    },
+    "actors": [
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [0, 2], "note": "Needs a side job done, such as a review." },
+      { "id": "runner", "prop": "server", "label": "Delegate runner", "at": [2, 2], "note": "The one shared way to start an internal child session." },
+      { "id": "review", "prop": "helper", "label": "Review child", "at": [4, 0], "note": "A one-shot child that reviews code." },
+      { "id": "judge", "prop": "helper", "label": "Approval checker", "at": [4, 2], "note": "A child that judges whether a risky action is safe." },
+      { "id": "memory", "prop": "helper", "label": "Memory tidier", "at": [4, 4], "note": "A child that cleans up saved memories." },
+      { "id": "gate", "prop": "gate", "label": "No prompts to you", "at": [6, 1], "note": "Internal children may never ask you for approval." },
+      { "id": "you", "prop": "user", "label": "You", "at": [6, 3], "note": "Should never see a surprise question from a hidden child." }
+    ],
+    "flows": [
+      { "id": "need", "from": "harness", "to": "runner", "label": "run review", "kind": "request" },
+      { "id": "start-r", "from": "runner", "to": "review", "label": "one-shot", "kind": "request" },
+      { "id": "start-j", "from": "runner", "to": "judge", "label": "one-shot", "kind": "request" },
+      { "id": "start-m", "from": "runner", "to": "memory", "label": "one-shot", "kind": "request" },
+      { "id": "done", "from": "review", "to": "runner", "label": "done, shut down", "kind": "result" },
+      { "id": "ask", "from": "judge", "to": "gate", "label": "ask user?", "kind": "control" },
+      { "id": "pop", "from": "gate", "to": "you", "label": "surprise prompt", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "A side job", "text": "The harness needs a code review and asks the delegate runner for a child session.", "show": ["harness", "runner"], "focus": ["harness", "runner"], "flows": ["need"], "states": { "runner": "busy" } },
+          { "title": "Start a one-shot child", "text": "The runner starts a review child with its own empty set of extensions.", "show": ["review"], "focus": ["review"], "flows": ["start-r"], "states": { "review": "busy" } },
+          { "title": "One turn, then shut", "text": "The child finishes its turn. The session shuts down at once and takes no more input.", "focus": ["review", "runner"], "flows": ["done"], "states": { "review": "ok", "runner": "ok" } },
+          { "title": "Same runner, other jobs", "text": "The same runner starts the approval checker and the memory tidier, with the same rules.", "show": ["judge", "memory"], "focus": ["judge", "memory"], "flows": ["start-j", "start-m"], "states": { "review": "off", "judge": "busy", "memory": "busy" } },
+          { "title": "Never asks you", "text": "Approvals are forced off for these children. You are never interrupted by a hidden helper.", "show": ["gate", "you"], "focus": ["gate"], "flows": ["ask"], "states": { "gate": "closed", "judge": "ok", "memory": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Hidden child asks you", "kind": "failure",
+        "steps": [
+          { "title": "Internal child running", "text": "A hidden approval-checking child is running inside the harness.", "show": ["runner", "judge", "gate", "you"], "focus": ["judge"], "flows": ["start-j"], "states": { "judge": "busy" } },
+          { "title": "It wants approval", "text": "Without the forced rule, the child tries to ask you for permission.", "focus": ["judge", "gate"], "flows": ["ask"], "states": { "gate": "open", "judge": "busy" } },
+          { "title": "Confusing pop-up", "text": "You get a question from something you never started, or it waits forever for an answer.", "focus": ["you"], "flows": ["pop"], "states": { "you": "bad", "judge": "bad", "gate": "open" } }
+        ]
+      }
+    ],
+    "lens": {
+      "codex": { "note": "One delegate module runs interactive or one-shot children with approval forced to never. A separate runner copies the parent's history for detached jobs.", "highlight": ["runner", "gate"], "missing": [] }
+    }
+  },
+
+  "cloud-task-delegation": {
+    "simple": {
+      "oneLiner": "Send a task to computers in the cloud, let several attempts run, then apply the best result locally.",
+      "eli5": "You ask three bakers in another town to each bake the same cake. They send you photos, you pick the best one, and only that cake gets delivered to your house.",
+      "plain": "Long or parallel work does not have to run on your laptop. Cloud task delegation sends a task to a hosted environment that runs the agent remotely. You can ask for several independent attempts, called best-of-N, and compare their diffs, the list of changes each one made. You pick one, a preflight check confirms it fits your files, and the diff is applied to your local project. Remote calls are never retried blindly, because a call that timed out may already have started the task.",
+      "terms": [
+        { "term": "Diff", "meaning": "A list of exact changes to files: what was removed and what was added." },
+        { "term": "Best-of-N", "meaning": "Running the same task several times and keeping the best result." }
+      ]
+    },
+    "zones": [
+      { "id": "local", "label": "Your computer", "from": [0, 0], "to": [1, 4], "tone": "local" },
+      { "id": "cloud", "label": "Cloud", "from": [3, 0], "to": [6, 4], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 1], "note": "You send a task to the cloud." },
+      { "id": "repo", "prop": "folder", "label": "Your project", "at": [0, 4], "note": "Your local files, where the chosen diff is applied." },
+      { "id": "cloud", "prop": "server", "label": "Cloud tasks", "at": [3, 2], "note": "The hosted service that runs agent attempts." },
+      { "id": "a1", "prop": "helper", "label": "Attempt 1", "at": [5, 0], "note": "One independent try at the task." },
+      { "id": "a2", "prop": "helper", "label": "Attempt 2", "at": [6, 2], "note": "A second independent try." },
+      { "id": "a3", "prop": "helper", "label": "Attempt 3", "at": [5, 4], "note": "A third independent try." },
+      { "id": "alarm", "prop": "alarm", "label": "Duplicate task", "at": [3, 4], "note": "The same task started twice by a blind retry." }
+    ],
+    "flows": [
+      { "id": "send", "from": "you", "to": "cloud", "label": "task, 3 tries", "kind": "request" },
+      { "id": "run1", "from": "cloud", "to": "a1", "label": "run", "kind": "request" },
+      { "id": "run2", "from": "cloud", "to": "a2", "label": "run", "kind": "request" },
+      { "id": "run3", "from": "cloud", "to": "a3", "label": "run", "kind": "request" },
+      { "id": "diffs", "from": "cloud", "to": "you", "label": "diffs", "kind": "result" },
+      { "id": "apply", "from": "cloud", "to": "repo", "label": "apply diff", "kind": "data" },
+      { "id": "dup", "from": "cloud", "to": "alarm", "label": "second copy", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Send the task", "text": "You send 'add pagination to the list page' to the cloud and ask for three attempts.", "show": ["you", "repo", "cloud"], "focus": ["you", "cloud"], "flows": ["send"], "states": { "cloud": "busy" }, "say": { "actor": "you", "text": "Add pagination, 3 attempts" } },
+          { "title": "Attempts run remotely", "text": "Three independent attempts run in the cloud at the same time. Your laptop stays free.", "show": ["a1", "a2", "a3"], "focus": ["a1", "a2", "a3"], "flows": ["run1", "run2", "run3"], "states": { "a1": "busy", "a2": "busy", "a3": "busy" } },
+          { "title": "Compare the diffs", "text": "Each attempt produces a diff. You browse them side by side.", "focus": ["you"], "flows": ["diffs"], "states": { "a1": "ok", "a2": "ok", "a3": "ok" } },
+          { "title": "Check, then apply", "text": "You pick attempt two. A preflight check confirms it fits your files, then it is applied locally.", "focus": ["a2", "repo"], "flows": ["apply"], "states": { "a2": "ok", "repo": "ok", "a1": "off", "a3": "off" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Retrying a timeout", "kind": "failure",
+        "steps": [
+          { "title": "Call times out", "text": "You send a task, but the reply takes too long and the call times out.", "show": ["you", "cloud"], "focus": ["cloud"], "flows": ["send"], "states": { "cloud": "busy" } },
+          { "title": "It already started", "text": "In fact the cloud received the task and started working. The timeout only lost the answer.", "show": ["a1"], "focus": ["a1"], "flows": ["run1"], "states": { "a1": "busy" } },
+          { "title": "Blind retry", "text": "A naive client sends the same request again. Now the task runs twice and costs twice.", "show": ["alarm"], "focus": ["alarm"], "flows": ["send", "dup"], "states": { "alarm": "bad", "a1": "busy" } }
+        ]
+      }
+    ],
+    "lens": {
+      "codex": { "note": "Commands to send, list, show diffs and apply cloud tasks; 1 to 4 attempts per task. Remote calls time out after 150 s and are never retried.", "highlight": ["cloud", "repo"], "missing": [] }
+    }
+  },
+
+  "voice-frontend-delegation": {
+    "simple": {
+      "oneLiner": "A fast voice model talks with you, and hands real coding work to the slower coding agent.",
+      "eli5": "At a restaurant the waiter chats with you while the chef cooks in the back. The waiter brings updates and the meal, and never makes you wait in silence.",
+      "plain": "Talking needs instant replies. Coding needs a slow, careful agent that runs tools. One model cannot do both well. So a realtime voice model talks with you and passes coding requests to the coding agent as a background job. The coding agent is told that its input is a speech transcript, which may have mistakes. Progress and the final result flow back, and the voice model tells you about them in plain speech. At the start, the voice model gets a short summary of recent work, which may be slightly out of date.",
+      "terms": [
+        { "term": "Realtime model", "meaning": "A model built to listen and speak with almost no delay." },
+        { "term": "Transcript", "meaning": "Your speech turned into text, which can contain mishearings." }
+      ]
+    },
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 2], "note": "You talk out loud instead of typing." },
+      { "id": "voice", "prop": "model", "label": "Voice model", "at": [2, 2], "note": "Listens, chats and speaks back to you quickly." },
+      { "id": "summary", "prop": "book", "label": "Startup summary", "at": [2, 4], "note": "A short, possibly stale summary of recent work." },
+      { "id": "agent", "prop": "agent", "label": "Coding agent", "at": [4, 1], "note": "The slow, careful agent that edits code." },
+      { "id": "progress", "prop": "message", "label": "Progress updates", "at": [4, 4], "note": "Short updates sent back while the agent works." },
+      { "id": "tool", "prop": "editor", "label": "Code edits", "at": [6, 1], "note": "The changes the coding agent makes." }
+    ],
+    "flows": [
+      { "id": "speak", "from": "you", "to": "voice", "label": "speech", "kind": "request" },
+      { "id": "prime", "from": "summary", "to": "voice", "label": "recent work", "kind": "data" },
+      { "id": "hand", "from": "voice", "to": "agent", "label": "task text", "kind": "request" },
+      { "id": "work", "from": "agent", "to": "tool", "label": "edit", "kind": "data" },
+      { "id": "update", "from": "agent", "to": "progress", "label": "progress", "kind": "data" },
+      { "id": "relay", "from": "progress", "to": "voice", "label": "updates", "kind": "result" },
+      { "id": "reply", "from": "voice", "to": "you", "label": "spoken reply", "kind": "result" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Voice starts warm", "text": "The voice model starts with a short summary of recent work, flagged as possibly out of date.", "show": ["voice", "summary"], "focus": ["summary"], "flows": ["prime"], "states": { "voice": "busy" } },
+          { "title": "You speak", "text": "You ask out loud for a dark-mode switch. The voice model answers right away.", "show": ["you"], "focus": ["you", "voice"], "flows": ["speak", "reply"], "say": { "actor": "you", "text": "Add a dark mode switch" } },
+          { "title": "Hand off the work", "text": "It passes the request as text to the coding agent, which is told this came from speech and may be misheard.", "show": ["agent"], "focus": ["agent"], "flows": ["hand"], "states": { "agent": "busy" } },
+          { "title": "Agent codes, reports", "text": "The coding agent edits files and streams short progress updates back.", "show": ["tool", "progress"], "focus": ["tool", "progress"], "flows": ["work", "update", "relay"], "states": { "agent": "busy", "tool": "busy" } },
+          { "title": "Told in plain words", "text": "When the agent finishes, the voice model tells you the result without mentioning the split behind the scenes.", "focus": ["voice", "you"], "flows": ["relay", "reply"], "states": { "agent": "ok", "tool": "ok", "voice": "ok" }, "say": { "actor": "voice", "text": "Dark mode switch is ready" } }
+        ]
+      },
+      {
+        "id": "compare", "title": "One model for both", "kind": "compare",
+        "steps": [
+          { "title": "You speak", "text": "You ask for the same change, but one slow coding model has to talk and code.", "show": ["you", "agent", "tool"], "focus": ["you"], "say": { "actor": "you", "text": "Add a dark mode switch" } },
+          { "title": "Long silence", "text": "It starts working on files. There is no quick spoken reply while it runs tools.", "focus": ["agent", "tool"], "flows": ["work"], "states": { "agent": "busy", "tool": "busy" } },
+          { "title": "Conversation breaks", "text": "Speech needs low delay and coding needs time. With one model you get neither well.", "focus": ["you"], "states": { "you": "bad", "agent": "busy" } }
+        ]
+      }
+    ],
+    "lens": {
+      "codex": { "note": "A realtime model fronts the conversation and treats the coding agent as a background agent. It gets a token-limited startup summary and streamed progress; the transcript tail is handed over at the end.", "highlight": ["voice", "progress"], "missing": [] }
+    }
+  }
+}

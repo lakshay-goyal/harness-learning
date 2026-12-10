@@ -1,0 +1,2028 @@
+{
+  "auxiliary-model-calls": {
+    "simple": {
+      "oneLiner": "A cheap little model does small side jobs, like naming your chat, while the big model works.",
+      "eli5": "A chef cooks your meal while a helper writes the name on the order ticket. The helper is cheaper and never touches the food.",
+      "plain": "Some jobs around a conversation are tiny: give the chat a short title, or summarise one message. Paying the big, expensive model for that is a waste. So the harness, the program that wraps the model, sends a separate side request to a small, cheap model. That request has its own short prompt and its own settings. Its answer goes to the app screen, never into the conversation. Small models misbehave easily, so the prompt says exactly what to write and what not to do, and the harness trims the result.",
+      "terms": [
+        { "term": "Side request", "meaning": "An extra call to a model that runs beside the main conversation and does not become part of it." },
+        { "term": "Small model", "meaning": "A cheaper, faster model that is good enough for simple jobs like titles." }
+      ]
+    },
+    "zones": [
+      { "id": "local", "label": "Your computer", "from": [0, 0], "to": [3, 4], "tone": "local" },
+      { "id": "cloud", "label": "AI provider", "from": [4, 0], "to": [6, 4], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 2], "note": "You type your first message: fix the login bug." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [2, 2], "note": "The program around the model. It sends both the main request and the side request." },
+      { "id": "screen", "prop": "screen", "label": "Chat list", "at": [1, 0], "note": "The app's list of chats, where the new title appears." },
+      { "id": "tprompt", "prop": "prompt", "label": "Title prompt", "at": [3, 4], "note": "A short instruction just for naming: write a title, do not answer the request." },
+      { "id": "big", "prop": "model", "label": "Main model", "at": [5, 1], "note": "The big, expensive model that does the real coding work." },
+      { "id": "small", "prop": "model", "label": "Small model", "at": [5, 3], "note": "A cheap model that only writes the chat title." }
+    ],
+    "flows": [
+      { "id": "ask", "from": "you", "to": "harness", "label": "your message", "kind": "request" },
+      { "id": "main", "from": "harness", "to": "big", "label": "main request", "kind": "request" },
+      { "id": "side", "from": "harness", "to": "small", "label": "name this chat", "kind": "request" },
+      { "id": "use-prompt", "from": "tprompt", "to": "small", "label": "rules", "kind": "data" },
+      { "id": "title", "from": "small", "to": "screen", "label": "short title", "kind": "result" },
+      { "id": "wrong", "from": "small", "to": "screen", "label": "wrong text", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "You ask", "text": "You type your first message: fix the login bug. The harness picks it up.",
+            "show": ["you", "harness", "screen"], "focus": ["you"], "flows": ["ask"], "states": { "harness": "busy" } },
+          { "title": "Main model gets to work", "text": "The real request goes to the big model, which starts fixing the bug.",
+            "show": ["big"], "focus": ["big"], "flows": ["main"], "states": { "big": "busy" } },
+          { "title": "A side request", "text": "At the same time, the harness sends your message to a small, cheap model with its own prompt: write a short title, do not answer the request.",
+            "show": ["small", "tprompt"], "focus": ["small", "tprompt"], "flows": ["side", "use-prompt"], "states": { "big": "busy", "small": "busy" } },
+          { "title": "Title lands on screen", "text": "The harness keeps only the first line and cuts it if it is too long. The title goes to the chat list, never into the conversation.",
+            "focus": ["screen"], "flows": ["title"], "states": { "big": "busy", "small": "ok", "screen": "ok" },
+            "say": { "actor": "screen", "text": "Fix login bug" } },
+          { "title": "Main work continues", "text": "The big model never saw the side job, so its tokens and memory stay clean.",
+            "focus": ["big"], "states": { "big": "ok", "screen": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "When it breaks", "kind": "failure",
+        "steps": [
+          { "title": "A vague side prompt", "text": "Imagine the title prompt forgets to say: do not answer the request.",
+            "show": ["you", "harness", "screen", "small", "tprompt"], "focus": ["tprompt"], "flows": ["side", "use-prompt"], "states": { "tprompt": "bad", "small": "busy" } },
+          { "title": "Small model answers instead", "text": "The small model sees a question and tries to help. It writes an answer about the bug instead of a title.",
+            "focus": ["small"], "states": { "small": "bad" },
+            "say": { "actor": "small", "text": "Sure! First, check your login code..." } },
+          { "title": "Junk in the chat list", "text": "That answer shows up as the chat's name. Small models also copy tool chatter or think aloud, so the prompt and clean-up both matter.",
+            "focus": ["screen"], "flows": ["wrong"], "states": { "small": "bad", "screen": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "opencode": { "note": "A hidden title agent runs on the provider's small model, with its own retries. The result is cut to one line of at most 100 characters.", "highlight": ["small", "tprompt"], "missing": [] },
+      "codex": { "note": "Titles come from a separate temporary thread on a cheap model at low effort, capped at 36 characters. If you rename the chat yourself, the side job is cancelled.", "highlight": ["small", "screen"], "missing": [] }
+    },
+    "numbers": [
+      { "label": "Max chat title length", "unit": "characters", "values": { "opencode": 100, "codex": 36 },
+        "note": "Longest title each harness keeps from the small model." }
+    ]
+  },
+
+  "constrained-tool-sampling": {
+    "simple": {
+      "oneLiner": "The provider is told the exact shape of tool inputs, so the model cannot type a broken one.",
+      "eli5": "Imagine a form where you can only tick the boxes printed on it. You cannot write a wrong answer in a box that does not exist.",
+      "plain": "When a model uses a tool, it writes the tool's inputs as JSON, a text format for data. Models sometimes write broken JSON or skip a field. Some providers can enforce a schema, a description of the exact allowed shape, while the model writes. The harness first rewrites the schema into the subset that provider supports: every field required, optional ones allowed to be empty, no extra fields. If one unsupported rule slips through, the provider rejects every request, so the harness falls back to normal mode when strict mode is not supported.",
+      "terms": [
+        { "term": "Schema", "meaning": "A description of the exact shape a piece of data must have: which fields, which types." },
+        { "term": "Strict mode", "meaning": "A provider setting that forces the model's output to match the schema while it writes." },
+        { "term": "Grammar", "meaning": "A set of rules for allowed text, like a schema but for any format, not only JSON." }
+      ]
+    },
+    "zones": [
+      { "id": "local", "label": "Your computer", "from": [0, 0], "to": [2, 4], "tone": "local" },
+      { "id": "cloud", "label": "AI provider", "from": [4, 0], "to": [6, 4], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "schema", "prop": "checklist", "label": "Tool schema", "at": [0, 0], "note": "The edit tool's input shape: file path, old text, new text." },
+      { "id": "tool", "prop": "tool", "label": "Edit tool", "at": [0, 3], "note": "The tool that will run with whatever inputs the model writes." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [2, 1], "note": "Rewrites the schema into a strict shape the provider accepts." },
+      { "id": "provider", "prop": "provider", "label": "Provider", "at": [4, 1], "note": "The AI company's server that runs the model." },
+      { "id": "guard", "prop": "shield", "label": "Strict decoder", "at": [5, 3], "note": "Provider-side guard that only lets the model write text matching the schema." },
+      { "id": "model", "prop": "model", "label": "Model", "at": [6, 1], "note": "The model writing the tool call." },
+      { "id": "alarm", "prop": "alarm", "label": "400 error", "at": [3, 4], "note": "The provider refusing the whole request." }
+    ],
+    "flows": [
+      { "id": "load", "from": "schema", "to": "harness", "label": "schema", "kind": "data" },
+      { "id": "send", "from": "harness", "to": "provider", "label": "strict schema", "kind": "request" },
+      { "id": "enforce", "from": "guard", "to": "model", "label": "only valid", "kind": "control" },
+      { "id": "call", "from": "provider", "to": "harness", "label": "tool call", "kind": "result" },
+      { "id": "run", "from": "harness", "to": "tool", "label": "run", "kind": "request" },
+      { "id": "reject", "from": "provider", "to": "alarm", "label": "rejected", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Read the tool's shape", "text": "The edit tool says it needs three inputs: a file path, the old text and the new text.",
+            "show": ["schema", "tool", "harness"], "focus": ["schema"], "flows": ["load"] },
+          { "title": "Make it strict", "text": "The harness rewrites the schema: every field required, optional ones may be empty, no extra fields, and rules this provider rejects removed.",
+            "focus": ["harness"], "states": { "harness": "busy" } },
+          { "title": "Send with strict mode", "text": "The request goes out with the strict schema attached, because the model list says this model supports it.",
+            "show": ["provider", "model", "guard"], "flows": ["send"], "states": { "harness": "ok" } },
+          { "title": "Model is held to it", "text": "While the model writes the tool call, the provider only allows text that fits the schema. A missing field or broken bracket cannot happen.",
+            "focus": ["guard", "model"], "flows": ["enforce"], "states": { "guard": "closed", "model": "busy" } },
+          { "title": "Inputs are always valid", "text": "The tool call comes back in perfect shape and the edit tool runs it.",
+            "focus": ["tool"], "flows": ["call", "run"], "states": { "model": "ok", "tool": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "When it breaks", "kind": "failure",
+        "steps": [
+          { "title": "One unsupported rule", "text": "A tool schema says a number must be at least 1. Some providers do not support that kind of rule in strict mode.",
+            "show": ["schema", "harness", "provider", "model"], "focus": ["schema"], "flows": ["load"], "states": { "schema": "bad" } },
+          { "title": "Sent as-is", "text": "The harness sends the schema without rewriting it.",
+            "flows": ["send"], "states": { "schema": "bad", "provider": "busy" } },
+          { "title": "Every request fails", "text": "The provider rejects the whole request with a 400 error. Because the schema goes out every turn, every turn fails until the schema is fixed.",
+            "show": ["alarm"], "focus": ["alarm"], "flows": ["reject"], "states": { "provider": "bad", "alarm": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi rewrites schemas into a strict shape and lets each tool choose prefer (fall back quietly) or require (fail loudly). Strict mode is on only for models the catalog marks as supporting it.", "highlight": ["harness", "guard"], "missing": [] },
+      "opencode": { "note": "opencode turns strict mode off for these tools and rewrites schemas instead. For structured answers it forces the model to call a special output tool.", "highlight": ["harness"], "missing": ["guard"] },
+      "codex": { "note": "codex's main edit tool uses a grammar instead of JSON: the patch must follow fixed text rules. Strict JSON is used only for some extra tools.", "highlight": ["guard", "model"], "missing": [] }
+    }
+  },
+
+  "context-overflow-detection": {
+    "simple": {
+      "oneLiner": "The harness spots when a conversation has grown too big for the model to read.",
+      "eli5": "A suitcase that will not close needs packing again, not more pushing. The harness has to tell a full suitcase apart from a stuck zipper.",
+      "plain": "Every model has a context window: the most text it can read at once. When a conversation outgrows it, the only fix is compaction, which means shrinking the history by summarising it. Retrying is pointless. But providers report overflow in many different words, and some never report it at all. So the harness checks the error text against a list of known phrasings, checks whether reported usage is bigger than the window, and watches for answers cut off early. It must not mistake a rate limit for overflow, or it throws away history for nothing.",
+      "terms": [
+        { "term": "Context window", "meaning": "The most text a model can read in one request, counted in tokens." },
+        { "term": "Compaction", "meaning": "Shrinking old conversation into a summary so it fits again." },
+        { "term": "Rate limit", "meaning": "The provider saying you are sending too much too fast. Waiting fixes it." }
+      ]
+    },
+    "zones": [
+      { "id": "cloud", "label": "AI provider", "from": [4, 0], "to": [6, 4], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "ctx", "prop": "context", "label": "Conversation", "at": [0, 1], "level": 0.95, "note": "Everything sent to the model. It is almost full." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [2, 2], "note": "Decides what a provider error really means." },
+      { "id": "phrases", "prop": "search", "label": "Phrase list", "at": [2, 0], "note": "Known ways providers say too long, plus a list of look-alikes to ignore first." },
+      { "id": "packer", "prop": "compressor", "label": "Compaction", "at": [0, 4], "note": "Summarises old history so the conversation fits again." },
+      { "id": "provider", "prop": "provider", "label": "Provider", "at": [5, 1], "note": "The AI service receiving the request." },
+      { "id": "err", "prop": "message", "label": "Error text", "at": [4, 3], "note": "The provider's error message, in its own words." }
+    ],
+    "flows": [
+      { "id": "send", "from": "harness", "to": "provider", "label": "full history", "kind": "request" },
+      { "id": "fail", "from": "provider", "to": "err", "label": "error", "kind": "error" },
+      { "id": "read", "from": "err", "to": "harness", "label": "error text", "kind": "error" },
+      { "id": "check", "from": "harness", "to": "phrases", "label": "match?", "kind": "data" },
+      { "id": "compact", "from": "harness", "to": "packer", "label": "compact", "kind": "control" },
+      { "id": "shrink", "from": "packer", "to": "ctx", "label": "summary", "kind": "data" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "A very long session", "text": "After hours of work, the conversation is almost as big as the model's window. You send one more message.",
+            "show": ["ctx", "harness", "provider"], "focus": ["ctx"], "flows": ["send"], "levels": { "ctx": 0.98 } },
+          { "title": "Provider says no", "text": "The provider refuses with an error message written its own way.",
+            "show": ["err"], "focus": ["err"], "flows": ["fail"], "levels": { "ctx": 0.98 }, "states": { "provider": "bad", "err": "bad" },
+            "say": { "actor": "err", "text": "prompt is too long" } },
+          { "title": "Check the phrase list", "text": "The harness first rules out look-alikes like rate limits, then matches the text against known overflow phrasings.",
+            "show": ["phrases"], "focus": ["phrases"], "flows": ["read", "check"], "levels": { "ctx": 0.98 }, "states": { "phrases": "busy" } },
+          { "title": "It is overflow", "text": "A match. Retrying the same request would fail again, so the harness asks for compaction instead.",
+            "show": ["packer"], "focus": ["packer"], "flows": ["compact"], "levels": { "ctx": 0.98 }, "states": { "phrases": "ok", "packer": "busy" } },
+          { "title": "History fits again", "text": "Old turns are summarised. The conversation shrinks and the next request goes through.",
+            "flows": ["shrink", "send"], "levels": { "ctx": 0.4 }, "states": { "packer": "ok", "provider": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "When it breaks", "kind": "failure",
+        "steps": [
+          { "title": "A rate limit, not overflow", "text": "The provider says too many tokens per minute. That means wait a moment, not that the history is too big.",
+            "show": ["ctx", "harness", "provider", "err", "phrases"], "focus": ["err"], "flows": ["fail"], "levels": { "ctx": 0.5 }, "states": { "err": "bad" },
+            "say": { "actor": "err", "text": "too many tokens, slow down" } },
+          { "title": "Matcher gets fooled", "text": "A loose phrase list sees the word tokens and calls it overflow, because no exclusion list is checked first.",
+            "focus": ["phrases"], "flows": ["read", "check"], "levels": { "ctx": 0.5 }, "states": { "phrases": "bad" } },
+          { "title": "History thrown away", "text": "The harness compacts a conversation that was fine. Details are lost to a summary for no reason.",
+            "show": ["packer"], "focus": ["packer", "ctx"], "flows": ["compact", "shrink"], "levels": { "ctx": 0.2 }, "states": { "packer": "bad", "ctx": "bad" } }
+        ]
+      },
+      {
+        "id": "silent", "title": "Silent overflow", "kind": "compare",
+        "steps": [
+          { "title": "No error at all", "text": "Some providers accept a too-big request and answer anyway, with no error message.",
+            "show": ["ctx", "harness", "provider"], "focus": ["provider"], "flows": ["send"], "levels": { "ctx": 1 }, "states": { "provider": "ok" } },
+          { "title": "Usage gives it away", "text": "The harness compares the reported token count with the window. More used than fits means overflow, even on a normal-looking reply.",
+            "focus": ["harness"], "levels": { "ctx": 1 }, "states": { "harness": "bad" } },
+          { "title": "Compact anyway", "text": "The harness treats it like an overflow error and compacts before the next turn.",
+            "show": ["packer"], "flows": ["compact", "shrink"], "levels": { "ctx": 0.4 }, "states": { "packer": "ok" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi keeps 25 overflow phrasings and checks a list of rate-limit look-alikes first. It also catches silent overflow, and an answer cut short gets one compact-and-retry.", "highlight": ["phrases"], "missing": [] },
+      "opencode": { "note": "opencode shares one overflow check with 27 phrasings and rate-limit exclusions. It also compares the last step's token count with the window before sending.", "highlight": ["phrases", "ctx"], "missing": [] },
+      "codex": { "note": "codex talks to one vendor family, so it reads a fixed error code instead of matching phrases. The turn fails and compaction runs before the next turn.", "highlight": ["err"], "missing": ["phrases"] }
+    }
+  },
+
+  "credential-resolution": {
+    "simple": {
+      "oneLiner": "A fixed order for choosing which key or login to use for each request.",
+      "eli5": "You have a house key, a spare under the mat, and a code for the lock box. You need a rule for which one to try first, or you open the wrong door.",
+      "plain": "A harness can find credentials, the keys or logins that prove who you are, in many places: a command-line flag, a saved login, a config file, or environment variables, which are settings your shell passes to every program. If the order is unclear, the wrong key wins. One user logged in with a subscription but was billed per use, because an old key in a settings file took priority. So harnesses fix a clear order, let a saved login own its provider, and look the key up fresh for every request, so an expired token is replaced.",
+      "terms": [
+        { "term": "Credential", "meaning": "Something that proves who you are to the provider: an API key, a login token." },
+        { "term": "Environment variable", "meaning": "A named setting your shell hands to every program it starts, like MY_API_KEY." },
+        { "term": "Precedence", "meaning": "The order of who wins when several choices are available." }
+      ]
+    },
+    "zones": [
+      { "id": "local", "label": "Key sources", "from": [0, 0], "to": [1, 4], "tone": "local" },
+      { "id": "cloud", "label": "AI provider", "from": [5, 0], "to": [6, 4], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "flag", "prop": "terminal", "label": "Command flag", "at": [0, 0], "note": "A key typed on the command line for this run only. Checked first." },
+      { "id": "saved", "prop": "database", "label": "Saved login", "at": [1, 2], "note": "A login you stored earlier, like a subscription sign-in." },
+      { "id": "config", "prop": "file", "label": "Config file", "at": [0, 4], "note": "A key written in settings, maybe as a variable name or a command to run." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [3, 2], "note": "Walks the sources in a fixed order before every request." },
+      { "id": "key", "prop": "key", "label": "Chosen key", "at": [4, 0], "note": "The one credential picked for this request." },
+      { "id": "provider", "prop": "provider", "label": "Provider", "at": [6, 2], "note": "The AI company that checks the key and bills you." },
+      { "id": "bill", "prop": "budget", "label": "Your bill", "at": [5, 4], "level": 0.2, "note": "What you pay. A subscription is a flat fee; an API key is paid per use." }
+    ],
+    "flows": [
+      { "id": "f-flag", "from": "flag", "to": "harness", "label": "flag?", "kind": "data" },
+      { "id": "f-saved", "from": "saved", "to": "harness", "label": "saved login", "kind": "data" },
+      { "id": "f-config", "from": "config", "to": "harness", "label": "config key", "kind": "data" },
+      { "id": "pick", "from": "harness", "to": "key", "label": "pick one", "kind": "control" },
+      { "id": "send", "from": "harness", "to": "provider", "label": "request + key", "kind": "request" },
+      { "id": "charge", "from": "provider", "to": "bill", "label": "charge", "kind": "data" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Which key?", "text": "You start a turn. Before the request leaves, the harness must decide which credential to send.",
+            "show": ["harness", "provider"], "focus": ["harness"], "states": { "harness": "busy" } },
+          { "title": "Flag first", "text": "A key passed on the command line wins over everything. You did not pass one, so the harness moves on.",
+            "show": ["flag"], "focus": ["flag"], "flows": ["f-flag"], "states": { "flag": "off", "harness": "busy" } },
+          { "title": "Saved login found", "text": "Your stored subscription login is found. It now owns this provider: if it fails, the harness will not quietly try some other key.",
+            "show": ["saved"], "focus": ["saved"], "flows": ["f-saved"], "states": { "saved": "ok", "flag": "off" } },
+          { "title": "Config and env wait", "text": "Config values and environment variables come later in the order. Today they are not needed.",
+            "show": ["config"], "focus": ["config"], "states": { "config": "off", "saved": "ok", "flag": "off" } },
+          { "title": "Fresh key per request", "text": "The harness attaches the chosen key to this one request. Next request it looks again, so a token that expired mid-run gets renewed.",
+            "show": ["key", "bill"], "focus": ["key", "provider"], "flows": ["pick", "send"], "states": { "key": "ok", "provider": "ok" }, "levels": { "bill": 0.2 } }
+        ]
+      },
+      {
+        "id": "broken", "title": "When it breaks", "kind": "failure",
+        "steps": [
+          { "title": "You log in", "text": "You sign in with your subscription, a flat monthly plan.",
+            "show": ["saved", "config", "harness", "provider", "bill"], "focus": ["saved"], "states": { "saved": "ok" }, "levels": { "bill": 0.2 } },
+          { "title": "An old key lurks", "text": "An API key you added months ago still sits in a settings file.",
+            "focus": ["config"], "states": { "saved": "ok", "config": "busy" }, "levels": { "bill": 0.2 } },
+          { "title": "Wrong key wins", "text": "The order puts the settings file above the saved login, so the harness picks the old key. Nothing on screen says which one is active.",
+            "show": ["key"], "focus": ["key"], "flows": ["f-config", "pick", "send"], "states": { "key": "bad" }, "levels": { "bill": 0.2 } },
+          { "title": "Billed per use", "text": "Every request is now charged to the pay-as-you-go key instead of your subscription. The fix: saved logins win, and the active one is shown.",
+            "focus": ["bill"], "flows": ["charge"], "states": { "bill": "bad" }, "levels": { "bill": 0.9 } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "A saved login owns its provider, with no quiet fallback. Config values say plainly whether they are a variable or a command, and the key is looked up on every request.", "highlight": ["saved", "harness"], "missing": [] },
+      "opencode": { "note": "opencode layers sources in passes: environment, saved auth file, plugin loaders, and config last, so config wins. Lists can allow or block whole providers.", "highlight": ["config"], "missing": [] },
+      "codex": { "note": "codex uses a fixed chain for its own service: its own key variable, then host tokens, then an access-token variable, then the saved login. A custom provider must name exactly one source.", "highlight": ["flag", "saved"], "missing": [] }
+    }
+  },
+
+  "cross-provider-handoff": {
+    "simple": {
+      "oneLiner": "When you switch models mid-chat, the harness rewrites the history so the new model accepts it.",
+      "eli5": "You hand your notes to a new teacher who reads a different language. You translate the notes, and leave out the secret stamps only the old teacher understood.",
+      "plain": "Each AI company stores conversation pieces in its own format. Some models leave signed reasoning, their thinking with a tamper-proof seal only that company can check. Tool calls carry ids in each company's own style. If you switch models mid-session and replay all that as-is, the new provider rejects it. So right before each request, the harness builds a cleaned copy: foreign reasoning becomes plain text, foreign seals are dropped, ids are reshaped, and images get a clear placeholder if the new model cannot see. The saved history itself is never changed.",
+      "terms": [
+        { "term": "Signed reasoning", "meaning": "A model's thinking sealed by its provider, so only that provider can verify and reuse it." },
+        { "term": "Placeholder", "meaning": "A short note standing in for something removed, like [image omitted]." }
+      ]
+    },
+    "zones": [
+      { "id": "local", "label": "Your computer", "from": [0, 1], "to": [3, 4], "tone": "local" },
+      { "id": "cloud", "label": "AI providers", "from": [5, 0], "to": [6, 4], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "log", "prop": "log", "label": "Saved history", "at": [0, 2], "note": "Every turn of the session, exactly as it happened." },
+      { "id": "oldm", "prop": "provider", "label": "Claude", "at": [5, 0], "note": "The model you used first. Its history has signed thinking." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [2, 2], "note": "Builds a cleaned copy of the history before each request." },
+      { "id": "trash", "prop": "trash", "label": "Foreign seals", "at": [2, 4], "note": "Signatures and ids only the old provider understands." },
+      { "id": "copy", "prop": "editor", "label": "Clean copy", "at": [4, 2], "note": "The rewritten history the new model will read." },
+      { "id": "newm", "prop": "provider", "label": "GPT", "at": [6, 3], "note": "The model you switched to." },
+      { "id": "alarm", "prop": "alarm", "label": "Rejected", "at": [4, 4], "note": "The new provider refusing history it cannot accept." }
+    ],
+    "flows": [
+      { "id": "old", "from": "oldm", "to": "log", "label": "signed thinking", "kind": "data" },
+      { "id": "read", "from": "log", "to": "harness", "label": "history", "kind": "data" },
+      { "id": "strip", "from": "harness", "to": "trash", "label": "drop seals", "kind": "data" },
+      { "id": "build", "from": "harness", "to": "copy", "label": "rewrite", "kind": "data" },
+      { "id": "send", "from": "copy", "to": "newm", "label": "request", "kind": "request" },
+      { "id": "raw", "from": "harness", "to": "newm", "label": "raw history", "kind": "request" },
+      { "id": "reject", "from": "newm", "to": "alarm", "label": "400 error", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Claude leaves sealed notes", "text": "Earlier in the session Claude answered. Its thinking was saved with a seal only Claude's provider can check.",
+            "show": ["log", "oldm"], "focus": ["oldm", "log"], "flows": ["old"] },
+          { "title": "You switch to GPT", "text": "Mid-session you pick a different model. Before the next request, the harness reads the saved history.",
+            "show": ["harness", "newm"], "focus": ["harness"], "flows": ["read"], "states": { "harness": "busy" } },
+          { "title": "Drop what GPT cannot read", "text": "Claude's seals are removed. Claude's thinking becomes plain text, with no special tags.",
+            "show": ["trash"], "focus": ["trash"], "flows": ["strip"], "states": { "harness": "busy" } },
+          { "title": "Build a clean copy", "text": "Tool-call ids are reshaped to GPT's rules. A picture becomes an honest placeholder if the model cannot see images.",
+            "show": ["copy"], "focus": ["copy"], "flows": ["build"], "states": { "copy": "ok" } },
+          { "title": "GPT accepts it", "text": "The request goes through. The saved history was never touched, so switching back to Claude later still works.",
+            "focus": ["newm", "log"], "flows": ["send"], "states": { "newm": "ok", "log": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Sent as-is", "kind": "failure",
+        "steps": [
+          { "title": "Switch without cleaning", "text": "You switch to GPT and the harness sends the history exactly as Claude left it.",
+            "show": ["log", "oldm", "harness", "newm"], "focus": ["harness"], "flows": ["read"] },
+          { "title": "Foreign seals arrive", "text": "GPT's provider receives signed thinking and ids it has never seen.",
+            "focus": ["newm"], "flows": ["raw"], "states": { "newm": "busy" } },
+          { "title": "Request rejected", "text": "The provider answers with a 400 error. Every new turn fails the same way until the history is cleaned.",
+            "show": ["alarm"], "focus": ["alarm"], "flows": ["reject"], "states": { "newm": "bad", "alarm": "bad" } }
+        ]
+      },
+      {
+        "id": "mimic", "title": "Copycat tags", "kind": "failure",
+        "steps": [
+          { "title": "Wrap old thinking in tags", "text": "One early fix kept Claude's thinking but wrapped it in thinking tags inside the text.",
+            "show": ["log", "harness", "copy", "newm"], "focus": ["copy"], "flows": ["read", "build"] },
+          { "title": "New model copies the pattern", "text": "The new model saw those tags as an example and started writing fake thinking tags in its own answers.",
+            "focus": ["newm"], "flows": ["send"], "states": { "newm": "bad" } },
+          { "title": "Plain text instead", "text": "The fix: turn foreign thinking into plain, untagged text, so there is no pattern to copy.",
+            "focus": ["copy"], "states": { "copy": "ok", "newm": "ok" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi rebuilds the copy on every request and never edits saved history. Same model means same provider, same API and the same requested model name.", "highlight": ["harness", "copy"], "missing": [] },
+      "opencode": { "note": "When the model differs, opencode drops provider-specific extras and turns reasoning into plain text. Extras are reused only for the exact same model.", "highlight": ["trash"], "missing": [] },
+      "codex": { "note": "codex stays inside one vendor family. It fits history to the new model's abilities, like replacing images with text, adds a model-switch notice, and may summarise with the old model.", "highlight": ["copy"], "missing": ["oldm"] }
+    }
+  },
+
+  "custom-provider-registration": {
+    "simple": {
+      "oneLiner": "A way to plug in an AI provider the harness does not know about yet.",
+      "eli5": "Your phone has a few apps built in. An app store lets you add the ones it did not ship with, without rebuilding the phone.",
+      "plain": "No harness can ship every AI company, company gateway or new API. Without a way to add one, users must copy and change the harness itself. So harnesses offer registration: you describe a provider (its web address, headers, how to log in, which models it has) and the harness adds it to its list. Some harnesses also let the plugin bring its own streaming code, as long as it emits the same events as built-in providers. Re-registering must be predictable: an update that silently replaces everything can wipe models or logins.",
+      "terms": [
+        { "term": "Provider", "meaning": "A company or server that runs models and answers requests, like OpenAI or a private gateway." },
+        { "term": "Plugin", "meaning": "Extra code you add to a program to give it a new ability." },
+        { "term": "Gateway", "meaning": "A server that sits between you and AI providers, often run by your company." }
+      ]
+    },
+    "zones": [
+      { "id": "local", "label": "Your computer", "from": [0, 0], "to": [3, 4], "tone": "local" },
+      { "id": "cloud", "label": "Company network", "from": [5, 0], "to": [6, 4], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "plugin", "prop": "plugin", "label": "Your plugin", "at": [0, 1], "note": "A small add-on describing your company's AI gateway." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [2, 2], "note": "Adds the new provider to its list and routes requests to it." },
+      { "id": "list", "prop": "checklist", "label": "Provider list", "at": [3, 0], "note": "Every provider the harness knows: built-in ones plus yours." },
+      { "id": "picker", "prop": "screen", "label": "Model picker", "at": [1, 4], "note": "The menu where you choose a model." },
+      { "id": "gateway", "prop": "provider", "label": "Company gateway", "at": [6, 2], "note": "Your company's own AI server that the harness never shipped with." },
+      { "id": "trash", "prop": "trash", "label": "Lost settings", "at": [4, 4], "note": "Models and logins thrown away by a careless update." }
+    ],
+    "flows": [
+      { "id": "reg", "from": "plugin", "to": "harness", "label": "register", "kind": "data" },
+      { "id": "add", "from": "harness", "to": "list", "label": "add", "kind": "data" },
+      { "id": "pick", "from": "harness", "to": "picker", "label": "new models", "kind": "data" },
+      { "id": "req", "from": "harness", "to": "gateway", "label": "request", "kind": "request" },
+      { "id": "events", "from": "gateway", "to": "harness", "label": "same events", "kind": "result" },
+      { "id": "wipe", "from": "harness", "to": "trash", "label": "replaced", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "A provider it lacks", "text": "Your company runs its own AI gateway. The harness has never heard of it, so you write a small plugin.",
+            "show": ["plugin", "harness"], "focus": ["plugin"], "states": { "plugin": "busy" } },
+          { "title": "Register it", "text": "The plugin hands over the address, headers, how to log in and which models exist.",
+            "focus": ["harness"], "flows": ["reg"], "states": { "harness": "busy" } },
+          { "title": "It joins the list", "text": "The gateway now sits next to the built-in providers, and its models show up in the picker.",
+            "show": ["list", "picker"], "focus": ["list", "picker"], "flows": ["add", "pick"], "states": { "list": "ok", "picker": "ok" } },
+          { "title": "Requests go through", "text": "You pick one of its models. Requests go to the gateway, and replies come back as the same events every provider uses.",
+            "show": ["gateway"], "focus": ["gateway"], "flows": ["req", "events"], "states": { "gateway": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "When it breaks", "kind": "failure",
+        "steps": [
+          { "title": "A small update", "text": "Your plugin registers again to change one header.",
+            "show": ["plugin", "harness", "list", "picker"], "focus": ["plugin"], "flows": ["reg"], "states": { "list": "ok", "picker": "ok" } },
+          { "title": "Whole entry replaced", "text": "The harness replaces the old entry with the new one. Fields the update left out, like the model list and login, are gone.",
+            "show": ["trash"], "focus": ["trash"], "flows": ["wipe"], "states": { "trash": "bad", "list": "bad" } },
+          { "title": "Models vanish", "text": "The picker shows no models for your gateway, with no error to explain why. The fix: merge only the fields the update sets.",
+            "focus": ["picker"], "flows": ["pick"], "states": { "picker": "bad", "list": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi offers a config file or a code-level register call that can bring its own streaming. Re-registering merges only the fields given, and a broken update leaves the old config in place.", "highlight": ["plugin", "list"], "missing": [] },
+      "opencode": { "note": "opencode config names an npm package with the provider's SDK, installed at runtime if needed. Plugins can add their own login loaders.", "highlight": ["plugin"], "missing": [] },
+      "codex": { "note": "codex is config-only: you add a provider entry with an address, key source and headers. There is no plugin code, and the endpoint must speak OpenAI's Responses format.", "highlight": ["list"], "missing": ["plugin"] }
+    },
+    "numbers": []
+  },
+
+  "deferred-responses": {
+    "simple": {
+      "oneLiner": "For slow jobs, the provider hands back a ticket instead of making the harness wait on the line.",
+      "eli5": "At a busy repair shop you leave your bike and get a ticket. You go home, and come back later with the ticket to pick it up.",
+      "plain": "Some generations take a long time or are cheaper as background batch jobs. Holding a live connection open for them is wasteful, and if your computer crashes, a paid-for answer is lost. With deferred responses, the provider replies with a handle, a ticket holding an id, an expiry and a hint for when to check back. The harness saves that ticket to disk, waits, then asks for the result, even after a restart. A special stop reason, deferred, tells the agent loop that this means come back later, not done or failed.",
+      "terms": [
+        { "term": "Handle", "meaning": "A ticket that identifies a job so you can ask about it later." },
+        { "term": "Polling", "meaning": "Checking back every so often to see if a job has finished." },
+        { "term": "Stop reason", "meaning": "A label on each reply saying why the model stopped: finished, error, or deferred." }
+      ]
+    },
+    "zones": [
+      { "id": "local", "label": "Your computer", "from": [0, 0], "to": [3, 4], "tone": "local" },
+      { "id": "cloud", "label": "AI provider", "from": [4, 0], "to": [6, 4], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 1], "note": "You ask for a long report." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [2, 2], "note": "Sends the job, keeps the ticket, and checks back later." },
+      { "id": "disk", "prop": "database", "label": "Saved ticket", "at": [0, 4], "note": "The ticket written to disk so it survives a restart." },
+      { "id": "timer", "prop": "clock", "label": "Check-back timer", "at": [3, 4], "note": "Waits until the suggested time to ask again." },
+      { "id": "provider", "prop": "provider", "label": "Provider", "at": [5, 1], "note": "Runs the job in the background." },
+      { "id": "answer", "prop": "file", "label": "Finished answer", "at": [6, 3], "note": "The result, ready once the background job ends." }
+    ],
+    "flows": [
+      { "id": "ask", "from": "you", "to": "harness", "label": "long job", "kind": "request" },
+      { "id": "submit", "from": "harness", "to": "provider", "label": "run later", "kind": "request" },
+      { "id": "ticket", "from": "provider", "to": "harness", "label": "ticket", "kind": "result" },
+      { "id": "save", "from": "harness", "to": "disk", "label": "save", "kind": "data" },
+      { "id": "wait", "from": "timer", "to": "harness", "label": "time's up", "kind": "control" },
+      { "id": "poll", "from": "harness", "to": "provider", "label": "ready yet?", "kind": "request" },
+      { "id": "done", "from": "answer", "to": "harness", "label": "answer", "kind": "result" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "A long job", "text": "You ask for a big report that will take a while.",
+            "show": ["you", "harness"], "focus": ["you"], "flows": ["ask"] },
+          { "title": "Ask for later", "text": "The harness asks the provider to run it in the background. No live connection is held open.",
+            "show": ["provider"], "focus": ["provider"], "flows": ["submit"], "states": { "provider": "busy" } },
+          { "title": "Get a ticket", "text": "The reply ends with stop reason deferred and a ticket: an id, an expiry, and when to check back.",
+            "focus": ["harness"], "flows": ["ticket"], "states": { "provider": "busy" },
+            "say": { "actor": "provider", "text": "Here is your ticket" } },
+          { "title": "Save it to disk", "text": "The harness writes the ticket down. If your laptop restarts now, the paid-for job is not lost.",
+            "show": ["disk"], "focus": ["disk"], "flows": ["save"], "states": { "disk": "ok", "provider": "busy" } },
+          { "title": "Check back later", "text": "When the timer runs out (5 seconds unless the provider suggests otherwise), the harness asks again and collects the finished answer.",
+            "show": ["timer", "answer"], "focus": ["answer"], "flows": ["wait", "poll", "done"], "levels": { "timer": 1 }, "states": { "answer": "ok", "harness": "ok", "disk": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Without it", "kind": "failure",
+        "steps": [
+          { "title": "Wait on the line", "text": "Without tickets, the harness keeps a live connection open for the whole long job.",
+            "show": ["you", "harness", "provider"], "focus": ["provider"], "flows": ["submit"], "states": { "provider": "busy", "harness": "busy" } },
+          { "title": "The laptop restarts", "text": "Halfway through, your computer restarts. The connection drops with it.",
+            "focus": ["harness"], "states": { "harness": "off", "provider": "busy" } },
+          { "title": "Paid answer lost", "text": "The provider may finish, but nobody knows where to collect it. You paid for an answer you never get.",
+            "show": ["answer"], "focus": ["answer"], "states": { "harness": "off", "answer": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi can mark any request as deferred and gets back a ticket. A durable poll step checks back after the suggested wait, or 5 seconds, and only some providers support it.", "highlight": ["disk", "timer"], "missing": [] }
+    }
+  },
+
+  "errors-as-stream-events": {
+    "simple": {
+      "oneLiner": "When a model reply fails halfway, the stream ends with a tidy error event instead of crashing.",
+      "eli5": "If a phone call drops, a good assistant still writes down what was said before the line went dead. Nothing is thrown away just because it ended badly.",
+      "plain": "Model replies arrive as a stream: many small events, one after another. Things fail midway: the network drops, the provider errors, you press stop. If the code throws an exception, a sudden crash, the half-written answer and the token count are lost. So once a stream has started, failures never throw. The stream ends with one final event marked error or aborted, carrying the partial answer, the tokens used, and a steady error message. Retry checkers read that message, so it must be worded the same way every time.",
+      "terms": [
+        { "term": "Stream", "meaning": "A reply delivered piece by piece as it is written, instead of all at once." },
+        { "term": "Exception", "meaning": "A sudden error that jumps out of the code and stops whatever was running." },
+        { "term": "Aborted", "meaning": "Stopped on purpose, for example because you pressed stop." }
+      ]
+    },
+    "zones": [
+      { "id": "local", "label": "Your computer", "from": [0, 0], "to": [3, 4], "tone": "local" },
+      { "id": "cloud", "label": "AI provider", "from": [5, 0], "to": [6, 4], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "provider", "prop": "provider", "label": "Provider", "at": [6, 2], "note": "The AI service sending the answer." },
+      { "id": "stream", "prop": "queue", "label": "Event stream", "at": [4, 1], "level": 0.5, "note": "The line of small events: start, text pieces, end." },
+      { "id": "loop", "prop": "agent", "label": "Agent loop", "at": [2, 2], "note": "Reads events and shows the answer as it grows." },
+      { "id": "msg", "prop": "message", "label": "Partial answer", "at": [2, 0], "note": "The text written so far." },
+      { "id": "usage", "prop": "budget", "label": "Tokens used", "at": [3, 4], "level": 0.4, "note": "How many tokens this reply already cost." },
+      { "id": "log", "prop": "log", "label": "Session log", "at": [0, 3], "note": "Where finished messages are saved so the session can resume." },
+      { "id": "crash", "prop": "alarm", "label": "Crash", "at": [0, 1], "note": "An exception that stops the program in its tracks." }
+    ],
+    "flows": [
+      { "id": "pieces", "from": "provider", "to": "stream", "label": "text pieces", "kind": "data" },
+      { "id": "read", "from": "stream", "to": "loop", "label": "events", "kind": "data" },
+      { "id": "final", "from": "stream", "to": "loop", "label": "error event", "kind": "error" },
+      { "id": "show", "from": "loop", "to": "msg", "label": "show text", "kind": "data" },
+      { "id": "save", "from": "loop", "to": "log", "label": "save", "kind": "data" },
+      { "id": "throw", "from": "loop", "to": "crash", "label": "thrown", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Answer streams in", "text": "The model sends its answer as small events. The agent shows each piece of text as it arrives.",
+            "show": ["provider", "stream", "loop", "msg"], "focus": ["stream"], "flows": ["pieces", "read", "show"], "levels": { "stream": 0.5 }, "states": { "msg": "busy" } },
+          { "title": "The connection drops", "text": "Halfway through, the provider fails. The answer is only half written.",
+            "focus": ["provider"], "levels": { "stream": 0.5 }, "states": { "provider": "bad", "msg": "busy" } },
+          { "title": "One last event", "text": "Nothing crashes. The stream ends with one final event marked error, holding the half answer and a clear, steady error message.",
+            "focus": ["loop"], "flows": ["final"], "levels": { "stream": 0 }, "states": { "provider": "bad", "loop": "busy" } },
+          { "title": "Cost is still counted", "text": "The tokens already used are kept, so your bill stays correct. The retry checker reads the steady message and decides to try again.",
+            "show": ["usage"], "focus": ["usage", "msg"], "levels": { "usage": 0.4 }, "states": { "msg": "ok", "usage": "ok" } },
+          { "title": "Saved cleanly", "text": "Half-built helper data from streaming is stripped before saving, so resuming the session later works.",
+            "show": ["log"], "focus": ["log"], "flows": ["save"], "levels": { "usage": 0.4 }, "states": { "log": "ok", "loop": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "When it breaks", "kind": "failure",
+        "steps": [
+          { "title": "Same drop", "text": "The answer is streaming and the connection drops halfway, just like before.",
+            "show": ["provider", "stream", "loop", "msg", "usage"], "focus": ["provider"], "flows": ["pieces", "read"], "levels": { "stream": 0.5, "usage": 0.4 }, "states": { "provider": "bad" } },
+          { "title": "It throws", "text": "This time the code throws an exception. Every part of the agent now needs a second error path, and some do not have one.",
+            "show": ["crash"], "focus": ["crash"], "flows": ["throw"], "levels": { "usage": 0.4 }, "states": { "crash": "bad", "loop": "bad" } },
+          { "title": "Work and cost lost", "text": "The half-written answer is gone and the turn shows zero tokens used, even though you paid for them.",
+            "focus": ["msg", "usage"], "levels": { "usage": 0 }, "states": { "msg": "bad", "usage": "bad", "crash": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "Every stream ends with stop reason error or aborted plus the partial message. Error bodies are normalised and kept up to 4,000 characters, and helper fields are stripped on every ending.", "highlight": ["stream", "msg"], "missing": [] },
+      "opencode": { "note": "opencode maps network and SDK errors into named session errors, like overflow or content filter, and reads error codes that arrive mid-stream.", "highlight": ["loop"], "missing": [] },
+      "codex": { "note": "The stream's last item is a typed error. Each error type decides: retry with a delay, give advice, or stop. Quota and policy errors are final.", "highlight": ["stream"], "missing": [] }
+    },
+    "numbers": [
+      { "label": "Kept error body length", "unit": "characters", "values": { "pi": 4000, "opencode": 16384 },
+        "note": "How much of a provider's error message is kept for diagnosis." }
+    ]
+  },
+
+  "http-transport-hardening": {
+    "simple": {
+      "oneLiner": "The harness sets its own network rules so long AI requests do not hang or break.",
+      "eli5": "A delivery company plans its own routes instead of trusting a map made for short trips. Long journeys need fuel stops and a backup road.",
+      "plain": "Default network settings are tuned for short web requests. Agent requests are different: they stream for minutes, reuse connections for an hour, and pass through company proxies. So the harness owns its network rules. It gives up on a stream that goes silent too long, retires a connection before the server's hard time limit, and switches from a WebSocket, a two-way connection kept open, to plain HTTP streaming when needed, but only before any answer arrives. Switching midway would make the answer appear twice.",
+      "terms": [
+        { "term": "WebSocket", "meaning": "A network connection that stays open so both sides can keep sending messages." },
+        { "term": "Timeout", "meaning": "How long to wait before deciding something is stuck and giving up." },
+        { "term": "Fallback", "meaning": "A backup way to do something when the first way fails." }
+      ]
+    },
+    "zones": [
+      { "id": "local", "label": "Your computer", "from": [0, 0], "to": [1, 4], "tone": "local" },
+      { "id": "cloud", "label": "AI provider", "from": [5, 0], "to": [6, 4], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [0, 2], "note": "Owns the network settings instead of trusting defaults." },
+      { "id": "ws", "prop": "network", "label": "WebSocket", "at": [3, 0], "note": "A fast connection kept open across many requests." },
+      { "id": "http", "prop": "network", "label": "Plain HTTP", "at": [3, 4], "note": "The slower, sturdier backup: one request, one streamed reply." },
+      { "id": "age", "prop": "clock", "label": "Connection age", "at": [1, 0], "level": 0.1, "note": "How long the open connection has lived." },
+      { "id": "provider", "prop": "provider", "label": "Provider", "at": [6, 2], "note": "The AI service. It closes any connection older than 60 minutes." },
+      { "id": "alarm", "prop": "alarm", "label": "Doubled answer", "at": [5, 4], "note": "The same text shown twice after a bad switch." }
+    ],
+    "flows": [
+      { "id": "h-ws", "from": "harness", "to": "ws", "label": "open", "kind": "request" },
+      { "id": "ws-p", "from": "ws", "to": "provider", "label": "requests", "kind": "request" },
+      { "id": "h-http", "from": "harness", "to": "http", "label": "fallback", "kind": "request" },
+      { "id": "http-p", "from": "http", "to": "provider", "label": "request", "kind": "request" },
+      { "id": "dup", "from": "provider", "to": "alarm", "label": "same text again", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Open a fast line", "text": "The harness opens a WebSocket to the provider and reuses it turn after turn.",
+            "show": ["harness", "ws", "provider", "age"], "focus": ["ws"], "flows": ["h-ws", "ws-p"], "levels": { "age": 0.1 }, "states": { "ws": "ok" } },
+          { "title": "Silence has a limit", "text": "If the stream goes quiet for 5 minutes, the harness stops waiting instead of hanging forever.",
+            "focus": ["harness"], "flows": ["ws-p"], "levels": { "age": 0.5 }, "states": { "ws": "busy" } },
+          { "title": "Retire it early", "text": "The provider cuts connections at 60 minutes. At 55 minutes, between requests, the harness opens a fresh one.",
+            "focus": ["age"], "levels": { "age": 0.92 }, "states": { "ws": "busy", "age": "busy" } },
+          { "title": "Fresh connection", "text": "The new connection starts at zero age. No request was cut off.",
+            "focus": ["ws"], "flows": ["h-ws", "ws-p"], "levels": { "age": 0 }, "states": { "ws": "ok" } },
+          { "title": "Backup road", "text": "If the WebSocket fails before any answer arrives, the harness switches to plain HTTP and stays on it for the rest of the session.",
+            "show": ["http"], "focus": ["http"], "flows": ["h-http", "http-p"], "levels": { "age": 0 }, "states": { "ws": "off", "http": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "When it breaks", "kind": "failure",
+        "steps": [
+          { "title": "Half an answer in", "text": "The WebSocket has already delivered half of the model's answer.",
+            "show": ["harness", "ws", "http", "provider"], "focus": ["ws"], "flows": ["ws-p"], "states": { "ws": "busy" } },
+          { "title": "Switch midway", "text": "The WebSocket breaks, and the harness resends the whole request over plain HTTP.",
+            "focus": ["http"], "flows": ["h-http", "http-p"], "states": { "ws": "bad", "http": "busy" } },
+          { "title": "Answer appears twice", "text": "The model starts over, and the first half of the answer shows up a second time. Fallback is only safe before the first event.",
+            "show": ["alarm"], "focus": ["alarm"], "flows": ["dup"], "states": { "ws": "bad", "alarm": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi installs one global network setup with proxy support and a configurable idle timeout. WebSockets are cached per session and retired at 55 minutes, and the switch to HTTP sticks.", "highlight": ["age", "ws"], "missing": [] },
+      "opencode": { "note": "opencode times out on slow headers and silent streams after 5 minutes. Its WebSocket pool retries a stream 5 times, then switches to HTTP. The new v2 path sets no timeouts yet.", "highlight": ["http"], "missing": [] },
+      "codex": { "note": "codex has its own HTTP and WebSocket clients with 15-second connect and 300-second idle timeouts. It reopens when the server's 60-minute limit hits, and HTTPS is the last-resort retry.", "highlight": ["ws", "http"], "missing": ["age"] }
+    },
+    "numbers": [
+      { "label": "Silent stream timeout", "unit": "seconds", "values": { "pi": 300, "opencode": 300, "codex": 300 },
+        "note": "How long a stream may stay quiet before the harness gives up." },
+      { "label": "WebSocket connect timeout", "unit": "seconds", "values": { "pi": 15, "opencode": 15, "codex": 15 },
+        "note": "How long to wait for a new WebSocket to open." },
+      { "label": "Connection max age", "unit": "minutes", "values": { "pi": 55, "opencode": 55, "codex": null },
+        "note": "When the harness retires a WebSocket on its own. codex waits for the server's 60-minute limit instead." }
+    ]
+  },
+
+  "max-tokens-context-clamp": {
+    "simple": {
+      "oneLiner": "Ask for only as long an answer as still fits in the model's memory.",
+      "eli5": "If a notebook has ten pages left, you cannot ask a friend to write you twenty. You ask for what fits, minus a page to be safe.",
+      "plain": "Every request says how many tokens, small chunks of text, the model may write back: the output cap. Some providers reserve that space inside the context window, the total the model can hold. If input plus cap is bigger than the window, the request is rejected. A fixed cap is wrong somewhere: too small cuts answers off, too big gets refused. So the harness computes it each time: the window, minus its estimate of the input, minus a safety margin, and never more than the model's maximum or less than the provider's minimum.",
+      "terms": [
+        { "term": "Output cap", "meaning": "The most tokens the model is allowed to write in one reply." },
+        { "term": "Context window", "meaning": "The total tokens a model can handle at once, input and output together." },
+        { "term": "Safety margin", "meaning": "Extra room left unused because the input size is only an estimate." }
+      ]
+    },
+    "zones": [
+      { "id": "cloud", "label": "AI provider", "from": [5, 0], "to": [6, 4], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "ctx", "prop": "context", "label": "Conversation", "at": [0, 1], "level": 0.75, "note": "Everything being sent. It already fills most of the window." },
+      { "id": "card", "prop": "checklist", "label": "Model limits", "at": [0, 3], "note": "The model's window size and its largest possible answer." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [2, 2], "note": "Works out the output cap before each request." },
+      { "id": "cap", "prop": "budget", "label": "Output cap", "at": [3, 0], "level": 0.8, "note": "How many tokens the model may write back." },
+      { "id": "provider", "prop": "provider", "label": "Provider", "at": [5, 2], "note": "Checks that input plus cap fits the window." },
+      { "id": "alarm", "prop": "alarm", "label": "Rejected", "at": [5, 4], "note": "The provider refusing a request that cannot fit." }
+    ],
+    "flows": [
+      { "id": "size", "from": "ctx", "to": "harness", "label": "input size", "kind": "data" },
+      { "id": "limits", "from": "card", "to": "harness", "label": "limits", "kind": "data" },
+      { "id": "set", "from": "harness", "to": "cap", "label": "clamp", "kind": "control" },
+      { "id": "send", "from": "harness", "to": "provider", "label": "request", "kind": "request" },
+      { "id": "reject", "from": "provider", "to": "alarm", "label": "too big", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Measure the room", "text": "Your conversation fills about three quarters of the window. The harness estimates its size and reads the model's limits.",
+            "show": ["ctx", "card", "harness"], "focus": ["ctx", "card"], "flows": ["size", "limits"], "levels": { "ctx": 0.75 } },
+          { "title": "Do the subtraction", "text": "Window, minus the input estimate, minus a 4,096-token safety margin. That is the room left for the answer.",
+            "show": ["cap"], "focus": ["harness"], "flows": ["set"], "levels": { "ctx": 0.75, "cap": 0.8 }, "states": { "harness": "busy" } },
+          { "title": "Take the smaller", "text": "The room left is smaller than the model's biggest answer, so the room left becomes the cap. It never drops below the provider's minimum.",
+            "focus": ["cap"], "levels": { "ctx": 0.75, "cap": 0.25 }, "states": { "cap": "ok" } },
+          { "title": "Request fits", "text": "Input plus cap now fits inside the window, so the provider accepts the request.",
+            "show": ["provider"], "focus": ["provider"], "flows": ["send"], "levels": { "ctx": 0.75, "cap": 0.25 }, "states": { "provider": "ok", "cap": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "When it breaks", "kind": "failure",
+        "steps": [
+          { "title": "A fixed big cap", "text": "The harness always asks for the model's biggest possible answer, no matter how full the conversation is.",
+            "show": ["ctx", "card", "harness", "cap"], "focus": ["cap"], "flows": ["limits", "set"], "levels": { "ctx": 0.75, "cap": 0.8 } },
+          { "title": "It cannot fit", "text": "Input plus that cap is more than the window holds.",
+            "show": ["provider"], "focus": ["provider"], "flows": ["send"], "levels": { "ctx": 0.75, "cap": 0.8 }, "states": { "cap": "bad" } },
+          { "title": "Request refused", "text": "The provider rejects the request. Leaving the cap out is no fix either: the server's own small default then cuts answers short.",
+            "show": ["alarm"], "focus": ["alarm"], "flows": ["reject"], "levels": { "ctx": 0.75, "cap": 0.8 }, "states": { "provider": "bad", "alarm": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi clamps the cap to the window minus estimated input minus 4,096 tokens, with a floor of 1, or 16 for OpenAI's Responses API.", "highlight": ["harness", "cap"], "missing": [] },
+      "opencode": { "note": "opencode uses a fixed cap: the model's output limit or 32,000, whichever is smaller. It does not look at how full the conversation is and leaves overflow to compaction.", "highlight": ["card"], "missing": ["ctx"] }
+    }
+  },
+
+  "model-catalog": {
+    "simple": {
+      "oneLiner": "A big card file listing every model's limits, prices and abilities.",
+      "eli5": "A library has a card for every book: its size, its language, whether it has pictures. The librarian checks the card before handing it over.",
+      "plain": "The harness needs facts about each model before it can talk to it: how big its context window is, how long an answer it may write, what it costs, whether it can see images, and which request features it supports. Guessing from the model's name breaks with every new release. So harnesses keep a model catalog, a typed list of these facts. It is built ahead of time from public lists, refreshed from the internet, and then your own config and overrides are layered on top, with clear rules for which layer wins.",
+      "terms": [
+        { "term": "Catalog", "meaning": "A list of every model with its facts: limits, prices, abilities." },
+        { "term": "Override", "meaning": "Your own value that replaces the default for one setting." },
+        { "term": "Layer", "meaning": "One source of catalog data stacked on another, where the top one wins." }
+      ]
+    },
+    "zones": [
+      { "id": "sources", "label": "Catalog sources", "from": [0, 0], "to": [1, 4], "tone": "neutral" },
+      { "id": "cloud", "label": "AI provider", "from": [5, 1], "to": [6, 3], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "builtin", "prop": "book", "label": "Built-in list", "at": [0, 0], "note": "Model facts packed into the harness when it was built." },
+      { "id": "remote", "prop": "network", "label": "Online update", "at": [1, 2], "note": "A fresher list fetched from the internet in the background." },
+      { "id": "cfg", "prop": "file", "label": "Your config", "at": [0, 4], "note": "Your own additions and overrides, the top layer." },
+      { "id": "catalog", "prop": "database", "label": "Model catalog", "at": [3, 2], "note": "All layers merged: one card per model." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [4, 0], "note": "Reads the card and shapes each request to fit." },
+      { "id": "provider", "prop": "provider", "label": "Provider", "at": [6, 2], "note": "The AI service that receives the request." }
+    ],
+    "flows": [
+      { "id": "l1", "from": "builtin", "to": "catalog", "label": "bundled", "kind": "data" },
+      { "id": "l2", "from": "remote", "to": "catalog", "label": "newer facts", "kind": "data" },
+      { "id": "l3", "from": "cfg", "to": "catalog", "label": "overrides", "kind": "data" },
+      { "id": "look", "from": "catalog", "to": "harness", "label": "model card", "kind": "data" },
+      { "id": "send", "from": "harness", "to": "provider", "label": "fitted request", "kind": "request" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "The built-in list", "text": "The harness ships with facts on many models, made by a script at build time: window, answer limit, prices, image support.",
+            "show": ["builtin", "catalog"], "focus": ["builtin"], "flows": ["l1"], "states": { "catalog": "busy" } },
+          { "title": "A fresher layer", "text": "A newer list is fetched in the background. It is used only if it really is newer than the built-in one.",
+            "show": ["remote"], "focus": ["remote"], "flows": ["l2"], "states": { "catalog": "busy" } },
+          { "title": "Your layer on top", "text": "Your config adds a custom model and changes one field on another. Your layer wins over the others.",
+            "show": ["cfg"], "focus": ["cfg"], "flows": ["l3"], "states": { "catalog": "ok" } },
+          { "title": "Read the card", "text": "You pick a model. The harness reads its card instead of guessing from the name.",
+            "show": ["harness"], "focus": ["harness", "catalog"], "flows": ["look"], "states": { "catalog": "ok" },
+            "say": { "actor": "catalog", "text": "Window, price, sees images" } },
+          { "title": "A request that fits", "text": "The request is shaped to match: no strict mode if the model lacks it, no images if it cannot see.",
+            "show": ["provider"], "focus": ["provider"], "flows": ["send"], "states": { "provider": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Guess from the name", "kind": "failure",
+        "steps": [
+          { "title": "An odd model name", "text": "You reach a model through a cloud alias whose name does not say which model it is.",
+            "show": ["harness", "provider", "cfg"], "focus": ["cfg"] },
+          { "title": "Name check fails", "text": "With no catalog card, the harness looks for a familiar word in the name. It finds none.",
+            "focus": ["harness"], "states": { "harness": "bad" },
+            "say": { "actor": "harness", "text": "Never heard of it" } },
+          { "title": "Wrong settings sent", "text": "Features the model supports stay off, or fields it rejects get sent. Requests cost more or fail outright.",
+            "focus": ["provider"], "flows": ["send"], "states": { "harness": "bad", "provider": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi generates its list at build time from public catalogs plus hand fixes. An online overlay is used when newer, and your models file and overrides sit on top.", "highlight": ["builtin", "cfg"], "missing": [] },
+      "opencode": { "note": "opencode downloads the public models.dev catalog at runtime, caches it in a file, refreshes it hourly, and falls back to a snapshot taken at build time.", "highlight": ["remote"], "missing": [] },
+      "codex": { "note": "The provider sends codex a model list per account, cached for 5 minutes. Each card even carries the model's prompt and tool types, but no prices. Unknown models get generic defaults and a warning.", "highlight": ["remote", "catalog"], "missing": [] }
+    },
+    "numbers": [
+      { "label": "Online catalog refresh", "unit": "minutes", "values": { "pi": 240, "opencode": 60, "codex": 5 },
+        "note": "How often each harness checks for a newer model list." },
+      { "label": "Catalog fetch timeout", "unit": "seconds", "values": { "pi": 4, "opencode": 10, "codex": 5 },
+        "note": "How long one attempt to download the list may take." },
+      { "label": "Default window, unknown model", "unit": "tokens", "values": { "pi": 128000, "opencode": 0, "codex": 272000 },
+        "note": "Window assumed for a model with no card. opencode uses 0, meaning unknown, which turns auto-compaction off." }
+    ]
+  },
+
+  "model-resolution": {
+    "simple": {
+      "oneLiner": "Turning the model name you type into exactly one real model you can use.",
+      "eli5": "You ask a shop for 'the blue one'. The clerk checks which blue one is in stock for you, instead of handing you one you cannot pay for.",
+      "plain": "You can name a model in many ways: provider and name, a bare name, a partial name, a pattern, or a name plus a thinking level after a colon. Names collide: the same model is sold by several providers, and some real ids contain slashes or colons. The harness must turn your text into one concrete model and level, prefer a provider you are actually logged in to, and fail loudly when it cannot decide. It also picks a model at startup through a fallback order, and restores the model a saved session used.",
+      "terms": [
+        { "term": "Model id", "meaning": "The exact name a provider uses for one model." },
+        { "term": "Fuzzy match", "meaning": "Finding the closest name when you typed only part of it." },
+        { "term": "Thinking level", "meaning": "How much the model should reason before answering: low, medium, high." }
+      ]
+    },
+    "zones": [
+      { "id": "cloud", "label": "AI providers", "from": [5, 0], "to": [6, 4], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 2], "note": "You type a short model name with a thinking level." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [2, 2], "note": "Turns your text into one concrete model." },
+      { "id": "list", "prop": "search", "label": "Model list", "at": [3, 0], "note": "Every known model, searched from exact match down to fuzzy." },
+      { "id": "keys", "prop": "key", "label": "Your logins", "at": [3, 4], "note": "Which providers you have credentials for." },
+      { "id": "pa", "prop": "provider", "label": "Anthropic", "at": [5, 1], "note": "Sells the model. You are logged in here." },
+      { "id": "pb", "prop": "provider", "label": "Gateway", "at": [6, 3], "note": "Also sells the same model, but you have no login here." }
+    ],
+    "flows": [
+      { "id": "type", "from": "you", "to": "harness", "label": "sonnet:high", "kind": "request" },
+      { "id": "find", "from": "harness", "to": "list", "label": "find matches", "kind": "data" },
+      { "id": "check", "from": "harness", "to": "keys", "label": "logged in?", "kind": "data" },
+      { "id": "use-a", "from": "harness", "to": "pa", "label": "request", "kind": "request" },
+      { "id": "use-b", "from": "harness", "to": "pb", "label": "request", "kind": "request" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "You type a name", "text": "You ask for sonnet:high: a short model name, then a thinking level after the colon.",
+            "show": ["you", "harness"], "focus": ["you"], "flows": ["type"] },
+          { "title": "Split off the level", "text": "Some real ids contain colons, so the harness first tries the whole text as an id. No match, so high becomes the thinking level.",
+            "focus": ["harness"], "states": { "harness": "busy" },
+            "say": { "actor": "harness", "text": "sonnet, thinking high" } },
+          { "title": "Search the list", "text": "Exact id first, then provider plus name, then bare name, then a fuzzy match. Two providers offer this model.",
+            "show": ["list", "pa", "pb"], "focus": ["list"], "flows": ["find"], "states": { "list": "busy" } },
+          { "title": "Prefer what works", "text": "You are logged in to only one of them, so that one wins. If it were a tie, the harness would list both and stop.",
+            "show": ["keys"], "focus": ["keys", "pa"], "flows": ["check"], "states": { "keys": "ok", "list": "ok", "pb": "off" } },
+          { "title": "One concrete model", "text": "Requests go to the provider you can use, at high thinking.",
+            "focus": ["pa"], "flows": ["use-a"], "states": { "pa": "ok", "pb": "off" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "When it breaks", "kind": "failure",
+        "steps": [
+          { "title": "Two matches", "text": "The same model name is offered by two providers.",
+            "show": ["you", "harness", "list", "pa", "pb"], "focus": ["list"], "flows": ["type", "find"] },
+          { "title": "First one wins", "text": "A naive harness takes whichever comes first in its list, without checking your logins.",
+            "focus": ["pb"], "flows": ["use-b"], "states": { "pb": "busy" } },
+          { "title": "No key, no answer", "text": "You have no login for that provider, so every request fails. The model you could use sits idle.",
+            "focus": ["pb"], "states": { "pb": "bad", "pa": "idle" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi walks a matching ladder, prefers the one provider you are logged in to, and errors on a tie. At startup it tries flag, scope, saved default, per-provider default, then first available.", "highlight": ["list", "keys"], "missing": [] },
+      "opencode": { "note": "In opencode every message carries its own provider and model. A miss shows fuzzy suggestions, and a priority list picks the default.", "highlight": ["harness"], "missing": [] },
+      "codex": { "note": "codex accepts exact names only: no fuzzy matching, patterns or level suffix. The default is the model the vendor's catalog marks as default.", "highlight": ["list"], "missing": [] }
+    }
+  },
+
+  "provider-identity-shim": {
+    "simple": {
+      "oneLiner": "Dressing requests up to look like the vendor's own app, so a subscription login works.",
+      "eli5": "A members-only gym lets you in only with the gym's own card holder. So you clip your card into that holder before walking up to the door.",
+      "plain": "Some AI subscriptions are meant for the vendor's own app. Their servers check that a request looks like it came from that app. To use such a login from another harness, the harness reshapes each request: it puts the vendor's required identity line at the start of the prompt, sends the app's headers, and spells tool names the way the app does. When the model calls a tool by that spelling, the harness must map the name back to a real tool. A fixed rename list broke that round trip.",
+      "terms": [
+        { "term": "Subscription token", "meaning": "A login credential tied to a monthly plan, issued for the vendor's own app." },
+        { "term": "Header", "meaning": "A small label on a web request saying things like which app sent it." }
+      ]
+    },
+    "zones": [
+      { "id": "local", "label": "Your computer", "from": [0, 0], "to": [2, 4], "tone": "local" },
+      { "id": "cloud", "label": "Vendor servers", "from": [4, 0], "to": [6, 4], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "token", "prop": "key", "label": "Subscription token", "at": [0, 0], "note": "A login meant for the vendor's own app." },
+      { "id": "tools", "prop": "tool", "label": "Your tools", "at": [0, 3], "note": "The tools this harness really has, like read and find." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [2, 2], "note": "Reshapes each request to look like the vendor's app." },
+      { "id": "idline", "prop": "prompt", "label": "Identity line", "at": [2, 0], "note": "The opening line the vendor requires, naming its own app." },
+      { "id": "gate", "prop": "gate", "label": "App check", "at": [4, 1], "note": "The vendor checks the request looks like its own app." },
+      { "id": "provider", "prop": "provider", "label": "Vendor", "at": [6, 2], "note": "Runs the model for subscription users." },
+      { "id": "alarm", "prop": "alarm", "label": "Tool not found", "at": [3, 4], "note": "A tool call the harness cannot match to any real tool." }
+    ],
+    "flows": [
+      { "id": "tok", "from": "token", "to": "harness", "label": "token", "kind": "data" },
+      { "id": "pre", "from": "idline", "to": "harness", "label": "prefix", "kind": "data" },
+      { "id": "send", "from": "harness", "to": "gate", "label": "app-style request", "kind": "request" },
+      { "id": "pass", "from": "gate", "to": "provider", "label": "accepted", "kind": "request" },
+      { "id": "call", "from": "provider", "to": "harness", "label": "calls Read", "kind": "result" },
+      { "id": "map", "from": "harness", "to": "tools", "label": "run read", "kind": "control" },
+      { "id": "lost", "from": "harness", "to": "alarm", "label": "no match", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Spot the token", "text": "You log in with a subscription. The harness recognises the token's shape and switches the disguise on, only for this kind of login.",
+            "show": ["token", "harness"], "focus": ["token"], "flows": ["tok"], "states": { "harness": "busy" } },
+          { "title": "Put the identity first", "text": "The vendor's required identity line goes first, as its own block. The harness's own prompt follows, and the app's headers are added.",
+            "show": ["idline"], "focus": ["idline"], "flows": ["pre"], "states": { "harness": "busy" } },
+          { "title": "Rename the tools", "text": "Tool names are sent in the app's spelling, like Read with a capital letter.",
+            "show": ["tools"], "focus": ["tools"], "states": { "harness": "busy" } },
+          { "title": "Through the door", "text": "The request looks like the vendor's app, so the check lets it through.",
+            "show": ["gate", "provider"], "focus": ["gate"], "flows": ["send", "pass"], "states": { "gate": "open", "provider": "ok" } },
+          { "title": "Map names back", "text": "The model calls Read. The harness matches that, ignoring case, against the tools that exist right now, and runs read.",
+            "focus": ["tools"], "flows": ["call", "map"], "states": { "gate": "open", "tools": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "When it breaks", "kind": "failure",
+        "steps": [
+          { "title": "A fixed rename list", "text": "An early version used one fixed two-way list of names, including renaming find to the app's Glob.",
+            "show": ["token", "harness", "tools", "gate", "provider"], "focus": ["harness"], "flows": ["send", "pass"], "states": { "gate": "open" } },
+          { "title": "Model calls Glob", "text": "The model asks for Glob. The fixed list's way back does not match the tools that are live this session.",
+            "focus": ["provider"], "flows": ["call"], "states": { "harness": "busy" } },
+          { "title": "No such tool", "text": "The harness cannot find a tool to run, and the call fails. Mapping back must check the tools that exist now.",
+            "show": ["alarm"], "focus": ["alarm"], "flows": ["lost"], "states": { "alarm": "bad", "harness": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi turns the disguise on only for subscription tokens, spotted by their shape. It adds the identity block, app headers and beta flags, and maps tool names back against live tools.", "highlight": ["idline", "harness"], "missing": [] },
+      "opencode": { "note": "opencode once did this, then removed the identity line, the beta flag and the bundled login plugin after legal requests from the vendor.", "highlight": [], "missing": ["idline", "gate"] }
+    }
+  },
+
+  "request-attribution-metadata": {
+    "simple": {
+      "oneLiner": "Every request carries a hidden label saying where it came from and why.",
+      "eli5": "Each parcel from a big company has a sticker with the department and order number. The courier reads the sticker; the person opening the box never sees it.",
+      "plain": "One thing you ask for can turn into many model requests: the main turn, a compaction that summarises history, a review by a helper agent. Without labels, the provider cannot tell them apart, so it cannot bill, route or debug them, or rebuild what happened in your session. So codex attaches metadata, extra information about the request, in headers and a metadata field: installation, session, thread, turn, parent and request kind. The model never sees it. Internal labels are left out for third-party providers, and sizes are capped.",
+      "terms": [
+        { "term": "Metadata", "meaning": "Information about a request, not part of what the model reads." },
+        { "term": "Subagent", "meaning": "A helper agent started by the main agent for a side task." }
+      ]
+    },
+    "zones": [
+      { "id": "local", "label": "Your computer", "from": [0, 0], "to": [2, 4], "tone": "local" },
+      { "id": "cloud", "label": "Providers", "from": [5, 0], "to": [6, 4], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "main", "prop": "agent", "label": "Main turn", "at": [0, 2], "note": "The request doing the work you asked for." },
+      { "id": "helper", "prop": "helper", "label": "Review helper", "at": [1, 0], "note": "A helper agent reviewing the change." },
+      { "id": "comp", "prop": "compressor", "label": "Compaction", "at": [1, 4], "note": "A request that summarises old history." },
+      { "id": "tags", "prop": "checklist", "label": "Request label", "at": [3, 2], "note": "Install, session, thread, turn, parent, request kind." },
+      { "id": "vendor", "prop": "provider", "label": "OpenAI", "at": [5, 1], "note": "codex's own vendor, which reads the labels." },
+      { "id": "other", "prop": "provider", "label": "Other provider", "at": [6, 4], "note": "A third-party provider that should not get internal labels." }
+    ],
+    "flows": [
+      { "id": "m", "from": "main", "to": "tags", "label": "main turn", "kind": "request" },
+      { "id": "h", "from": "helper", "to": "tags", "label": "review", "kind": "request" },
+      { "id": "c", "from": "comp", "to": "tags", "label": "compaction", "kind": "request" },
+      { "id": "out", "from": "tags", "to": "vendor", "label": "labelled requests", "kind": "request" },
+      { "id": "third", "from": "tags", "to": "other", "label": "labels removed", "kind": "request" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "One ask, many requests", "text": "You ask codex to fix a bug. That becomes a main turn, a compaction of old history, and a review by a helper.",
+            "show": ["main", "helper", "comp"], "focus": ["main", "helper", "comp"], "states": { "main": "busy", "helper": "busy", "comp": "busy" } },
+          { "title": "Label each one", "text": "Every request gets a label: which install, session, thread and turn, who its parent is, and what kind it is. It rides in headers, not the prompt.",
+            "show": ["tags"], "focus": ["tags"], "flows": ["m", "h", "c"], "states": { "tags": "busy" } },
+          { "title": "Provider can sort them", "text": "The provider can now bill, route and debug each request, and rebuild your session if something goes wrong.",
+            "show": ["vendor"], "focus": ["vendor"], "flows": ["out"], "states": { "tags": "ok", "vendor": "ok" } },
+          { "title": "Less for outsiders", "text": "When codex talks to a third-party provider, the internal labels are left out.",
+            "show": ["other"], "focus": ["other"], "flows": ["third"], "states": { "other": "ok" } },
+          { "title": "Kept small", "text": "Label fields have size caps. If a request nears 15 MiB, optional extras are dropped from what is sent.",
+            "focus": ["tags"], "flows": ["out"], "states": { "tags": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Without it", "kind": "failure",
+        "steps": [
+          { "title": "Unlabelled requests", "text": "The same three requests leave with no labels.",
+            "show": ["main", "helper", "comp", "vendor"], "focus": ["main", "helper", "comp"], "flows": ["m", "h", "c"] },
+          { "title": "All look the same", "text": "The provider cannot tell the main turn from a compaction or a review.",
+            "show": ["tags"], "focus": ["vendor"], "flows": ["out"], "states": { "tags": "off", "vendor": "busy" } },
+          { "title": "Nothing adds up", "text": "Costs cannot be split by kind, per-kind limits cannot apply, and a broken session cannot be rebuilt for debugging.",
+            "focus": ["vendor"], "states": { "vendor": "bad", "tags": "off" } }
+        ]
+      }
+    ],
+    "lens": {
+      "codex": { "note": "codex sends a metadata map plus matching headers on every request, always on. MCP attribution is capped at 16 KiB, and response request ids are kept for debugging.", "highlight": ["tags"], "missing": [] }
+    }
+  },
+
+  "sampling-parameter-defaults": {
+    "simple": {
+      "oneLiner": "A small table of the best randomness settings for each model family.",
+      "eli5": "Different ovens need different temperatures for the same cake. The recipe card lists the right setting for each oven, and says nothing when the default is fine.",
+      "plain": "Sampling settings control how a model picks its next word. Temperature is the main one: low means safe and repetitive, high means more varied. Some models, like Gemini and several open-weight ones, work badly at the API's default: they repeat themselves, loop, or use tools poorly, even though their makers publish better values. Other models reject these fields. So opencode keeps its own table per model family and sends values only when they differ from the provider's default, leaving the fields out entirely for models like Claude.",
+      "terms": [
+        { "term": "Temperature", "meaning": "A setting for how random the model's word choice is. Higher means more varied." },
+        { "term": "Sampling", "meaning": "How the model picks each next word from its options." }
+      ]
+    },
+    "zones": [
+      { "id": "cloud", "label": "AI providers", "from": [4, 0], "to": [6, 4], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "table", "prop": "checklist", "label": "Sampling table", "at": [0, 1], "note": "Recommended temperature, top-p and top-k for each model family." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [2, 2], "note": "Looks up the model family before each request." },
+      { "id": "gemini", "prop": "provider", "label": "Gemini", "at": [5, 0], "note": "A model that works best at its maker's recommended values." },
+      { "id": "claude", "prop": "provider", "label": "Claude", "at": [5, 4], "note": "A model where the provider's own default is fine." },
+      { "id": "alarm", "prop": "alarm", "label": "Repeats itself", "at": [6, 2], "note": "Looping, repeated text and weak tool use." }
+    ],
+    "flows": [
+      { "id": "look", "from": "table", "to": "harness", "label": "family values", "kind": "data" },
+      { "id": "g", "from": "harness", "to": "gemini", "label": "temperature 1.0", "kind": "request" },
+      { "id": "c", "from": "harness", "to": "claude", "label": "no sampling fields", "kind": "request" },
+      { "id": "loop", "from": "gemini", "to": "alarm", "label": "loops", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Look up the family", "text": "Before a request, the harness checks which family the model belongs to and finds its row in the table.",
+            "show": ["table", "harness"], "focus": ["table"], "flows": ["look"], "states": { "harness": "busy" } },
+          { "title": "Gemini gets its values", "text": "For Gemini, the harness sends temperature 1.0, top-p 0.95 and top-k 64, the values its maker recommends.",
+            "show": ["gemini"], "focus": ["gemini"], "flows": ["g"], "states": { "gemini": "ok" } },
+          { "title": "Claude gets nothing", "text": "For Claude, the table says leave the fields out, so the provider's own default applies and nothing can be rejected.",
+            "show": ["claude"], "focus": ["claude"], "flows": ["c"], "states": { "gemini": "ok", "claude": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Without it", "kind": "failure",
+        "steps": [
+          { "title": "No table", "text": "The harness sends no sampling values, so Gemini runs at the API's default.",
+            "show": ["harness", "gemini"], "focus": ["gemini"], "flows": ["g"], "states": { "gemini": "busy" } },
+          { "title": "Quality drops", "text": "The model starts repeating itself, gets stuck in loops, and makes weaker tool calls.",
+            "show": ["alarm"], "focus": ["alarm"], "flows": ["loop"], "states": { "gemini": "bad", "alarm": "bad" } },
+          { "title": "Sending to everyone fails too", "text": "Sending the fields to every model is no fix: some models reject them with a 400 error.",
+            "show": ["claude"], "focus": ["claude"], "flows": ["c"], "states": { "claude": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "opencode": { "note": "opencode matches model names: Gemini 1.0, 0.95, 64; GLM and MiniMax temperature 1.0; Kimi K2 0.6, or 1.0 when thinking; Claude left out. Agents and plugins can override.", "highlight": ["table"], "missing": [] }
+    }
+  },
+
+  "server-side-refusal-fallback": {
+    "simple": {
+      "oneLiner": "If the model refuses, the provider quietly retries on a backup model you approved earlier.",
+      "eli5": "You order a dish and the chef cannot make it. The waiter brings your pre-approved second choice, and the bill shows the dish you actually ate.",
+      "plain": "Sometimes a model refuses a request. With this feature, the harness sends a short list of approved backup models along with each request. If the first model refuses, the provider reruns the request on a backup, on its own servers, before any text is written. The harness must then record which model really answered, so it prices the answer correctly, and keep the requested model's name for replaying history. A refusal with no backup becomes a clear error with the provider's explanation, not a silent stop.",
+      "terms": [
+        { "term": "Refusal", "meaning": "The model declining to answer, often for safety policy reasons." },
+        { "term": "Fallback model", "meaning": "A backup model that answers when the first one cannot." }
+      ]
+    },
+    "zones": [
+      { "id": "local", "label": "Your computer", "from": [0, 0], "to": [1, 4], "tone": "local" },
+      { "id": "cloud", "label": "Provider", "from": [3, 0], "to": [6, 4], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "list", "prop": "checklist", "label": "Approved backups", "at": [0, 0], "note": "Up to three backup models you agree to use and pay for." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [1, 2], "note": "Sends the backup list and records who really answered." },
+      { "id": "cost", "prop": "budget", "label": "Cost record", "at": [0, 4], "level": 0.3, "note": "The price recorded for this answer." },
+      { "id": "provider", "prop": "provider", "label": "Provider", "at": [3, 2], "note": "Runs the request and handles the fallback itself." },
+      { "id": "first", "prop": "model", "label": "Requested model", "at": [5, 0], "note": "The model you asked for." },
+      { "id": "backup", "prop": "model", "label": "Backup model", "at": [6, 3], "note": "An approved backup from your list." }
+    ],
+    "flows": [
+      { "id": "approve", "from": "list", "to": "harness", "label": "backups", "kind": "data" },
+      { "id": "send", "from": "harness", "to": "provider", "label": "request + backups", "kind": "request" },
+      { "id": "try", "from": "provider", "to": "first", "label": "try", "kind": "request" },
+      { "id": "refuse", "from": "first", "to": "provider", "label": "refused", "kind": "error" },
+      { "id": "retry", "from": "provider", "to": "backup", "label": "retry", "kind": "request" },
+      { "id": "answer", "from": "provider", "to": "harness", "label": "answer", "kind": "result" },
+      { "id": "bill", "from": "harness", "to": "cost", "label": "price", "kind": "data" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Approve backups first", "text": "Before asking, the harness lists up to three backup models it is willing to use and pay for.",
+            "show": ["list", "harness"], "focus": ["list"], "flows": ["approve"] },
+          { "title": "Send with the list", "text": "The request goes out with the backup list attached.",
+            "show": ["provider", "first"], "focus": ["provider"], "flows": ["send", "try"], "states": { "first": "busy" } },
+          { "title": "First model refuses", "text": "The requested model declines to answer.",
+            "focus": ["first"], "flows": ["refuse"], "states": { "first": "bad" } },
+          { "title": "Backup steps in", "text": "On its own servers, the provider reruns the request on an approved backup, before any text was written.",
+            "show": ["backup"], "focus": ["backup"], "flows": ["retry"], "states": { "first": "bad", "backup": "ok" } },
+          { "title": "Record who answered", "text": "The reply names the model that really served it. The harness keeps the requested name for replay and prices the answer at the backup's rate.",
+            "show": ["cost"], "focus": ["cost", "harness"], "flows": ["answer", "bill"], "levels": { "cost": 0.3 }, "states": { "backup": "ok", "cost": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "When it breaks", "kind": "failure",
+        "steps": [
+          { "title": "Backup answers", "text": "The first model refuses and the backup answers, just like before.",
+            "show": ["list", "harness", "provider", "first", "backup"], "focus": ["backup"], "flows": ["send", "retry"], "states": { "first": "bad", "backup": "ok" } },
+          { "title": "Wrong name recorded", "text": "The harness writes down only the model it asked for, not the one that answered.",
+            "focus": ["harness"], "flows": ["answer"], "states": { "harness": "bad" } },
+          { "title": "Wrong price", "text": "The answer is priced at the wrong model's rates, so your cost record is off.",
+            "show": ["cost"], "focus": ["cost"], "flows": ["bill"], "levels": { "cost": 0.8 }, "states": { "cost": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi sends a fallback list of up to three models on Anthropic. It stores the answering model separately for pricing, turns refusals into errors with the explanation, and refuses to stitch two models' output together.", "highlight": ["list", "cost"], "missing": [] }
+    }
+  },
+
+  "signed-reasoning-replay": {
+    "simple": {
+      "oneLiner": "The model's sealed thinking is sent back unchanged, so it can continue its own train of thought.",
+      "eli5": "A teacher stamps your rough work. Next lesson you hand the same stamped page back, untouched. A different teacher cannot read the stamp, so you do not give it to them.",
+      "plain": "Many models think before they answer. Some providers seal that reasoning with a signature, a stamp proving it is genuine, or send it encrypted. To keep the model's train of thought across turns, the harness must send the sealed block back exactly as received, to the same model only. Even a block whose visible text is empty must go back, because the seal is what counts. Other models get it dropped or turned into plain text. If the system prompt or tools change mid-session, old seals stop matching and need special handling.",
+      "terms": [
+        { "term": "Signature", "meaning": "A stamp from the provider proving a block of reasoning was not changed." },
+        { "term": "Encrypted reasoning", "meaning": "Thinking you cannot read, only store and send back." },
+        { "term": "System prompt", "meaning": "The standing instructions sent at the start of every request." }
+      ]
+    },
+    "zones": [
+      { "id": "local", "label": "Your computer", "from": [0, 0], "to": [2, 4], "tone": "local" },
+      { "id": "cloud", "label": "AI providers", "from": [4, 0], "to": [6, 4], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "sealed", "prop": "lock", "label": "Sealed thinking", "at": [2, 0], "note": "The model's reasoning with its provider's seal attached." },
+      { "id": "log", "prop": "log", "label": "History", "at": [0, 2], "note": "Saved turns, including sealed blocks kept byte for byte." },
+      { "id": "sys", "prop": "prompt", "label": "System prompt", "at": [0, 4], "note": "The standing instructions. Seals are tied to the version in use when they were made." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [2, 2], "note": "Decides which model gets the sealed thinking back." },
+      { "id": "same", "prop": "model", "label": "Claude", "at": [5, 1], "note": "The model that made the thinking." },
+      { "id": "other", "prop": "model", "label": "Other model", "at": [6, 3], "note": "A different model that cannot check Claude's seal." },
+      { "id": "alarm", "prop": "alarm", "label": "400 error", "at": [4, 4], "note": "The provider rejecting a seal that no longer matches." }
+    ],
+    "flows": [
+      { "id": "gen", "from": "same", "to": "sealed", "label": "signed thinking", "kind": "data" },
+      { "id": "keep", "from": "sealed", "to": "log", "label": "save as-is", "kind": "data" },
+      { "id": "read", "from": "log", "to": "harness", "label": "history", "kind": "data" },
+      { "id": "replay", "from": "harness", "to": "same", "label": "thinking + seal", "kind": "request" },
+      { "id": "plain", "from": "harness", "to": "other", "label": "no seal", "kind": "request" },
+      { "id": "change", "from": "sys", "to": "harness", "label": "new prompt", "kind": "data" },
+      { "id": "reject", "from": "same", "to": "alarm", "label": "bad seal", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Claude thinks", "text": "Claude reasons before calling a tool. The provider seals that reasoning with a signature.",
+            "show": ["same", "sealed"], "focus": ["sealed"], "flows": ["gen"], "states": { "sealed": "closed" } },
+          { "title": "Save it exactly", "text": "The harness saves the sealed block byte for byte. A block with empty text still keeps its seal, because the seal is what gets checked.",
+            "show": ["log"], "focus": ["log"], "flows": ["keep"], "states": { "sealed": "closed", "log": "ok" } },
+          { "title": "Send it back", "text": "Next turn, the sealed thinking goes back unchanged to the same model, which picks up its own train of thought.",
+            "show": ["harness"], "focus": ["same"], "flows": ["read", "replay"], "states": { "sealed": "closed", "same": "ok" } },
+          { "title": "Not for others", "text": "If the request goes to a different model, the seal is dropped. The thinking becomes plain text or is left out.",
+            "show": ["other"], "focus": ["other"], "flows": ["plain"], "states": { "other": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Stale seals", "kind": "failure",
+        "steps": [
+          { "title": "Prompt changes", "text": "Mid-session, the system prompt or the tool list changes.",
+            "show": ["sys", "log", "harness", "same", "sealed"], "focus": ["sys"], "flows": ["change"], "states": { "sys": "busy", "sealed": "closed" } },
+          { "title": "Seals no longer match", "text": "Every old seal was made under the old prompt. The harness still sends them back with the new one.",
+            "focus": ["sealed"], "flows": ["read", "replay"], "states": { "sealed": "bad" } },
+          { "title": "Every turn rejected", "text": "The provider rejects each request with a 400 error, turn after turn. A fix: ask the provider to drop mismatched blocks instead.",
+            "show": ["alarm"], "focus": ["alarm"], "flows": ["reject"], "states": { "same": "bad", "alarm": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi stores each provider's seal fields and replays them only to the same provider, API and model. For stale seals it asks Anthropic to drop mismatched blocks and replays past effort settings.", "highlight": ["sealed", "harness"], "missing": [] },
+      "opencode": { "note": "opencode sends encrypted reasoning back with saved-state turned off and item ids stripped. It patches the Anthropic SDK to drop mismatched blocks.", "highlight": ["log"], "missing": [] },
+      "codex": { "note": "codex asks for encrypted reasoning on every request and sends it back as-is, with nothing stored on the server. All its providers use one API shape, so no per-model check is needed.", "highlight": ["sealed"], "missing": [] }
+    }
+  },
+
+  "streaming-json-repair": {
+    "simple": {
+      "oneLiner": "Reading half-finished or slightly broken tool inputs without crashing the turn.",
+      "eli5": "A friend dictates a shopping list over a bad phone line. You write down what you can, fix obvious slips, and only shop once the list is finished.",
+      "plain": "When a model calls a tool, its inputs arrive as JSON, a text format for data, in small pieces. Until the last piece arrives, the text is not valid JSON, but the screen still wants a live preview. Models also make small mistakes, like an invalid backslash or a raw line break inside a string. A strict parser, the code that reads JSON, would crash the whole turn. So pi treats the model's JSON as untrusted: it repairs common slips, parses partial text for the preview, never throws mid-stream, and throws away its scratch buffers when done.",
+      "terms": [
+        { "term": "JSON", "meaning": "A common text format for structured data, with braces, quotes and commas." },
+        { "term": "Parser", "meaning": "Code that reads text and turns it into data the program can use." },
+        { "term": "Escape", "meaning": "A backslash code inside a string, like a backslash and n for a new line." }
+      ]
+    },
+    "zones": [
+      { "id": "cloud", "label": "AI provider", "from": [5, 0], "to": [6, 4], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "model", "prop": "model", "label": "Model", "at": [6, 2], "note": "Writes the tool call's inputs piece by piece." },
+      { "id": "pieces", "prop": "queue", "label": "JSON pieces", "at": [4, 1], "level": 0.4, "note": "The incoming fragments of the tool inputs." },
+      { "id": "harness", "prop": "harness", "label": "Tolerant parser", "at": [2, 2], "note": "Repairs slips and reads partial JSON without ever throwing." },
+      { "id": "preview", "prop": "screen", "label": "Live preview", "at": [2, 0], "note": "Shows the tool call as it is being written." },
+      { "id": "tool", "prop": "search", "label": "Search tool", "at": [0, 3], "note": "The tool that runs once the inputs are complete." },
+      { "id": "scratch", "prop": "trash", "label": "Scratch buffer", "at": [3, 4], "note": "Half-built text kept only while streaming." },
+      { "id": "alarm", "prop": "alarm", "label": "Turn crashed", "at": [0, 1], "note": "A strict parser blowing up the whole turn." }
+    ],
+    "flows": [
+      { "id": "stream", "from": "model", "to": "pieces", "label": "pieces", "kind": "data" },
+      { "id": "parse", "from": "pieces", "to": "harness", "label": "partial JSON", "kind": "data" },
+      { "id": "show", "from": "harness", "to": "preview", "label": "preview", "kind": "data" },
+      { "id": "clean", "from": "harness", "to": "scratch", "label": "drop scratch", "kind": "data" },
+      { "id": "run", "from": "harness", "to": "tool", "label": "final inputs", "kind": "request" },
+      { "id": "crash", "from": "harness", "to": "alarm", "label": "parse error", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Pieces arrive", "text": "The model starts a search call. The inputs arrive in fragments, like an opening brace and half a word: not valid JSON yet.",
+            "show": ["model", "pieces", "harness"], "focus": ["pieces"], "flows": ["stream", "parse"], "levels": { "pieces": 0.4 } },
+          { "title": "Preview anyway", "text": "The parser reads what it can and fills in the rest, so the screen shows the call taking shape.",
+            "show": ["preview"], "focus": ["preview"], "flows": ["show"], "levels": { "pieces": 0.6 }, "states": { "preview": "busy" } },
+          { "title": "Fix a slip", "text": "The model writes a backslash and d inside a string, which strict JSON forbids. The parser repairs it instead of failing.",
+            "focus": ["harness"], "flows": ["parse"], "levels": { "pieces": 0.8 }, "states": { "harness": "busy" },
+            "say": { "actor": "harness", "text": "Fixed one bad escape" } },
+          { "title": "Finish and tidy up", "text": "The last piece arrives. Scratch buffers are thrown away so they never get saved, and the complete inputs go to the tool.",
+            "show": ["tool", "scratch"], "focus": ["tool"], "flows": ["clean", "run"], "levels": { "pieces": 0 }, "states": { "tool": "ok", "preview": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "When it breaks", "kind": "failure",
+        "steps": [
+          { "title": "Same small slip", "text": "The model writes the same invalid backslash inside its tool inputs.",
+            "show": ["model", "pieces", "harness"], "focus": ["pieces"], "flows": ["stream", "parse"], "levels": { "pieces": 0.8 } },
+          { "title": "Strict parser throws", "text": "A strict parser inside the provider's library refuses the text and throws an error.",
+            "show": ["alarm"], "focus": ["alarm"], "flows": ["crash"], "states": { "harness": "bad", "alarm": "bad" } },
+          { "title": "Whole turn lost", "text": "Not one tool call but the entire turn dies, and the model never gets a chance to correct itself.",
+            "focus": ["harness"], "states": { "harness": "bad", "alarm": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi re-parses on every piece in all provider adapters: repair, then partial parse, then an empty object, never throwing. It decodes the stream itself to skip the library's strict parser.", "highlight": ["harness", "preview"], "missing": [] }
+    }
+  },
+
+  "structured-classifier-api": {
+    "simple": {
+      "oneLiner": "Ask a model a multiple-choice question and get a typed answer with a confidence.",
+      "eli5": "Instead of asking a friend to write an essay about whether it will rain, you hand them a card with yes or no boxes and ask how sure they are.",
+      "plain": "Harnesses often need quick decisions: is this task hard, is this command risky, which model should handle this? Asking in chat gives free text that then has to be parsed, and parsing can fail. A classify operation is different from chat. You pass the state, the facts to judge, and typed questions: pick one option, give a score, or answer yes or no. You get back answers with confidence. The backend can be a dedicated decision model, or a normal model whose odds for each one-word label are read directly.",
+      "terms": [
+        { "term": "Classify", "meaning": "Put something into one of a few fixed categories." },
+        { "term": "Confidence", "meaning": "How sure the model is about its answer, from 0 to 100 percent." },
+        { "term": "Log-probabilities", "meaning": "The model's internal odds for each possible next word." }
+      ]
+    },
+    "zones": [
+      { "id": "cloud", "label": "Models", "from": [5, 0], "to": [6, 4], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "questions", "prop": "checklist", "label": "Questions", "at": [0, 0], "note": "Typed questions: one choice, a score, or yes or no." },
+      { "id": "state", "prop": "file", "label": "Task details", "at": [0, 4], "note": "The facts to judge, treated as data only." },
+      { "id": "router", "prop": "router", "label": "Router", "at": [2, 2], "note": "Needs a quick verdict: is this task hard?" },
+      { "id": "decide", "prop": "model", "label": "Decision model", "at": [5, 1], "note": "A model built to answer typed questions with calibrated confidence." },
+      { "id": "local", "prop": "model", "label": "Local chat model", "at": [6, 3], "note": "A normal model whose odds for each label can be read." },
+      { "id": "chat", "prop": "message", "label": "Free-text reply", "at": [3, 4], "note": "A rambling chat answer that is hard to parse." }
+    ],
+    "flows": [
+      { "id": "q", "from": "questions", "to": "router", "label": "questions", "kind": "data" },
+      { "id": "s", "from": "state", "to": "router", "label": "details", "kind": "data" },
+      { "id": "ask", "from": "router", "to": "decide", "label": "classify", "kind": "request" },
+      { "id": "ans", "from": "decide", "to": "router", "label": "typed answer", "kind": "result" },
+      { "id": "odds", "from": "router", "to": "local", "label": "label odds", "kind": "request" },
+      { "id": "ramble", "from": "local", "to": "chat", "label": "chatty text", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "A question to settle", "text": "The router must decide if your task is hard. It gathers the task details and a yes-or-no question.",
+            "show": ["questions", "state", "router"], "focus": ["router"], "flows": ["q", "s"], "states": { "router": "busy" } },
+          { "title": "Call classify", "text": "Instead of chatting, the harness calls classify with the details and the typed question.",
+            "show": ["decide"], "focus": ["decide"], "flows": ["ask"], "states": { "decide": "busy" } },
+          { "title": "Typed answer back", "text": "The answer comes back as a value plus a confidence. No text to parse.",
+            "focus": ["router"], "flows": ["ans"], "states": { "decide": "ok", "router": "ok" },
+            "say": { "actor": "decide", "text": "Hard: yes, with high confidence" } },
+          { "title": "Or read the odds", "text": "With a local chat model, the harness reads how likely each one-word label was, instead of letting the model write.",
+            "show": ["local"], "focus": ["local"], "flows": ["odds"], "states": { "local": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Ask in chat", "kind": "failure",
+        "steps": [
+          { "title": "Ask in plain words", "text": "The router asks a chat model: is this task hard?",
+            "show": ["state", "router", "local"], "focus": ["local"], "flows": ["odds"], "states": { "local": "busy" } },
+          { "title": "A rambling reply", "text": "The model answers with a paragraph instead of yes or no.",
+            "show": ["chat"], "focus": ["chat"], "flows": ["ramble"], "states": { "chat": "bad" },
+            "say": { "actor": "chat", "text": "Well, it depends on..." } },
+          { "title": "No usable verdict", "text": "The router cannot parse a clear answer, yet the call was still billed.",
+            "focus": ["router"], "states": { "router": "bad", "chat": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi has a classify call with four backends, including dedicated decision models and label odds from a local llama.cpp model. It never throws: failures return with stop reason error, and usage is recorded first.", "highlight": ["decide", "local"], "missing": [] }
+    }
+  },
+
+  "subscription-oauth-auth": {
+    "simple": {
+      "oneLiner": "Log in with a subscription you already pay for, and keep that login fresh safely.",
+      "eli5": "A hotel gives you a key card that stops working each night. Before it expires you swap it at the desk, and only one person in your family goes to swap it at a time.",
+      "plain": "Many people pay for a plan like ChatGPT or Copilot and want to use it instead of a separate API key. OAuth is the standard way to log in through the provider's website: the harness opens your browser, you sign in, and the browser hands tokens back to a tiny server on your own computer. Tokens expire, so the harness refreshes them early. Each refresh also replaces the refresh token, so two programs refreshing at once can log each other out. Harnesses lock the saved file while refreshing and always save the new token.",
+      "terms": [
+        { "term": "OAuth", "meaning": "A standard way to log in through a provider's website and get tokens back." },
+        { "term": "Access token", "meaning": "A short-lived pass sent with each request." },
+        { "term": "Refresh token", "meaning": "A longer-lived pass used to get a new access token. Often replaced each time." }
+      ]
+    },
+    "zones": [
+      { "id": "local", "label": "Your computer", "from": [0, 0], "to": [3, 4], "tone": "local" },
+      { "id": "cloud", "label": "Provider", "from": [5, 0], "to": [6, 4], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 0], "note": "You type the login command." },
+      { "id": "browser", "prop": "screen", "label": "Browser", "at": [2, 0], "note": "Shows the provider's sign-in page." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [3, 2], "note": "Runs a tiny local server to catch the login reply, then manages tokens." },
+      { "id": "saved", "prop": "database", "label": "Saved login", "at": [0, 3], "note": "The file holding your tokens." },
+      { "id": "lock", "prop": "lock", "label": "File lock", "at": [2, 4], "note": "Lets only one program refresh the tokens at a time." },
+      { "id": "second", "prop": "terminal", "label": "Second session", "at": [1, 2], "note": "Another copy of the harness running in a second window." },
+      { "id": "timer", "prop": "clock", "label": "Token expiry", "at": [4, 4], "level": 0.2, "note": "How close the access token is to expiring." },
+      { "id": "provider", "prop": "provider", "label": "ChatGPT account", "at": [6, 1], "note": "The provider where your subscription lives." }
+    ],
+    "flows": [
+      { "id": "open", "from": "you", "to": "browser", "label": "sign in", "kind": "request" },
+      { "id": "auth", "from": "browser", "to": "provider", "label": "log in", "kind": "request" },
+      { "id": "back", "from": "provider", "to": "harness", "label": "tokens", "kind": "result" },
+      { "id": "save", "from": "harness", "to": "saved", "label": "save", "kind": "data" },
+      { "id": "hold", "from": "harness", "to": "lock", "label": "lock", "kind": "control" },
+      { "id": "refresh", "from": "harness", "to": "provider", "label": "refresh", "kind": "request" },
+      { "id": "refresh2", "from": "second", "to": "provider", "label": "refresh too", "kind": "request" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Start the login", "text": "You type the login command. The harness opens your browser on the provider's sign-in page.",
+            "show": ["you", "browser", "harness"], "focus": ["you"], "flows": ["open"] },
+          { "title": "Sign in", "text": "You log in with the subscription you already pay for.",
+            "show": ["provider"], "focus": ["provider"], "flows": ["auth"], "states": { "provider": "busy" } },
+          { "title": "Caught at home", "text": "The provider sends the browser back to a tiny server the harness runs on your computer, carrying tokens. With no browser, a device code works instead.",
+            "focus": ["harness"], "flows": ["back"], "states": { "harness": "ok", "provider": "ok" } },
+          { "title": "Save the tokens", "text": "The tokens are written to your saved login file.",
+            "show": ["saved"], "focus": ["saved"], "flows": ["save"], "states": { "saved": "ok" } },
+          { "title": "Refresh early, locked", "text": "With under 5 minutes left, the harness locks the file, re-reads it, refreshes, saves the new tokens, then unlocks.",
+            "show": ["lock", "timer"], "focus": ["lock", "timer"], "flows": ["hold", "refresh", "save"], "levels": { "timer": 0.95 }, "states": { "lock": "closed", "saved": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "When it breaks", "kind": "failure",
+        "steps": [
+          { "title": "Two sessions, one login", "text": "You have two harness windows open. Both see the token is about to expire.",
+            "show": ["harness", "second", "saved", "provider", "timer"], "focus": ["harness", "second"], "levels": { "timer": 0.95 } },
+          { "title": "Both refresh at once", "text": "With no lock, both send the same refresh token. The first refresh replaces it with a new one.",
+            "focus": ["provider"], "flows": ["refresh", "refresh2"], "levels": { "timer": 0.95 }, "states": { "provider": "busy" } },
+          { "title": "One is logged out", "text": "The second refresh uses a token that no longer works. That session is logged out, and may save a broken login.",
+            "focus": ["second"], "states": { "second": "bad", "saved": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi supports many subscriptions. It refreshes with 5 minutes left, under a file lock with a re-check, and once a refresh starts it always finishes and saves, even if you cancel.", "highlight": ["lock", "timer"], "missing": [] },
+      "opencode": { "note": "opencode has built-in logins for ChatGPT, Copilot, GitLab and xAI. Claude subscription login was removed after a legal request.", "highlight": ["browser"], "missing": [] },
+      "codex": { "note": "codex logs in on port 1455, with 1457 as backup, or by device code. It refreshes 5 minutes before expiry and recovers after a rejected token by re-reading storage; no file lock was found.", "highlight": ["harness", "saved"], "missing": ["lock"] }
+    },
+    "numbers": [
+      { "label": "Refresh before expiry", "unit": "minutes", "values": { "pi": 5, "opencode": 5, "codex": 5 },
+        "note": "How much validity must remain before the token is refreshed early." },
+      { "label": "ChatGPT login port", "unit": "port", "values": { "pi": 1455, "opencode": 1455, "codex": 1455 },
+        "note": "The local port the browser returns to after ChatGPT sign-in." },
+      { "label": "Device code time limit", "unit": "minutes", "values": { "pi": 15, "codex": 15 },
+        "note": "How long you have to enter a device code before login gives up." }
+    ]
+  },
+
+  "subscription-usage-limits": {
+    "simple": {
+      "oneLiner": "Track how much of your plan you have used, and stop clearly when it runs out.",
+      "eli5": "A phone plan shows how much data is left and when it renews. When it runs out, redialling over and over does not help; you wait until renewal.",
+      "plain": "Subscription plans give you a usage window: a share of use that refills over time, sometimes with extra credits. The provider reports how much is used and when it resets, in response headers or stream events. codex reads these and shows them, so you or a long-running loop can pace the work. When the limit is reached, retrying is useless: waiting a few seconds will not refill a plan. So codex ends with a clear error saying which limit hit and when it resets. Codes, not the HTTP status, separate slow down from come back later.",
+      "terms": [
+        { "term": "Usage window", "meaning": "A period over which your plan allows a certain amount of use before it refills." },
+        { "term": "Rate limit", "meaning": "A short-term brake: too many requests too fast. Waiting briefly fixes it." },
+        { "term": "Quota", "meaning": "Your total allowance. When it is used up, only a reset or more credit helps." }
+      ]
+    },
+    "zones": [
+      { "id": "cloud", "label": "OpenAI", "from": [5, 0], "to": [6, 4], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "codex", "prop": "harness", "label": "codex", "at": [1, 2], "note": "Reads usage reports on every response." },
+      { "id": "meter", "prop": "budget", "label": "Plan usage", "at": [3, 0], "level": 0.4, "note": "How much of your current window is used." },
+      { "id": "screen", "prop": "screen", "label": "Status line", "at": [0, 0], "note": "Where codex shows your usage." },
+      { "id": "reset", "prop": "clock", "label": "Reset time", "at": [3, 4], "level": 0.3, "note": "When your window refills." },
+      { "id": "provider", "prop": "provider", "label": "Provider", "at": [6, 2], "note": "Reports usage and enforces your plan's limits." },
+      { "id": "alarm", "prop": "alarm", "label": "Wasted retries", "at": [0, 4], "note": "Retrying a limit that cannot refill for hours." }
+    ],
+    "flows": [
+      { "id": "req", "from": "codex", "to": "provider", "label": "request", "kind": "request" },
+      { "id": "hdr", "from": "provider", "to": "codex", "label": "usage report", "kind": "result" },
+      { "id": "show", "from": "codex", "to": "meter", "label": "used %", "kind": "data" },
+      { "id": "status", "from": "meter", "to": "screen", "label": "display", "kind": "data" },
+      { "id": "limit", "from": "provider", "to": "codex", "label": "limit reached", "kind": "error" },
+      { "id": "when", "from": "codex", "to": "reset", "label": "resets at", "kind": "data" },
+      { "id": "spin", "from": "codex", "to": "alarm", "label": "retry again", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Each reply reports usage", "text": "Every response carries a usage report: how much of your window is used, and when it resets.",
+            "show": ["codex", "provider"], "focus": ["provider"], "flows": ["req", "hdr"] },
+          { "title": "Show the meter", "text": "codex shows the percentage, so you, or an automatic loop, can pace the work.",
+            "show": ["meter", "screen"], "focus": ["meter"], "flows": ["show", "status"], "levels": { "meter": 0.4 } },
+          { "title": "Nearly out", "text": "After a long session, the meter is almost full. You can see it coming.",
+            "focus": ["meter"], "flows": ["req", "hdr", "show"], "levels": { "meter": 0.95 }, "states": { "meter": "busy" } },
+          { "title": "Stop with a reason", "text": "The provider says the limit is reached. codex does not retry; it ends the turn with a message naming the limit and when it resets.",
+            "show": ["reset"], "focus": ["reset"], "flows": ["limit", "when"], "levels": { "meter": 1, "reset": 0.3 }, "states": { "meter": "bad", "reset": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Retry blindly", "kind": "failure",
+        "steps": [
+          { "title": "Limit reached", "text": "Your plan's limit is hit. The error looks like a common too-many-requests error.",
+            "show": ["codex", "provider", "meter"], "focus": ["provider"], "flows": ["limit"], "levels": { "meter": 1 }, "states": { "meter": "bad" } },
+          { "title": "Treated as a short wait", "text": "A naive harness thinks it is a short slowdown and retries, again and again.",
+            "show": ["alarm"], "focus": ["alarm"], "flows": ["req", "spin"], "levels": { "meter": 1 }, "states": { "alarm": "busy" } },
+          { "title": "Time lost, reason hidden", "text": "Nothing refills for hours. You wait on retries that cannot work, and never learn when access returns.",
+            "focus": ["alarm"], "levels": { "meter": 1 }, "states": { "alarm": "bad", "codex": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "codex": { "note": "codex reads usage headers for every limit family, plus a stream event over WebSocket. Limit reached and quota exhausted become final errors that carry the plan, window and reset time.", "highlight": ["meter", "reset"], "missing": [] }
+    }
+  },
+
+  "thinking-level-abstraction": {
+    "simple": {
+      "oneLiner": "One simple thinking dial that the harness translates into each provider's own setting.",
+      "eli5": "Your TV remote has one volume button, but every TV inside works differently. The remote translates your button press for whichever TV you point it at.",
+      "plain": "Many models can think before answering, and more thinking costs more time and tokens. Every provider controls this differently: an effort word like high, an exact token budget, an on-off switch, or something else. Hard-coded lists of model names go stale with every release. So the harness offers one neutral scale, from off to max, and a map per model says how each level is spelled for that model. Unsupported levels move to the nearest supported one. When thinking and the answer share one token limit, room is kept for the answer.",
+      "terms": [
+        { "term": "Thinking level", "meaning": "How much the model reasons before answering: off, low, medium, high and so on." },
+        { "term": "Token budget", "meaning": "A fixed number of tokens the model may spend on thinking." },
+        { "term": "Clamp", "meaning": "Move a value to the nearest one that is allowed." }
+      ]
+    },
+    "zones": [
+      { "id": "cloud", "label": "AI providers", "from": [5, 0], "to": [6, 4], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 2], "note": "You pick one thinking level: high." },
+      { "id": "map", "prop": "checklist", "label": "Level map", "at": [2, 0], "note": "For each model: how each level is spelled, or that it is not supported." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [2, 2], "note": "Translates your level into the model's own setting." },
+      { "id": "cap", "prop": "budget", "label": "Output tokens", "at": [3, 4], "level": 0.5, "note": "Tokens shared by thinking and the answer." },
+      { "id": "oai", "prop": "provider", "label": "OpenAI", "at": [5, 0], "note": "Takes an effort word like high." },
+      { "id": "ant", "prop": "provider", "label": "Claude", "at": [6, 2], "note": "In budget mode, takes an exact number of thinking tokens." },
+      { "id": "gem", "prop": "provider", "label": "Limited model", "at": [5, 4], "note": "A model that does not offer every level." }
+    ],
+    "flows": [
+      { "id": "pick", "from": "you", "to": "harness", "label": "high", "kind": "request" },
+      { "id": "look", "from": "map", "to": "harness", "label": "how to say it", "kind": "data" },
+      { "id": "to-oai", "from": "harness", "to": "oai", "label": "effort: high", "kind": "request" },
+      { "id": "to-ant", "from": "harness", "to": "ant", "label": "budget in tokens", "kind": "request" },
+      { "id": "to-gem", "from": "harness", "to": "gem", "label": "nearest level", "kind": "request" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Pick one level", "text": "You set thinking to high. You do not need to know how any provider spells it.",
+            "show": ["you", "harness"], "focus": ["you"], "flows": ["pick"] },
+          { "title": "Look up this model", "text": "The harness checks the level map: does this model take an effort word, a token budget, or an on-off switch?",
+            "show": ["map"], "focus": ["map"], "flows": ["look"], "states": { "harness": "busy" } },
+          { "title": "An effort word", "text": "For an OpenAI model, high is sent as an effort setting of high.",
+            "show": ["oai"], "focus": ["oai"], "flows": ["to-oai"], "states": { "oai": "ok" } },
+          { "title": "A token budget", "text": "For Claude in budget mode, high becomes 16,384 thinking tokens, and at least 1,024 tokens are always kept for the answer.",
+            "show": ["ant", "cap"], "focus": ["ant", "cap"], "flows": ["to-ant"], "levels": { "cap": 0.5 }, "states": { "ant": "ok" } },
+          { "title": "Not offered? Clamp", "text": "If a model has no high level, the harness moves to the nearest level that model supports instead of failing.",
+            "show": ["gem"], "focus": ["gem"], "flows": ["to-gem"], "states": { "gem": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "When it breaks", "kind": "failure",
+        "steps": [
+          { "title": "No room kept", "text": "The thinking budget is set as large as the whole output limit, with nothing kept back for the answer.",
+            "show": ["harness", "ant", "cap"], "focus": ["cap"], "flows": ["to-ant"], "levels": { "cap": 0.1 } },
+          { "title": "Thinking fills it all", "text": "A hard question makes the model think and think until every token is used.",
+            "focus": ["ant"], "levels": { "cap": 1 }, "states": { "ant": "busy" } },
+          { "title": "No answer", "text": "The turn ends with long thinking and an empty answer. You paid for tokens and got nothing to read.",
+            "focus": ["cap"], "levels": { "cap": 1 }, "states": { "ant": "bad", "cap": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi uses a neutral scale from off to max with a per-model map from its catalog. It clamps to the nearest level, sends an explicit off where allowed, and keeps 1,024 tokens for the answer.", "highlight": ["map", "cap"], "missing": [] },
+      "opencode": { "note": "opencode generates named variants per model, like high and max, that you choose; there is no default. Side calls skip your variant and use the lowest effort.", "highlight": ["map"], "missing": [] },
+      "codex": { "note": "codex uses the vendor's own effort words, with each model's supported levels from the remote catalog and medium as default. It sends no output limit, so no answer room is reserved.", "highlight": ["oai"], "missing": ["cap"] }
+    },
+    "numbers": [
+      { "label": "Budget for high thinking", "unit": "tokens", "values": { "pi": 16384, "opencode": 16000 },
+        "note": "Thinking tokens sent for the high level on budget-style providers." }
+    ]
+  },
+
+  "tool-call-id-normalization": {
+    "simple": {
+      "oneLiner": "Rewriting tool-call name tags so a new provider accepts them, without losing which answer goes with which call.",
+      "eli5": "Coat-check tickets from one theatre do not fit another theatre's system. You print new tickets, but each coat and its ticket must still match.",
+      "plain": "Every tool call has an id, a name tag that links the call to its result. Providers have strict and different rules for these tags: OpenAI's can be hundreds of characters with a bar symbol, Anthropic allows at most 64 letters, digits, dashes and underscores, and Mistral wants exactly 9 letters or digits. When you switch providers mid-session, old ids break the rules. The harness rewrites them, using a short hash, a fingerprint of the full id, when they are too long, and gives each result the same new id so pairs stay matched.",
+      "terms": [
+        { "term": "Tool-call id", "meaning": "A name tag linking one tool call to its result." },
+        { "term": "Hash", "meaning": "A short fingerprint made from longer text. Different text almost always gives a different fingerprint." }
+      ]
+    },
+    "zones": [
+      { "id": "local", "label": "Saved history", "from": [0, 0], "to": [1, 4], "tone": "local" },
+      { "id": "cloud", "label": "New provider", "from": [5, 0], "to": [6, 4], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "call", "prop": "message", "label": "Tool call", "at": [0, 0], "note": "A call made earlier by an OpenAI model, with a very long id." },
+      { "id": "result", "prop": "file", "label": "Tool result", "at": [0, 4], "note": "The answer to that call, tagged with the same long id." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [2, 2], "note": "Rewrites ids to fit the target provider's rules." },
+      { "id": "idmap", "prop": "checklist", "label": "Id map", "at": [3, 0], "note": "Remembers each old id and its new one." },
+      { "id": "provider", "prop": "provider", "label": "Anthropic", "at": [6, 2], "note": "Accepts only short ids from a small set of characters." },
+      { "id": "alarm", "prop": "alarm", "label": "Ids collide", "at": [4, 4], "note": "Two different calls ending up with the same id." }
+    ],
+    "flows": [
+      { "id": "c", "from": "call", "to": "harness", "label": "long id", "kind": "data" },
+      { "id": "r", "from": "result", "to": "harness", "label": "same long id", "kind": "data" },
+      { "id": "remember", "from": "harness", "to": "idmap", "label": "old to new", "kind": "data" },
+      { "id": "send", "from": "harness", "to": "provider", "label": "safe ids", "kind": "request" },
+      { "id": "clash", "from": "harness", "to": "alarm", "label": "duplicate id", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "A foreign name tag", "text": "Earlier, an OpenAI model made a tool call. Its id is hundreds of characters long and contains a bar symbol. The result carries the same id.",
+            "show": ["call", "result"], "focus": ["call", "result"] },
+          { "title": "Switch providers", "text": "You switch to Anthropic, which accepts only ids up to 64 letters, digits, dashes or underscores.",
+            "show": ["harness", "provider"], "focus": ["provider"], "flows": ["c"], "states": { "harness": "busy" } },
+          { "title": "Make a safe id", "text": "The harness removes bad characters. If it is still too long, it keeps a short start plus a hash, so different ids stay different.",
+            "focus": ["harness"], "flows": ["c"], "states": { "harness": "busy", "call": "ok" } },
+          { "title": "Keep the pair", "text": "The new id goes in the map, and the matching result gets the same new id. Call and result still belong together.",
+            "show": ["idmap"], "focus": ["idmap", "result"], "flows": ["r", "remember"], "states": { "idmap": "ok", "result": "ok" } },
+          { "title": "Accepted", "text": "The request goes out with ids the provider accepts, and every result still points at its call.",
+            "focus": ["provider"], "flows": ["send"], "states": { "provider": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "When it breaks", "kind": "failure",
+        "steps": [
+          { "title": "Two long ids", "text": "Two tool calls have long ids that start with the same characters and differ only near the end.",
+            "show": ["call", "result", "harness", "provider"], "focus": ["call"], "flows": ["c", "r"] },
+          { "title": "Just cut them", "text": "An early fix cut every id to the allowed length. Both ids lose the part that made them different.",
+            "focus": ["harness"], "states": { "harness": "bad" } },
+          { "title": "Results mixed up", "text": "Now two calls share one id. The provider rejects the request, or results get paired with the wrong call.",
+            "show": ["alarm"], "focus": ["alarm"], "flows": ["clash"], "states": { "alarm": "bad", "provider": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "Each pi adapter has its own rule: Anthropic up to 64 characters, chat-style APIs up to 40 with a hash, Mistral a 9-character hash. Rewrites apply only when the model changed, with one shared id map.", "highlight": ["harness", "idmap"], "missing": [] },
+      "opencode": { "note": "opencode scrubs Claude ids to allowed characters and cuts or pads Mistral ids to 9 characters without hashing. Its newer path makes up ids for Gemini calls.", "highlight": ["harness"], "missing": [] }
+    }
+  },
+
+  "tool-schema-lowering": {
+    "simple": {
+      "oneLiner": "Rewriting each tool's input description into the simpler form a given provider understands.",
+      "eli5": "You translate a recipe for a cook who only knows basic words. You swap fancy terms for simple ones, and you never make up an ingredient that was not there.",
+      "plain": "Every tool comes with a schema: a description of the inputs it takes. Providers accept different versions of the schema language: Gemini understands one subset, OpenAI another. Tools from plugins and MCP servers, which connect outside tools, bring schemas the harness cannot fix at the source. One unsupported keyword can make every request fail. So before sending tools, the harness lowers each schema into the subset that provider accepts. When unsure, it widens a field to allow anything rather than invent a rule, and it shrinks huge schemas that would waste tokens.",
+      "terms": [
+        { "term": "Schema", "meaning": "A description of a tool's inputs: names, types and rules." },
+        { "term": "MCP server", "meaning": "An outside program that offers extra tools to the agent through a shared standard." },
+        { "term": "Lowering", "meaning": "Rewriting something into a simpler form a target can accept." }
+      ]
+    },
+    "zones": [
+      { "id": "cloud", "label": "AI provider", "from": [5, 0], "to": [6, 4], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "mcp", "prop": "plugin", "label": "MCP server", "at": [0, 1], "note": "An outside program offering a tool with a rich, complicated schema." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [2, 2], "note": "Rewrites the schema for the provider about to receive it." },
+      { "id": "safe", "prop": "checklist", "label": "Simplified schema", "at": [4, 0], "note": "The schema in the subset this provider accepts." },
+      { "id": "shrink", "prop": "compressor", "label": "Size trimmer", "at": [2, 4], "note": "Trims huge schemas so they do not eat tokens on every request." },
+      { "id": "provider", "prop": "provider", "label": "Gemini", "at": [6, 2], "note": "Accepts only part of the schema language." },
+      { "id": "alarm", "prop": "alarm", "label": "Wrong argument", "at": [5, 4], "note": "A tool call shaped by a rule that was never really there." }
+    ],
+    "flows": [
+      { "id": "bring", "from": "mcp", "to": "harness", "label": "tool schema", "kind": "data" },
+      { "id": "lower", "from": "harness", "to": "safe", "label": "rewrite", "kind": "data" },
+      { "id": "trim", "from": "harness", "to": "shrink", "label": "too big", "kind": "data" },
+      { "id": "send", "from": "safe", "to": "provider", "label": "tools", "kind": "request" },
+      { "id": "wrong", "from": "provider", "to": "alarm", "label": "bad call", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "A tool arrives", "text": "An MCP server offers a tool whose schema uses rules this provider does not understand.",
+            "show": ["mcp", "harness"], "focus": ["mcp"], "flows": ["bring"] },
+          { "title": "Rewrite for Gemini", "text": "Right before sending, the harness rewrites the schema into Gemini's subset: unsupported keywords dropped, types reshaped.",
+            "show": ["safe", "provider"], "focus": ["safe"], "flows": ["lower"], "states": { "harness": "busy" } },
+          { "title": "Widen, never narrow", "text": "A part it cannot express becomes allow anything, never a made-up specific type.",
+            "focus": ["harness"], "states": { "harness": "busy", "safe": "ok" } },
+          { "title": "Trim the giant", "text": "A huge schema would cost thousands of tokens on every request, so long descriptions and deep parts are trimmed to a size budget.",
+            "show": ["shrink"], "focus": ["shrink"], "flows": ["trim"], "states": { "shrink": "ok", "safe": "ok" } },
+          { "title": "Accepted", "text": "The provider accepts the tool list and the model can use the tool.",
+            "focus": ["provider"], "flows": ["send"], "states": { "provider": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Invented rule", "kind": "failure",
+        "steps": [
+          { "title": "An unknown part", "text": "One field in the tool's schema has no type the rewriter understands.",
+            "show": ["mcp", "harness", "safe", "provider"], "focus": ["mcp"], "flows": ["bring"] },
+          { "title": "Filled with a guess", "text": "A naive rewriter fills the gap with a concrete type, like text, inventing a rule the tool never had.",
+            "focus": ["safe"], "flows": ["lower"], "states": { "safe": "bad" } },
+          { "title": "Model obeys the guess", "text": "The model follows the invented rule and sends text where the tool needed something else. The call fails.",
+            "show": ["alarm"], "focus": ["alarm"], "flows": ["send", "wrong"], "states": { "alarm": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "opencode": { "note": "opencode rewrites schemas on every request for each provider family. Its OpenAI rules are ported from codex, with separate fixes for Gemini and Moonshot, and strict mode stays off.", "highlight": ["harness", "safe"], "missing": [] },
+      "pi": { "note": "pi strips unsupported top-level fields only on its older Google path. Elsewhere it relies on its strict-schema rewrite.", "highlight": ["safe"], "missing": [] },
+      "codex": { "note": "codex cleans schemas into a supported subset, widens unknown parts, drops number and length bounds, and trims schemas over 5,000 bytes in several lossy passes.", "highlight": ["shrink"], "missing": [] }
+    }
+  },
+
+  "transcript-replay-repair": {
+    "simple": {
+      "oneLiner": "Patching up a messy history, like an interrupted tool call, before sending it to the model again.",
+      "eli5": "If a phone call cut off mid-question, you note 'no answer given' before calling back, so the other person is not confused.",
+      "plain": "Every request resends the conversation history. Providers have strict rules about it: every tool call must be followed by its result, and nothing may sit between a call and its result. Interruptions break these rules: you press Esc while a tool runs, a request fails midway, or an old session file has missing fields. So right before each request, the harness repairs a copy: it adds a stand-in error result for any call without one, skips turns that failed or were aborted, and moves stray messages after the result. The saved history stays untouched.",
+      "terms": [
+        { "term": "Tool result", "meaning": "The answer a tool sends back after the model calls it." },
+        { "term": "Orphaned call", "meaning": "A tool call left without a result, usually because of an interruption." }
+      ]
+    },
+    "zones": [
+      { "id": "local", "label": "Your computer", "from": [0, 0], "to": [3, 4], "tone": "local" },
+      { "id": "cloud", "label": "AI provider", "from": [5, 0], "to": [6, 4], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 0], "note": "You press Esc while a tool is running." },
+      { "id": "log", "prop": "log", "label": "Saved history", "at": [0, 2], "note": "The raw record of the session, never edited by the repair." },
+      { "id": "orphan", "prop": "message", "label": "Call, no result", "at": [1, 4], "note": "A tool call that never got its result." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [2, 2], "note": "Repairs a copy of the history before each request." },
+      { "id": "stand", "prop": "file", "label": "Stand-in result", "at": [3, 4], "note": "An error result saying no result was provided." },
+      { "id": "skip", "prop": "trash", "label": "Failed turn", "at": [3, 0], "note": "A turn that errored or was aborted, left out of the copy." },
+      { "id": "provider", "prop": "provider", "label": "Provider", "at": [6, 2], "note": "Rejects history that breaks its rules." },
+      { "id": "alarm", "prop": "alarm", "label": "400 error", "at": [5, 4], "note": "The provider refusing the request." }
+    ],
+    "flows": [
+      { "id": "esc", "from": "you", "to": "log", "label": "Esc", "kind": "control" },
+      { "id": "read", "from": "log", "to": "harness", "label": "history copy", "kind": "data" },
+      { "id": "patch", "from": "harness", "to": "stand", "label": "add result", "kind": "data" },
+      { "id": "drop", "from": "harness", "to": "skip", "label": "leave out", "kind": "data" },
+      { "id": "send", "from": "harness", "to": "provider", "label": "repaired copy", "kind": "request" },
+      { "id": "reject", "from": "provider", "to": "alarm", "label": "rejected", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "You interrupt", "text": "A tool is running when you press Esc. The history now has a tool call with no result.",
+            "show": ["you", "log", "orphan"], "focus": ["orphan"], "flows": ["esc"], "states": { "orphan": "bad" } },
+          { "title": "Copy the history", "text": "You send a new message. The harness takes a copy of the history to build the request.",
+            "show": ["harness"], "focus": ["harness"], "flows": ["read"], "states": { "harness": "busy", "orphan": "bad" } },
+          { "title": "Add a stand-in", "text": "Every provider needs a result after each call. The harness adds one, marked as an error: no result was provided.",
+            "show": ["stand"], "focus": ["stand"], "flows": ["patch"], "states": { "stand": "ok", "orphan": "ok" } },
+          { "title": "Skip broken turns", "text": "Turns that errored or were aborted are left out. A message that landed between a call and its result is moved after it.",
+            "show": ["skip"], "focus": ["skip"], "flows": ["drop"], "states": { "stand": "ok" } },
+          { "title": "Accepted", "text": "The provider accepts the repaired copy. The saved history on disk is exactly as it was.",
+            "show": ["provider"], "focus": ["provider", "log"], "flows": ["send"], "states": { "provider": "ok", "log": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Sent as-is", "kind": "failure",
+        "steps": [
+          { "title": "Same interruption", "text": "You press Esc during a tool. A call without a result sits in the history.",
+            "show": ["you", "log", "orphan", "harness", "provider"], "focus": ["orphan"], "flows": ["esc"], "states": { "orphan": "bad" } },
+          { "title": "No repair", "text": "The harness sends the history exactly as saved.",
+            "focus": ["harness"], "flows": ["read", "send"], "states": { "orphan": "bad" } },
+          { "title": "Stuck session", "text": "The provider rejects the request because a call has no result. Every new message fails the same way.",
+            "show": ["alarm"], "focus": ["alarm"], "flows": ["reject"], "states": { "provider": "bad", "alarm": "bad" } }
+        ]
+      },
+      {
+        "id": "delete", "title": "Delete the call", "kind": "failure",
+        "steps": [
+          { "title": "Remove the orphan", "text": "One early fix deleted the call without a result instead of adding a stand-in.",
+            "show": ["log", "orphan", "harness", "provider"], "focus": ["orphan"], "flows": ["read"], "states": { "orphan": "off" } },
+          { "title": "Sealed thinking breaks", "text": "The model's signed reasoning described that call. With the call gone, the seal no longer matches.",
+            "focus": ["harness"], "flows": ["send"], "states": { "harness": "bad" } },
+          { "title": "Rejected anyway", "text": "The provider rejects the altered history. Adding a stand-in result keeps everything intact.",
+            "show": ["alarm"], "focus": ["alarm"], "flows": ["reject"], "states": { "alarm": "bad", "provider": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi repairs in one shared pass on every request: a 'No result provided' stand-in, errored and aborted turns skipped, and system messages held until results are in.", "highlight": ["stand", "skip"], "missing": [] },
+      "opencode": { "note": "opencode skips errored turns and closes dangling calls when building messages. Its newer path marks interrupted tools as failed in storage before the next step.", "highlight": ["skip"], "missing": [] },
+      "codex": { "note": "codex repairs a copy before each prompt: an aborted output right after each orphaned call with a stable id, orphan results removed, and an aborted-turn marker the model can see.", "highlight": ["stand"], "missing": [] }
+    }
+  },
+
+  "unicode-sanitization": {
+    "simple": {
+      "oneLiner": "Removing broken half-characters from text before it is sent, so the request does not fail.",
+      "eli5": "If you tear a sticker in half, the scanner cannot read the half-sticker. You peel off the torn piece before scanning the page.",
+      "plain": "Some characters, like many emoji, are stored as two linked halves called a surrogate pair. If text is cut in the wrong place, for example when long tool output is trimmed, one half is left alone. Many provider APIs reject JSON containing such a lone half, or it fails to encode at all. Because that text is now in the history, every later turn fails too. So the harness cleans all text right before sending: it removes or replaces lone halves and keeps complete characters.",
+      "terms": [
+        { "term": "Surrogate pair", "meaning": "Two linked codes that together store one character, such as an emoji." },
+        { "term": "Lone surrogate", "meaning": "Half of a surrogate pair left on its own, which is not a valid character." }
+      ]
+    },
+    "zones": [
+      { "id": "local", "label": "Your computer", "from": [0, 0], "to": [3, 4], "tone": "local" },
+      { "id": "cloud", "label": "AI provider", "from": [5, 0], "to": [6, 4], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "tool", "prop": "tool", "label": "Read tool", "at": [0, 1], "note": "Returns a long file full of text and emoji." },
+      { "id": "cut", "prop": "compressor", "label": "Cut to size", "at": [2, 0], "note": "Trims long output so it fits." },
+      { "id": "text", "prop": "file", "label": "Tool output", "at": [2, 2], "note": "The trimmed text. The cut landed in the middle of an emoji." },
+      { "id": "history", "prop": "log", "label": "History", "at": [1, 4], "note": "Where the tool output is saved and resent every turn." },
+      { "id": "clean", "prop": "shield", "label": "Text cleaner", "at": [4, 2], "note": "Removes lone halves right before the request is sent." },
+      { "id": "provider", "prop": "provider", "label": "Provider", "at": [6, 2], "note": "Needs valid JSON text." },
+      { "id": "alarm", "prop": "alarm", "label": "Bad JSON", "at": [5, 4], "note": "The provider refusing text it cannot decode." }
+    ],
+    "flows": [
+      { "id": "out", "from": "tool", "to": "cut", "label": "long output", "kind": "data" },
+      { "id": "trim", "from": "cut", "to": "text", "label": "cut text", "kind": "data" },
+      { "id": "save", "from": "text", "to": "history", "label": "save", "kind": "data" },
+      { "id": "check", "from": "text", "to": "clean", "label": "text", "kind": "data" },
+      { "id": "send", "from": "clean", "to": "provider", "label": "clean request", "kind": "request" },
+      { "id": "raw", "from": "history", "to": "provider", "label": "broken text", "kind": "request" },
+      { "id": "reject", "from": "provider", "to": "alarm", "label": "rejected", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Long tool output", "text": "A tool reads a big file with emoji in it. The output is too long, so it gets trimmed.",
+            "show": ["tool", "cut"], "focus": ["tool"], "flows": ["out"], "states": { "cut": "busy" } },
+          { "title": "Cut mid-emoji", "text": "The cut lands between the two halves of an emoji. A lone half is left at the end of the text.",
+            "show": ["text"], "focus": ["text"], "flows": ["trim"], "states": { "text": "bad" } },
+          { "title": "Clean at the border", "text": "Right before sending, the cleaner removes the lone half or swaps it for a placeholder mark. Complete characters stay.",
+            "show": ["clean"], "focus": ["clean"], "flows": ["check"], "states": { "text": "ok", "clean": "ok" } },
+          { "title": "Request goes through", "text": "The provider gets valid text and answers normally.",
+            "show": ["provider"], "focus": ["provider"], "flows": ["send"], "states": { "provider": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "When it breaks", "kind": "failure",
+        "steps": [
+          { "title": "Same bad cut", "text": "The trimmed output ends with half an emoji, and it is saved in the history.",
+            "show": ["tool", "cut", "text", "history"], "focus": ["text"], "flows": ["out", "trim", "save"], "states": { "text": "bad" } },
+          { "title": "Sent without cleaning", "text": "The history goes to the provider as-is.",
+            "show": ["provider"], "focus": ["provider"], "flows": ["raw"], "states": { "history": "bad" } },
+          { "title": "Every turn fails", "text": "The provider cannot decode the text and rejects it. The broken half is in the history, so every next request fails too.",
+            "show": ["alarm"], "focus": ["alarm"], "flows": ["reject"], "states": { "provider": "bad", "alarm": "bad", "history": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi strips lone halves from all text in every provider converter, right at the border.", "highlight": ["clean"], "missing": [] },
+      "opencode": { "note": "opencode replaces lone halves with the standard replacement character across all text and tool results before sending.", "highlight": ["clean"], "missing": [] },
+      "codex": { "note": "codex decodes command output loosely at the source. Its strings cannot hold a lone half at all, so no cleaner is needed at the border.", "highlight": ["text"], "missing": ["clean"] }
+    }
+  },
+
+  "unified-provider-api": {
+    "simple": {
+      "oneLiner": "One common language between the agent and every AI provider, whatever format each provider speaks.",
+      "eli5": "A travel adapter lets one charger plug into sockets in any country. Your phone never needs to know which country it is in.",
+      "plain": "Every AI company has its own request format and streams its answer in its own kind of events. If the agent loop talked to each one directly, every quirk would leak into it. So the harness puts a translation layer in between. The loop makes one kind of call and receives one kind of event: start, text pieces, thinking pieces, tool calls, then done or error, with a live copy of the message so far and a common stop reason. Adapters, small translators for each provider, handle the rest.",
+      "terms": [
+        { "term": "Adapter", "meaning": "A small translator between the harness's common format and one provider's format." },
+        { "term": "Event", "meaning": "One small message in a stream, like a new piece of text." },
+        { "term": "Stop reason", "meaning": "Why the model stopped: finished, hit the limit, wants a tool, or error." }
+      ]
+    },
+    "zones": [
+      { "id": "local", "label": "Your computer", "from": [0, 0], "to": [3, 4], "tone": "local" },
+      { "id": "cloud", "label": "AI providers", "from": [5, 0], "to": [6, 4], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "loop", "prop": "agent", "label": "Agent loop", "at": [0, 2], "note": "Speaks only the common language." },
+      { "id": "events", "prop": "queue", "label": "Common events", "at": [1, 4], "level": 0.5, "note": "Start, text, thinking, tool call, done or error." },
+      { "id": "adapters", "prop": "harness", "label": "Adapters", "at": [3, 2], "note": "One translator per provider, loaded only when needed." },
+      { "id": "ant", "prop": "provider", "label": "Anthropic", "at": [6, 0], "note": "One provider with its own format." },
+      { "id": "oai", "prop": "provider", "label": "OpenAI", "at": [6, 2], "note": "Another provider with a different format." },
+      { "id": "gem", "prop": "provider", "label": "Gemini", "at": [6, 4], "note": "A third provider, different again." },
+      { "id": "alarm", "prop": "alarm", "label": "Misread stop", "at": [2, 0], "note": "The loop misunderstanding a provider-specific signal." }
+    ],
+    "flows": [
+      { "id": "ask", "from": "loop", "to": "adapters", "label": "one call", "kind": "request" },
+      { "id": "to-ant", "from": "adapters", "to": "ant", "label": "Anthropic format", "kind": "request" },
+      { "id": "from-ant", "from": "ant", "to": "adapters", "label": "its own events", "kind": "result" },
+      { "id": "to-oai", "from": "adapters", "to": "oai", "label": "OpenAI format", "kind": "request" },
+      { "id": "to-gem", "from": "adapters", "to": "gem", "label": "Gemini format", "kind": "request" },
+      { "id": "common", "from": "adapters", "to": "events", "label": "translate", "kind": "data" },
+      { "id": "read", "from": "events", "to": "loop", "label": "common events", "kind": "result" },
+      { "id": "leak", "from": "loop", "to": "alarm", "label": "unknown signal", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "One simple call", "text": "The agent loop asks for a reply with one call. It does not care which provider is behind it.",
+            "show": ["loop", "adapters"], "focus": ["loop"], "flows": ["ask"] },
+          { "title": "Translate out", "text": "The Anthropic adapter is loaded only now, and turns the request into Anthropic's format.",
+            "show": ["ant"], "focus": ["adapters"], "flows": ["to-ant"], "states": { "adapters": "busy", "ant": "busy" } },
+          { "title": "Vendor events back", "text": "Anthropic streams its answer in its own kind of events.",
+            "focus": ["ant"], "flows": ["from-ant"], "states": { "ant": "ok" } },
+          { "title": "One language in", "text": "The adapter turns them into common events with a live copy of the message so far, and maps the stop reason to a common one.",
+            "show": ["events"], "focus": ["events"], "flows": ["common", "read"], "levels": { "events": 0.6 }, "states": { "loop": "ok" } },
+          { "title": "Swap providers freely", "text": "Switch to OpenAI or Gemini and only the adapter changes. The loop's code stays the same.",
+            "show": ["oai", "gem"], "focus": ["oai", "gem"], "flows": ["to-oai", "to-gem", "read"], "states": { "oai": "ok", "gem": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Without it", "kind": "failure",
+        "steps": [
+          { "title": "Loop reads raw formats", "text": "With no common layer, the loop reads each provider's events directly and must know every quirk.",
+            "show": ["loop", "ant", "oai", "gem"], "focus": ["loop"], "states": { "loop": "busy" } },
+          { "title": "An unknown stop reason", "text": "One provider ends with a stop reason the loop has never seen.",
+            "focus": ["gem"], "states": { "gem": "busy", "loop": "busy" } },
+          { "title": "Turn goes wrong", "text": "The loop guesses what it means and gets it wrong. A common layer maps every stop reason, and turns unknown ones into errors.",
+            "show": ["alarm"], "focus": ["alarm"], "flows": ["leak"], "states": { "alarm": "bad", "loop": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi has its own typed event protocol over 10 chat APIs and 42 providers. Adapters load lazily, it parses streams itself, and unknown stop reasons become errors with the raw reason kept.", "highlight": ["adapters", "events"], "missing": [] },
+      "opencode": { "note": "opencode's older path wraps the Vercel AI SDK with one large transform layer and patched SDKs. Its newer path has its own protocols and fails loudly on unsupported routes.", "highlight": ["adapters"], "missing": [] },
+      "codex": { "note": "codex has no neutral layer. It speaks only OpenAI's Responses API, which is also its history format; other providers must offer a compatible endpoint.", "highlight": ["oai"], "missing": ["ant", "gem"] }
+    }
+  },
+
+  "usage-cost-accounting": {
+    "simple": {
+      "oneLiner": "Turning each provider's token report into clear buckets, then putting a correct price on them.",
+      "eli5": "A shop receipt lists each item once. If the cashier counted the bag of apples and every apple inside it, you would pay twice.",
+      "plain": "After each reply, the provider reports how many tokens were used, but every provider words it differently, and the numbers often overlap. Input may already include cached tokens; output may already include reasoning. Adding them naively counts some tokens twice. So the harness sorts usage into separate buckets: fresh input, output, cache reads, cache writes. Then it prices each bucket with the model's rates, including special cases: longer cache storage costs more, very long requests can cost more, and the price must match the model that really answered.",
+      "terms": [
+        { "term": "Cache read", "meaning": "Input the provider already had stored from an earlier request, usually billed cheaper." },
+        { "term": "Cache write", "meaning": "Input being stored for reuse later, sometimes billed higher." },
+        { "term": "Tier", "meaning": "A price level that applies above a size or speed threshold." }
+      ]
+    },
+    "zones": [
+      { "id": "cloud", "label": "AI provider", "from": [5, 0], "to": [6, 4], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "provider", "prop": "provider", "label": "Provider", "at": [6, 2], "note": "Reports token usage after each reply, in its own words." },
+      { "id": "report", "prop": "message", "label": "Usage report", "at": [5, 0], "note": "The raw counts, with some numbers inside others." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [3, 2], "note": "Sorts counts into separate buckets and prices them." },
+      { "id": "cached", "prop": "cache", "label": "Cached tokens", "at": [1, 0], "level": 0.6, "note": "Input reused from earlier, pulled out into its own bucket." },
+      { "id": "prices", "prop": "checklist", "label": "Price list", "at": [4, 4], "note": "The model's rates per bucket, plus tiers." },
+      { "id": "total", "prop": "budget", "label": "Message cost", "at": [0, 3], "level": 0.3, "note": "What this one reply cost." }
+    ],
+    "flows": [
+      { "id": "rep", "from": "provider", "to": "report", "label": "usage", "kind": "data" },
+      { "id": "read", "from": "report", "to": "harness", "label": "raw counts", "kind": "data" },
+      { "id": "split", "from": "harness", "to": "cached", "label": "cached part", "kind": "data" },
+      { "id": "rates", "from": "prices", "to": "harness", "label": "rates", "kind": "data" },
+      { "id": "bill", "from": "harness", "to": "total", "label": "price", "kind": "data" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Usage arrives", "text": "The reply ends with a usage report. Its input count already includes the cached tokens.",
+            "show": ["provider", "report", "harness"], "focus": ["report"], "flows": ["rep", "read"],
+            "say": { "actor": "report", "text": "Input (cached included), output" } },
+          { "title": "Split the overlap", "text": "The harness pulls the cached part out of input into its own bucket. Reasoning is noted as part of output, not added on top.",
+            "show": ["cached"], "focus": ["cached"], "flows": ["split"], "levels": { "cached": 0.6 }, "states": { "harness": "busy" } },
+          { "title": "Look up the rates", "text": "Each bucket has its own rate. Cache reads are cheaper, longer cache storage costs more, and very long requests may move to a higher tier.",
+            "show": ["prices"], "focus": ["prices"], "flows": ["rates"], "levels": { "cached": 0.6 } },
+          { "title": "Price the message", "text": "Each bucket is multiplied by its rate, using the model that really answered, and the message gets its cost.",
+            "show": ["total"], "focus": ["total"], "flows": ["bill"], "levels": { "cached": 0.6, "total": 0.3 }, "states": { "total": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Count twice", "kind": "failure",
+        "steps": [
+          { "title": "Same report", "text": "The report says input, and separately cached, where cached is already inside input.",
+            "show": ["provider", "report", "harness", "total"], "focus": ["report"], "flows": ["rep", "read"], "levels": { "total": 0.3 } },
+          { "title": "Add everything", "text": "A naive harness adds input plus cached plus output. The cached tokens are counted twice.",
+            "focus": ["harness"], "states": { "harness": "bad" }, "levels": { "total": 0.3 } },
+          { "title": "Cost too high", "text": "The recorded cost is higher than what you were really charged, and totals drift further every turn.",
+            "focus": ["total"], "flows": ["bill"], "levels": { "total": 0.8 }, "states": { "total": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi sorts usage into separate buckets, prices one-hour cache writes at twice input, applies the highest matching tier to the whole request, and prices by the model that served it.", "highlight": ["cached", "prices"], "missing": [] },
+      "opencode": { "note": "opencode normalises cache and reasoning counts and switches to a higher tier above 200,000 tokens. If the provider streams its own billed amount, that wins.", "highlight": ["prices"], "missing": [] },
+      "codex": { "note": "codex keeps no price list. Its input count includes cached tokens, and a cost estimate is fetched from the server after the turn.", "highlight": ["report"], "missing": ["prices"] }
+    },
+    "numbers": [
+      { "label": "Long-context price threshold", "unit": "tokens", "values": { "pi": 272000, "opencode": 200000 },
+        "note": "Request size above which a higher price tier applies (pi: OpenAI models)." }
+    ]
+  },
+
+  "virtual-model-router": {
+    "simple": {
+      "oneLiner": "A pretend model in the picker that hands each request to a real model behind the scenes.",
+      "eli5": "You call a help desk number. Behind it, a receptionist sends each call to the right person, and keeps you with the same person if you call back about the same thing.",
+      "plain": "Sometimes you want different models for different moments: a strong model for planning, a cheaper one for simple steps. But the agent loop, the cache and the context counting all expect one chosen model. pi solves this with a virtual model: an entry in the model picker that is not a real model. On every request, routing code from a plugin picks a real model and effort, based on why the request is happening: a new user turn, a continuation, a retry, or a side call. Its memory is saved with the session.",
+      "terms": [
+        { "term": "Virtual model", "meaning": "A model-picker entry that forwards each request to a real model." },
+        { "term": "Continuation", "meaning": "The next request in the same turn, for example after a tool result." }
+      ]
+    },
+    "zones": [
+      { "id": "local", "label": "Your computer", "from": [0, 0], "to": [2, 4], "tone": "local" },
+      { "id": "cloud", "label": "Real models", "from": [5, 0], "to": [6, 4], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "picker", "prop": "screen", "label": "Model picker", "at": [0, 0], "note": "Shows the virtual model next to real ones." },
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 2], "note": "You chat with the virtual model like any other." },
+      { "id": "router", "prop": "router", "label": "Auto model", "at": [2, 2], "note": "The virtual model. Its routing code picks a real model per request." },
+      { "id": "memory", "prop": "database", "label": "Router memory", "at": [2, 4], "note": "The router's state, saved in the session so it survives restarts and compaction." },
+      { "id": "strong", "prop": "model", "label": "Strong model", "at": [5, 1], "note": "A capable, pricier real model." },
+      { "id": "fast", "prop": "model", "label": "Fast model", "at": [6, 3], "note": "A quicker, cheaper real model." }
+    ],
+    "flows": [
+      { "id": "pick", "from": "picker", "to": "router", "label": "choose Auto", "kind": "control" },
+      { "id": "ask", "from": "you", "to": "router", "label": "your turn", "kind": "request" },
+      { "id": "to-strong", "from": "router", "to": "strong", "label": "route", "kind": "request" },
+      { "id": "to-fast", "from": "router", "to": "fast", "label": "route", "kind": "request" },
+      { "id": "save", "from": "router", "to": "memory", "label": "save state", "kind": "data" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Pick the virtual model", "text": "In the model picker you choose Auto. To the loop it looks like any other model.",
+            "show": ["picker", "router"], "focus": ["picker"], "flows": ["pick"] },
+          { "title": "A new user turn", "text": "You send a hard question. The routing code sees the reason, a new user turn, and picks the strong model.",
+            "show": ["you", "strong"], "focus": ["router"], "flows": ["ask", "to-strong"], "states": { "strong": "busy" } },
+          { "title": "Stay put to continue", "text": "After a tool runs, the next request is a continuation. It stays on the same real model, so the cache and its signed thinking still match.",
+            "focus": ["strong"], "flows": ["to-strong"], "states": { "strong": "ok" } },
+          { "title": "Remember the choice", "text": "The router's state is saved in the session, so it survives a restart or compaction.",
+            "show": ["memory"], "focus": ["memory"], "flows": ["save"], "states": { "memory": "ok" } },
+          { "title": "Next easy turn", "text": "Your next message is simple, so the routing code sends it to the fast model.",
+            "show": ["fast"], "focus": ["fast"], "flows": ["ask", "to-fast"], "states": { "fast": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Not sticky", "kind": "failure",
+        "steps": [
+          { "title": "Mid-turn switch", "text": "The strong model calls a tool. The continuation is routed to the fast model instead.",
+            "show": ["you", "router", "strong", "fast"], "focus": ["router"], "flows": ["to-strong", "to-fast"], "states": { "strong": "ok" } },
+          { "title": "Cache and seals break", "text": "The fast model has no cached copy of the conversation, and the strong model's signed thinking does not fit it.",
+            "focus": ["fast"], "states": { "fast": "bad" } },
+          { "title": "Slower and costlier", "text": "The request is slower and costs more, and may be rejected. Continuations and retries must stay with the same model.",
+            "focus": ["fast", "router"], "states": { "fast": "bad", "router": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi lets plugins register a virtual model with a route function. It receives the reason, the previous response, any failed attempt and saved state. Cache warming is skipped for routed requests.", "highlight": ["router", "memory"], "missing": [] }
+    }
+  },
+
+  "stage:model-interface": {
+    "simple": {
+      "oneLiner": "Everything the harness does to talk to many different AI providers through one door.",
+      "eli5": "A post office takes your letter, checks the address, puts on the right stamp, sends it in the right envelope, and hands you the reply in plain words.",
+      "plain": "The model interface is the border between the agent and the AI providers. Before a request leaves, the harness turns the name you typed into one real model, reads its facts from a catalog, finds the right key or login, and repairs and translates the history so this provider accepts it. It sets the thinking level and the answer length, then sends the request over a sturdy connection. When the reply streams back, adapters turn it into one common set of events, errors included, and the harness counts the tokens and prices them.",
+      "terms": [
+        { "term": "Provider", "meaning": "A company or server that runs AI models, like Anthropic or OpenAI." },
+        { "term": "Adapter", "meaning": "A small translator between the harness's common format and one provider's format." },
+        { "term": "Token", "meaning": "A small chunk of text, about three quarters of a word. Models read and bill by tokens." }
+      ]
+    },
+    "zones": [
+      { "id": "local", "label": "Your computer", "from": [0, 0], "to": [3, 4], "tone": "local" },
+      { "id": "cloud", "label": "AI provider", "from": [5, 0], "to": [6, 4], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 2], "note": "You type a short model name and a question." },
+      { "id": "catalog", "prop": "book", "label": "Model catalog", "at": [1, 0], "note": "Facts about every model: window, limits, prices, abilities." },
+      { "id": "key", "prop": "key", "label": "Credentials", "at": [0, 4], "note": "Your API key or subscription login, picked in a fixed order." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [2, 2], "note": "Builds each request and reads each reply." },
+      { "id": "history", "prop": "log", "label": "History", "at": [3, 0], "note": "The conversation so far, repaired and translated before sending." },
+      { "id": "provider", "prop": "provider", "label": "Provider", "at": [6, 2], "note": "The AI company's server." },
+      { "id": "events", "prop": "queue", "label": "Common events", "at": [4, 4], "level": 0.5, "note": "The reply translated into one shared set of events." },
+      { "id": "cost", "prop": "budget", "label": "Usage and cost", "at": [2, 4], "level": 0.2, "note": "Tokens used and what they cost." }
+    ],
+    "flows": [
+      { "id": "ask", "from": "you", "to": "harness", "label": "model + question", "kind": "request" },
+      { "id": "card", "from": "catalog", "to": "harness", "label": "model card", "kind": "data" },
+      { "id": "cred", "from": "key", "to": "harness", "label": "key", "kind": "data" },
+      { "id": "hist", "from": "history", "to": "harness", "label": "repaired copy", "kind": "data" },
+      { "id": "send", "from": "harness", "to": "provider", "label": "request", "kind": "request" },
+      { "id": "stream", "from": "provider", "to": "events", "label": "vendor events", "kind": "data" },
+      { "id": "back", "from": "events", "to": "harness", "label": "common events", "kind": "result" },
+      { "id": "bill", "from": "harness", "to": "cost", "label": "usage", "kind": "data" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Pick a model", "text": "You type a short model name. The harness turns it into one real model and reads its card from the catalog.",
+            "show": ["you", "harness", "catalog"], "focus": ["catalog"], "flows": ["ask", "card"], "states": { "harness": "busy" } },
+          { "title": "Find the key", "text": "The harness picks your credential in a fixed order and refreshes a subscription login if it is about to expire.",
+            "show": ["key"], "focus": ["key"], "flows": ["cred"], "states": { "key": "ok" } },
+          { "title": "Prepare the history", "text": "A copy of the history is repaired and translated for this provider: stand-ins for missing tool results, foreign seals dropped, ids reshaped.",
+            "show": ["history"], "focus": ["history"], "flows": ["hist"], "states": { "history": "ok" } },
+          { "title": "Set limits and send", "text": "Tool schemas are simplified, the thinking level is translated, the answer length is capped to fit, and the request goes out over a sturdy connection.",
+            "show": ["provider"], "focus": ["provider"], "flows": ["send"], "states": { "provider": "busy" } },
+          { "title": "One language back", "text": "The provider streams its own events. Adapters turn them into common events, and even a failure arrives as a final event.",
+            "show": ["events"], "focus": ["events"], "flows": ["stream", "back"], "levels": { "events": 0.7 }, "states": { "provider": "ok" } },
+          { "title": "Count the cost", "text": "Token counts are sorted into clear buckets and priced at the rates of the model that answered.",
+            "show": ["cost"], "focus": ["cost"], "flows": ["bill"], "levels": { "events": 0, "cost": 0.4 }, "states": { "cost": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "When the provider says no", "kind": "failure",
+        "steps": [
+          { "title": "Too much history", "text": "After a long session, the request is bigger than the model's window.",
+            "show": ["you", "harness", "history", "provider"], "focus": ["history"], "flows": ["hist", "send"], "states": { "history": "busy" } },
+          { "title": "Error as an event", "text": "The provider refuses. The refusal comes back as a final error event, not a crash.",
+            "show": ["events"], "focus": ["events"], "flows": ["stream", "back"], "states": { "provider": "bad", "events": "bad" } },
+          { "title": "Read it right", "text": "The harness checks the error text: this is overflow, not a rate limit. It compacts the history instead of retrying the same request.",
+            "focus": ["harness"], "states": { "harness": "busy", "history": "ok" } },
+          { "title": "Try again, smaller", "text": "The shorter request fits and the provider answers.",
+            "focus": ["provider"], "flows": ["send", "stream", "back"], "states": { "provider": "ok", "harness": "ok" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "pi builds its own common layer over many provider APIs, with a generated model catalog and per-request credential lookup.", "highlight": ["events", "catalog"], "missing": [] },
+      "opencode": { "note": "opencode wraps the Vercel AI SDK with a large transform layer, downloads its catalog at runtime, and is building its own protocols.", "highlight": ["harness"], "missing": [] },
+      "codex": { "note": "codex speaks only OpenAI's Responses API, gets its model list from the vendor, and leaves pricing to the server.", "highlight": ["provider"], "missing": [] }
+    }
+  }
+}

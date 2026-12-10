@@ -70,3 +70,19 @@ Write exactly one file per assigned stage:
 - … through `10-platform.json`
 
 Use the numbered folder name for the filename. Do not touch any other file.
+
+## Scenes, lessons and profiles
+
+Concept pages now lead with an animated scene instead of the archetype diagram. Scenes
+live in `src/data/scenes/<stage>.json` and follow `SCENE_GUIDE.md` (props, flows, steps,
+the harness lens, and the numbers block). The same plain-language rules apply: short
+sentences, everyday words, no file paths or code in scene text, and every harness claim
+backed by the vault note it came from.
+
+After editing any scene, lesson or profile file run:
+
+```bash
+node scripts/validate-scenes.mjs            # every scene file
+node scripts/validate-scenes.mjs src/data/learn/foundations.json
+npm run extract                              # rebuild content.json
+```

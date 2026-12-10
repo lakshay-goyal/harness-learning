@@ -15,9 +15,26 @@ export interface ConceptCopy {
   takeaway: string;
 }
 
+export interface ConstantRow {
+  name: string;
+  stage: string;
+  pi: string;
+  opencode: string;
+  codex: string;
+  tradeoff: string;
+}
+
+export interface Digest {
+  slug: string;
+  harness: string;
+  date: string;
+  body: string;
+}
+
 export interface ImplementationRef {
   harness: string;
   excerpt: string;
+  steps?: { title: string; text: string }[];
   commit: string;
   files: string[];
   slug: string;
@@ -37,6 +54,7 @@ export interface Concept {
   failures: string[];
   tradeoffs: string[];
   implementations: ImplementationRef[];
+  constants?: ConstantRow[];
   copy: ConceptCopy;
 }
 
@@ -113,4 +131,5 @@ export interface Vault {
   failures: Failure[];
   tradeoffs: Tradeoff[];
   absences: Absence[];
+  digests?: Digest[];
 }
