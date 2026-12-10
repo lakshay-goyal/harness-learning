@@ -1,0 +1,659 @@
+[
+  {
+    "slug": "turn-loop",
+    "name": "Turn Loop",
+    "oneLiner": "The repeating cycle where the agent acts, reads the result and decides what comes next.",
+    "plain": "A coding agent does not answer in one breath. The harness, the program around the model, sends the conversation, runs the tools the model asks for, adds the results and asks again. One pass around that circle is a turn. The hard part is stopping at the right time, because guessing from soft signals lets half-written answers run.",
+    "analogy": {
+      "title": "The kitchen pass",
+      "body": "One plate is made, checked at the pass, and only then does the next order start."
+    },
+    "why": [
+      "It lets the agent check reality after each action.",
+      "A clear rule stops half-finished answers from being executed."
+    ],
+    "how": [
+      {
+        "title": "Send the conversation",
+        "body": "History, instructions and tools go in together."
+      },
+      {
+        "title": "Read the reply",
+        "body": "Text arrives, sometimes with a tool request."
+      },
+      {
+        "title": "Run the tools",
+        "body": "Each requested call is executed and stored."
+      },
+      {
+        "title": "Check the exit",
+        "body": "Nothing pending ends the turn."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi has an inner loop for model steps and an outer one for follow-ups, with no hard cap.",
+      "opencode": "OpenCode re-reads its database each step instead of keeping history in memory.",
+      "codex": "Codex nests four loops and can start tools mid-stream."
+    },
+    "gotchas": [
+      {
+        "title": "A stop label is not completion",
+        "body": "Some providers say stop after asking for a tool, so the harness checks for pending work."
+      }
+    ],
+    "takeaway": "One small step, one check of reality, then decide whether to go again."
+  },
+  {
+    "slug": "abort-propagation",
+    "name": "Abort Propagation",
+    "oneLiner": "One cancel signal carried through every part of a run, so stopping really stops.",
+    "plain": "You press Escape. The harness must stop everything the run is doing: the stream of text from the model, the shell commands it started, a retry it is waiting on, and chores like summaries. A single cancellation signal passes down through all of that. Each part checks the signal rather than being killed blindly, so the harness can record where it got to.",
+    "analogy": {
+      "title": "The fire alarm",
+      "body": "One bell rings through the building, and each room leaves by its own door."
+    },
+    "why": [
+      "Retry sleeps, approval prompts and prepared tools otherwise keep going.",
+      "Chores like compaction are second runs needing the same plumbing."
+    ],
+    "how": [
+      {
+        "title": "Catch the request",
+        "body": "A stop becomes one signal for the run."
+      },
+      {
+        "title": "Pass it down",
+        "body": "Streams, tools, retries and chores watch it."
+      },
+      {
+        "title": "Wind down",
+        "body": "Work stops and the turn closes."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi maps Escape to one abort that covers retries and compaction, and reads the signal, not error text.",
+      "codex": "Codex gives each task a token its children inherit, then aborts after a brief grace.",
+      "opencode": "OpenCode bridged its interrupt to one controller per stream; the newer design drops the separate signal."
+    },
+    "gotchas": [
+      {
+        "title": "A silent abort repeats itself",
+        "body": "If the model cannot see the interruption, it may repeat side-effecting work."
+      }
+    ],
+    "takeaway": "A stop button is only honest if its signal reaches every wait."
+  },
+  {
+    "slug": "auto-retry-backoff",
+    "name": "Auto Retry and Backoff",
+    "oneLiner": "The harness retries temporary failures a few times, waiting longer between attempts.",
+    "plain": "Networks blink. A server briefly refuses a request, or a connection drops mid-sentence. One hiccup can end a long unattended run. So the harness retries a limited number of times, waiting longer each time. That waiting is called backoff; adding randomness is jitter, which stops many clients retrying in lockstep. A classifier sorts failures into worth retrying, or hopeless, such as an exhausted quota.",
+    "analogy": {
+      "title": "Redialling a busy line",
+      "body": "You call back after a few seconds, then longer, and stop once the number is disconnected."
+    },
+    "why": [
+      "Temporary failures would otherwise end runs nobody is watching.",
+      "Hidden library retries can double up with the harness's own and waste quota."
+    ],
+    "how": [
+      {
+        "title": "Classify",
+        "body": "Decide whether another attempt could help."
+      },
+      {
+        "title": "Wait, then retry",
+        "body": "Sleep for a growing, capped delay."
+      },
+      {
+        "title": "Give up cleanly",
+        "body": "Report a clear error."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi keeps one visible layer of three attempts at 2, 4 and 8 seconds, hiding failed ones.",
+      "codex": "Codex retries at two layers and lets server advice set a deadline it will not exceed.",
+      "opencode": "OpenCode's older path retried with delays and jitter; the newer one retries only before the first byte."
+    },
+    "gotchas": [
+      {
+        "title": "Ignoring server advice",
+        "body": "Servers often say how long to wait; retrying sooner looks like hammering."
+      }
+    ],
+    "takeaway": "Retry the noise, not the wall, and always with a limit."
+  },
+  {
+    "slug": "elicitation-pause",
+    "name": "Elicitation Pause",
+    "oneLiner": "While the harness waits for your answer, its time limits stop counting.",
+    "plain": "Sometimes the agent must ask you something: may I run this command, which file did you mean. That question is called an elicitation. Meanwhile timers are running against the work, such as how long a shell command may take. If those kept counting while you read, commands would be killed for your thinking time. So the session is marked paused while any question is open, and counting resumes when the questions clear. Several can be open at once, so the pause counts them.",
+    "analogy": {
+      "title": "The shop sign",
+      "body": "Turn the sign to closed while you talk to the customer."
+    },
+    "why": [
+      "Time limits expire while a person reads an approval dialog.",
+      "Parallel tools and dialogs can ask at once, so the pause needs a count."
+    ],
+    "how": [
+      {
+        "title": "Ask",
+        "body": "A tool or client raises a question for a human."
+      },
+      {
+        "title": "Pause",
+        "body": "A shared paused flag goes on."
+      },
+      {
+        "title": "Resume",
+        "body": "At zero questions, timers continue."
+      }
+    ],
+    "harnesses": {
+      "codex": "Codex keeps a counted pause flag that shell timeouts and code-mode results subscribe to, and client dialogs raise the same count."
+    },
+    "gotchas": [],
+    "takeaway": "A question to a person should pause the clock, not race it."
+  },
+  {
+    "slug": "follow-up-queue",
+    "name": "Follow-up Queue",
+    "oneLiner": "Messages that wait until the agent would stop, then start a fresh turn.",
+    "plain": "You are watching the agent work and think of the next thing you want. The agent is mid-task. A follow-up queue holds your message and delivers it only when the agent would otherwise stop, starting a fresh turn instead of interrupting. Every exit point must check the queue again, or your message waits until you type something else. Helpers use the same channel to report back.",
+    "analogy": {
+      "title": "Note for the next shift",
+      "body": "Leave it by the door and it is read when the shift ends."
+    },
+    "why": [
+      "It lets you line up the next instruction without interrupting.",
+      "Queued work is stranded if a stopping path forgets to check."
+    ],
+    "how": [
+      {
+        "title": "Hold",
+        "body": "A message arriving mid-run waits."
+      },
+      {
+        "title": "Watch for a stop",
+        "body": "Every natural ending re-checks the queue."
+      },
+      {
+        "title": "Start again",
+        "body": "One queued message opens a new turn."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi drains an in-memory queue at natural stops and re-checks at session level.",
+      "codex": "Codex has no in-loop user queue; a durable extension dispatches on idle, though not after an interrupt.",
+      "opencode": "OpenCode's older version lets the newest message win; the newer one promotes one queued row per pass."
+    },
+    "gotchas": [
+      {
+        "title": "Failed turns",
+        "body": "Pending input must not restart a turn that failed terminally, or the queue retries forever."
+      }
+    ],
+    "takeaway": "The queue is a promise: every stopping path must check it."
+  },
+  {
+    "slug": "mid-turn-settings-switch",
+    "name": "Mid-turn Settings Switch",
+    "oneLiner": "Change model or permission settings during a turn, applied from the next step.",
+    "plain": "A long turn can outlast your patience. You want a different model, a different amount of thinking, or a stricter approval rule now, not after the turn ends. So a change is accepted mid-run but does not touch the request already in flight. It becomes a frozen snapshot applied at the next request. Steps and tools that already started keep the settings they began with, so policy stays consistent. The update is appended as a note, not written into the opening prompt.",
+    "analogy": {
+      "title": "Changing the recipe between orders",
+      "body": "The dish in the oven is not pulled out; the new recipe applies to the next order."
+    },
+    "why": [
+      "Long turns outlive what you wanted when you started them.",
+      "Mutating shared settings mid-step gives tools and requests inconsistent rules."
+    ],
+    "how": [
+      {
+        "title": "Ask for a change",
+        "body": "The update is addressed to the running turn."
+      },
+      {
+        "title": "Freeze a snapshot",
+        "body": "The change is captured for the next step."
+      },
+      {
+        "title": "Apply next",
+        "body": "The in-flight request finishes under old settings."
+      }
+    ],
+    "harnesses": {
+      "codex": "Codex captures settings per sampling step and replaces the next snapshot, leaving steps that already captured the old one untouched."
+    },
+    "gotchas": [
+      {
+        "title": "Stale tool set",
+        "body": "Fixing tools for a whole prompt leaves a mid-run change using an outdated loadout."
+      }
+    ],
+    "takeaway": "Settings should change at a clean boundary, never underneath work in progress."
+  },
+  {
+    "slug": "persistent-agent-mode",
+    "name": "Persistent Agent Mode",
+    "oneLiner": "An always-on mode where the agent may keep checking its work without a new message.",
+    "plain": "Usually the agent answers and waits. In persistent mode it may be asked to continue after its final answer, with no new message from you, so it can verify a fix, poll a build, or close a loop it left open. The risk is obvious: with no new input it may repeat itself, invent work, or chatter. So the mode ships with guidance that bounds follow-ups to what you already authorised and says to stay quiet otherwise. It also adds a sense of time and a sleep tool, because waiting needs a clock.",
+    "analogy": {
+      "title": "The night watchman",
+      "body": "He walks the round, notes anything odd, and does not wake you unless something changed."
+    },
+    "why": [
+      "Agents running between messages re-announce, duplicate, or invent work.",
+      "Waiting needs a clock and a sleep that can be interrupted."
+    ],
+    "how": [
+      {
+        "title": "Turn it on",
+        "body": "A mode flag or effort setting enables it."
+      },
+      {
+        "title": "Add guidance",
+        "body": "A message explains when a follow-up is allowed."
+      },
+      {
+        "title": "Bound it",
+        "body": "Follow-ups stop when nothing changed."
+      }
+    ],
+    "harnesses": {
+      "codex": "Codex ties persistent mode to a reasoning effort value, adds a guidance section, and enables time reminders and a sleep tool by default."
+    },
+    "gotchas": [],
+    "takeaway": "Proactivity is only useful when it knows when to stay silent."
+  },
+  {
+    "slug": "persistent-goal-continuation",
+    "name": "Persistent Goal Continuation",
+    "oneLiner": "A saved objective that quietly starts another turn whenever the thread goes idle.",
+    "plain": "Some tasks need more than one turn, like fixing tests until they pass. A goal is a saved objective attached to the thread, with a token budget. A token is a chunk of text the model processes, and the budget caps total spend. Whenever the thread goes idle and the goal is active, the harness starts another turn with a hidden nudge to continue. It stops when the model marks it done or blocked, when the budget runs out, or when a safety breaker trips.",
+    "analogy": {
+      "title": "A standing order",
+      "body": "The kitchen keeps prepping until the board says complete or the stock runs out."
+    },
+    "why": [
+      "Long tasks outlast one turn, and models stop early awaiting input.",
+      "Trusting self-reported success lets a loop run away on blockers."
+    ],
+    "how": [
+      {
+        "title": "Set the goal",
+        "body": "An objective and budget are saved."
+      },
+      {
+        "title": "Continue when idle",
+        "body": "A hidden continuation turn starts."
+      },
+      {
+        "title": "Stop on a condition",
+        "body": "Completion, a pause, budget or breaker ends it."
+      }
+    ],
+    "harnesses": {
+      "codex": "Codex stores goals in a small database, continues from an idle hook, and trips after three empty or failed turns. The objective is framed as untrusted data, not instructions."
+    },
+    "gotchas": [
+      {
+        "title": "Shrinking the goal",
+        "body": "Under pressure a model may redefine the goal as something easier that passes."
+      }
+    ],
+    "takeaway": "A goal loop needs both a finish line and a fuse."
+  },
+  {
+    "slug": "repeated-tool-call-detection",
+    "name": "Repeated Tool Call Detection",
+    "oneLiner": "Spot the same tool call repeated with the same input, and interrupt before it loops.",
+    "plain": "A model can get stuck. It tries a command, gets an unclear error, and tries the exact same command again. Each retry costs tokens and time. A guard watches for the same tool called with identical input several times in a row. When it sees that, it asks you through the permission channel used for risky actions. You can allow it, deny it, or allow it always for that tool.",
+    "analogy": {
+      "title": "The stuck lift button",
+      "body": "Someone keeps pressing the same button, so a person asks what they are trying to do."
+    },
+    "why": [
+      "Without a guard, a stuck model loops until a cap, abort or budget stops it.",
+      "Ambiguous tool errors make repeats more likely."
+    ],
+    "how": [
+      {
+        "title": "Compare",
+        "body": "Serialise each call and compare it with recent ones."
+      },
+      {
+        "title": "Count",
+        "body": "Three identical calls in a row trips the guard."
+      },
+      {
+        "title": "Ask",
+        "body": "The harness asks whether to allow the repeat."
+      }
+    ],
+    "harnesses": {
+      "opencode": "OpenCode trips after three identical calls and raises a doom loop question on the permission channel, defaulting to ask. The newer runner does not have it yet."
+    },
+    "gotchas": [
+      {
+        "title": "The identical call loop",
+        "body": "A model repeating the same failing call is exactly what this guard stops."
+      }
+    ],
+    "takeaway": "When the agent repeats itself exactly, a person should be asked."
+  },
+  {
+    "slug": "run-settlement",
+    "name": "Run Settlement",
+    "oneLiner": "The explicit moment when no more automatic work is left to do.",
+    "plain": "The end of one loop is not the end of the work. One message can trigger a retry, a compaction, and a queued follow-up. Settlement is the moment the harness can say nothing automatic is left. A post-run driver reads the last response, then decides to retry, compact, continue for queued work, or settle. Without that boundary, a caller sees idle while a retry is pending, or queued work is stranded.",
+    "analogy": {
+      "title": "Closing the shop",
+      "body": "The till is counted, the ovens are off and the door is locked; then the day is over."
+    },
+    "why": [
+      "One prompt spans several low-level runs, so end of loop is not done.",
+      "Handlers that add queued work need a re-check."
+    ],
+    "how": [
+      {
+        "title": "Inspect",
+        "body": "Read the last response and pending work."
+      },
+      {
+        "title": "Decide",
+        "body": "Retry, compact, continue queued input, or settle."
+      },
+      {
+        "title": "Announce",
+        "body": "The settled signal goes out and listeners are awaited."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi's driver loops through retry, compaction and queued work before announcing settlement.",
+      "codex": "Codex re-runs the turn while input is pending unless the error was terminal, then flushes and calls idle hooks.",
+      "opencode": "OpenCode's older runner goes idle; the newer coordinator settles where it cannot be interrupted."
+    },
+    "gotchas": [
+      {
+        "title": "Stale idle",
+        "body": "Idle that ignores background chores reports success while work continues."
+      }
+    ],
+    "takeaway": "Done means the queue is empty and the background quiet."
+  },
+  {
+    "slug": "session-token-budget",
+    "name": "Session Token Budget",
+    "oneLiner": "One shared spending limit for an agent and every helper it spawned.",
+    "plain": "If nothing caps a run, an agent with helpers and automatic continuation can spend without limit. A token is the unit models bill in, roughly a fragment of a word. This budget is one shared ledger for a whole family of threads: the main agent and any helpers. It charges output heavily and only counts input that was not already cached, because cached input is cheap. As the budget runs low, reminders go into every thread. When it runs out, the next accounting step fails that thread.",
+    "analogy": {
+      "title": "A shared fuel tank",
+      "body": "Every vehicle in the convoy draws from one tank, and the gauge shows in each cab."
+    },
+    "why": [
+      "With no turn cap and with helpers, nothing bounds total spend.",
+      "Reminders must reach every thread, not only the one that crossed a threshold."
+    ],
+    "how": [
+      {
+        "title": "Measure",
+        "body": "Score output heavily and uncached input lightly."
+      },
+      {
+        "title": "Warn",
+        "body": "Thresholds inject a budget note into each thread."
+      },
+      {
+        "title": "Stop",
+        "body": "Exhaustion fails the next usage update."
+      }
+    ],
+    "harnesses": {
+      "codex": "Codex keeps the ledger in its agent control layer, sends reminders as developer messages, and treats exhaustion as a terminal error."
+    },
+    "gotchas": [
+      {
+        "title": "Unbounded autonomy",
+        "body": "A goal loop that keeps spending is what this ledger contains."
+      }
+    ],
+    "takeaway": "If the agent can keep going alone, something must count the cost."
+  },
+  {
+    "slug": "single-active-task-slot",
+    "name": "Single Active Task Slot",
+    "oneLiner": "One session runs one kind of work at a time, and a new task replaces the old.",
+    "plain": "A session can be doing several kinds of work: a normal turn, a compaction that shrinks history, a review, or a shell command you started. If two ran at once they would fight over the same conversation. So there is one slot. Starting a task aborts whatever holds the slot, and every kind shares the same start, finish and abort lifecycle, so the client sees the same events either way. Your input then has one question: is a task active and steerable?",
+    "analogy": {
+      "title": "One microphone",
+      "body": "Whoever holds it speaks, and taking it means the previous speaker stops."
+    },
+    "why": [
+      "Side chores are second runs; without one slot they race the main loop.",
+      "One lifecycle means one place for abort grace, saving and closing events."
+    ],
+    "how": [
+      {
+        "title": "Take the slot",
+        "body": "Starting a task aborts the current one."
+      },
+      {
+        "title": "Run",
+        "body": "The task runs under a shared lifecycle."
+      },
+      {
+        "title": "Finish or abort",
+        "body": "The same closing events fire for every kind."
+      }
+    ],
+    "harnesses": {
+      "codex": "Codex spawns a task by aborting the current one with a replaced reason, then starting the new one. Reviews and compactions reject steering."
+    },
+    "gotchas": [
+      {
+        "title": "Prepared work blocks the slot",
+        "body": "Warm-up placed before the loop can delay a turn's start and its interrupt."
+      }
+    ],
+    "takeaway": "Two cooks, one pan: give the session a single place to work."
+  },
+  {
+    "slug": "steering-queue",
+    "name": "Steering Queue",
+    "oneLiner": "Your mid-run correction is held and injected at the next safe boundary.",
+    "plain": "A mid-run correction is the hardest kind of input to place. Cut in mid-batch and the model's remaining tool calls never run, so it sees invented results. Wait for the end and your correction is late. So the message is queued and injected at the next turn boundary, after the current batch of tools finishes, without killing running work. That is steering, unlike a follow-up, which waits for a full stop.",
+    "analogy": {
+      "title": "A note to the driver",
+      "body": "The driver reads it at the next junction, not mid-turn."
+    },
+    "why": [
+      "Users type while the agent works, and dropping it wastes their thought.",
+      "Injecting mid-batch leaves tool calls unexecuted with invented results."
+    ],
+    "how": [
+      {
+        "title": "Catch",
+        "body": "The message is stored, not interrupting."
+      },
+      {
+        "title": "Wait for a boundary",
+        "body": "Delivery waits for the tool batch to end."
+      },
+      {
+        "title": "Inject",
+        "body": "The text joins the conversation and the loop samples again."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi polls its queue at run start and after each tool batch.",
+      "codex": "Codex drains pending input at the top of the next iteration, with an optional instant interrupt.",
+      "opencode": "OpenCode's older path waits for its next database read; the newer one keeps a durable inbox."
+    },
+    "gotchas": [
+      {
+        "title": "Blocking waits",
+        "body": "A tool that sleeps holds the turn, so a steer must wake it."
+      }
+    ],
+    "takeaway": "A good correction arrives at a boundary, not through the wall."
+  },
+  {
+    "slug": "step-budget-limit",
+    "name": "Step Budget Limit",
+    "oneLiner": "A cap on model steps that ends with a written summary instead of a crash.",
+    "plain": "A step is one request to the model plus whatever tools it asks for. Some harnesses cap steps per agent. Hitting the cap does not have to mean failure: the harness can spend the last step asking for a written summary of what was done and what remains, and forbid further tools. That keeps the useful work instead of throwing the run away. The cap is opt-in here, because an invented default quietly kills legitimate long tasks.",
+    "analogy": {
+      "title": "Last orders",
+      "body": "The kitchen announces last orders and takes no new dishes, but still serves what is ready."
+    },
+    "why": [
+      "Without a cap a looping model burns tokens until someone notices.",
+      "A hard error at the cap discards the run; a wrap-up keeps a summary."
+    ],
+    "how": [
+      {
+        "title": "Count steps",
+        "body": "Each model request increments a counter."
+      },
+      {
+        "title": "Announce the last step",
+        "body": "A reminder asks for a final answer."
+      },
+      {
+        "title": "Wrap up",
+        "body": "The run ends with a summary, not an error."
+      }
+    ],
+    "harnesses": {
+      "opencode": "OpenCode makes the cap opt-in per agent. Its newer version also strips tools and forbids tool use on the final step."
+    },
+    "gotchas": [
+      {
+        "title": "Enforced only by wording",
+        "body": "A cap enforced by prompt text alone still offers tools, so a determined model ignores it."
+      }
+    ],
+    "takeaway": "A limit should end the run with a summary, not a crash."
+  },
+  {
+    "slug": "terminal-event-required",
+    "name": "Terminal Event Required",
+    "oneLiner": "A stream that stops without an explicit closing signal is an error, never an answer.",
+    "plain": "A reply from the model arrives as a stream of pieces. It should end with an explicit closing signal. Sometimes a proxy or flaky connection closes the stream early. If the harness treats that as a normal ending, half an answer or half a tool request is saved as complete, and the agent quietly stops. So no closing signal means a retryable error, never a successful partial answer.",
+    "analogy": {
+      "title": "The full stop",
+      "body": "A sentence without its full stop is unfinished, however sensible it looks."
+    },
+    "why": [
+      "Proxies and flaky connections close streams early, and half answers get saved.",
+      "Tool calls cut off this way could otherwise be executed."
+    ],
+    "how": [
+      {
+        "title": "Watch the ending",
+        "body": "Each provider has a marker meaning finished."
+      },
+      {
+        "title": "Flag silence",
+        "body": "A close without the marker becomes a retryable error."
+      },
+      {
+        "title": "Recover",
+        "body": "The request is retried, keeping completed pieces."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi makes every adapter throw when the terminal marker is missing.",
+      "codex": "Codex requires a completion event, and times out idle streams after 300 seconds.",
+      "opencode": "OpenCode's older path relied on a network error reason; the newer runner accepts silent streams, a known gap."
+    },
+    "gotchas": [
+      {
+        "title": "Stalls look like silence",
+        "body": "A read that never returns is caught by an idle timeout, not this check."
+      }
+    ],
+    "takeaway": "Only an explicit ending counts as an ending."
+  },
+  {
+    "slug": "truncated-tool-call-guard",
+    "name": "Truncated Tool Call Guard",
+    "oneLiner": "Never run tool calls from a message cut short by the output limit.",
+    "plain": "Models have an output limit, and hitting it can cut a sentence in half. That is bad enough for prose. It is worse for tool calls, because their arguments are JSON, a structured text format, and lenient parsers happily accept a cut-off version. The harness would then run a different command than the model meant. So tool calls from a message cut off by the output limit, or left unfinalised by the provider, are never executed.",
+    "analogy": {
+      "title": "A cut-off phone number",
+      "body": "Dialling the digits you heard is worse than asking the caller to repeat them."
+    },
+    "why": [
+      "Lenient parsers make truncated arguments look valid, so a different command runs.",
+      "Providers that promote tool presence to a tool-use stop hide the truncation."
+    ],
+    "how": [
+      {
+        "title": "Check the stop",
+        "body": "A length stop marks the message suspect."
+      },
+      {
+        "title": "Refuse",
+        "body": "Every call in it gets an error result."
+      },
+      {
+        "title": "Ask again",
+        "body": "The model re-issues with complete arguments."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi refuses every call from a length-stopped message and tells the model it was not executed.",
+      "codex": "Codex dispatches tools only from fully completed items, so a cut-off call never becomes dispatchable, and marks incomplete responses retryable."
+    },
+    "gotchas": [
+      {
+        "title": "Interrupted is not truncated",
+        "body": "A server-interrupted response becomes a completed turn needing a follow-up."
+      }
+    ],
+    "takeaway": "An incomplete instruction is a question to the model, not a command."
+  },
+  {
+    "slug": "turn-lifecycle-hooks",
+    "name": "Turn Lifecycle Hooks",
+    "oneLiner": "Small callbacks at the edges of a turn where extra behaviour plugs in.",
+    "plain": "The loop itself should stay small: send a request, run tools, repeat. Everything that varies lives at the seams, and hooks are those seams. One runs before each request, rewriting what the model sees, the model itself, or its thinking budget. One runs after a turn and can end it or ask for one more. Running per request, they notice a tool change mid-run instead of going stale.",
+    "analogy": {
+      "title": "Checks before take-off",
+      "body": "The pilot walks the plane before each flight, not once a day."
+    },
+    "why": [
+      "Without a per-request hook, context is computed once and goes stale.",
+      "A per-turn decision point lets extensions extend or end a run."
+    ],
+    "how": [
+      {
+        "title": "Before a request",
+        "body": "A hook may rewrite context or model."
+      },
+      {
+        "title": "After a turn",
+        "body": "A hook may end it or ask for more."
+      },
+      {
+        "title": "At the close",
+        "body": "A finishing hook records the turn."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi exposes request, next-turn and finish hooks, and installs projection, compaction and tool refresh through them.",
+      "codex": "Codex runs external command hooks speaking a JSON protocol, covering session start, prompt submit, stop and interrupt.",
+      "opencode": "OpenCode's plugin hooks rewrite messages, parameters and headers, but cannot end or continue a turn."
+    },
+    "gotchas": [
+      {
+        "title": "Endless continuation",
+        "body": "A stop hook that always blocks reopens the turn forever, badly paired with no cap."
+      }
+    ],
+    "takeaway": "Keep the loop dumb and put judgement at its edges."
+  }
+]

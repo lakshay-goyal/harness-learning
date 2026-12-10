@@ -1,0 +1,1121 @@
+[
+  {
+    "slug": "agent-event-stream",
+    "name": "Agent Event Stream",
+    "oneLiner": "One shared list of typed announcements about what the agent is doing.",
+    "plain": "While an agent works, small things happen: a run starts, the model sends a few words, a tool begins and finishes, a retry fires. The event stream is the harness writing each moment as a typed message and handing it to everyone listening. One list, one story, so no two views disagree. It gives ordering one home, since a tool result saved before its own call corrupts the session.",
+    "analogy": {
+      "title": "The station board",
+      "body": "Every platform reads one timetable. One delay, one announcement, and every screen repeats it."
+    },
+    "why": [
+      "One vocabulary keeps every front end consistent.",
+      "Run-ended is ambiguous when retries follow, so a settled event is separate."
+    ],
+    "how": [
+      {
+        "title": "Announce steps",
+        "body": "The inner loop emits typed events for every model step and tool call."
+      },
+      {
+        "title": "Add session events",
+        "body": "A session layer adds retry, compaction, queue and settled events."
+      },
+      {
+        "title": "Deliver in order",
+        "body": "Plugins first, then listeners, with payloads copied at publish."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi layers settle, retry and queue events over eleven low-level ones.",
+      "opencode": "OpenCode drives every client from one event bus with a ten second heartbeat.",
+      "codex": "Codex pairs a bounded submission queue with an unbounded event queue."
+    },
+    "gotchas": [
+      {
+        "title": "Repeating everything",
+        "body": "Repeating the whole message each update squares the output."
+      },
+      {
+        "title": "Shared payloads",
+        "body": "A shared live object lets each listener change the next."
+      }
+    ],
+    "takeaway": "One diary, written once, read by every screen."
+  },
+  {
+    "slug": "ci-agent-integration",
+    "name": "CI Agent Integration",
+    "oneLiner": "Running the agent inside a code host's automated jobs, triggered by a comment.",
+    "plain": "CI means continuous integration: the automated jobs a code host runs when something happens in a repository. Here the agent runs inside one of them. Someone comments a mention on an issue, a job starts, and the agent works with nobody opening a terminal. That needs a guard, because these jobs carry a token that can write to the repository. It is also headless, with no person to answer a question.",
+    "analogy": {
+      "title": "The night volunteer",
+      "body": "A labelled box works only if the instructions are complete and nobody is needed to answer questions."
+    },
+    "why": [
+      "Maintainers can delegate triage and fixes by comment, without a local session.",
+      "A headless run has no one to answer questions, so prompts must be denied or pre-answered."
+    ],
+    "how": [
+      {
+        "title": "Choose triggers",
+        "body": "A comment mention, plus issues, pull requests and schedules."
+      },
+      {
+        "title": "Gate the actor",
+        "body": "User runs need admin or write permission; repository events need none."
+      },
+      {
+        "title": "Report the work",
+        "body": "For issues, a branch and pull request; for pull requests, a push."
+      }
+    ],
+    "harnesses": {
+      "opencode": "OpenCode ships a GitHub action that installs its tool and runs a github command; another command writes the workflow."
+    },
+    "gotchas": [
+      {
+        "title": "Nobody answers",
+        "body": "Permission asks have no responder, so a job waits until its timeout."
+      },
+      {
+        "title": "Public repositories",
+        "body": "An unchecked trigger lets any commenter drive a write-capable agent."
+      }
+    ],
+    "takeaway": "Automation is as safe as its trigger check."
+  },
+  {
+    "slug": "client-server-session-split",
+    "name": "Client Server Session Split",
+    "oneLiner": "Keeping the agent in its own process so screens can come and go.",
+    "plain": "A harness can draw its own screen, or be two things talking: a server that owns the conversation and a client that draws it. In the split version each session runs in a worker process holding the history and the agent loop. Screens attach over a protocol, an agreed message format. That is why a session survives a crashed terminal or a server upgrade.",
+    "analogy": {
+      "title": "Kitchen and dining room",
+      "body": "Waiters and tables change; the kitchen keeps cooking the same order."
+    },
+    "why": [
+      "Sessions survive interface crashes, disconnects and upgrades, and work continues with nothing attached.",
+      "Two screens, or a remote one, can watch the same session."
+    ],
+    "how": [
+      {
+        "title": "One worker per session",
+        "body": "A durable process owns storage and the agent loop."
+      },
+      {
+        "title": "Stable endpoint",
+        "body": "A coordinator hands clients to workers behind a fixed address."
+      },
+      {
+        "title": "Fence requests",
+        "body": "Routing carries server and attachment identifiers, not only a session."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi stays single process by default; its experimental path adds a coordinator and per-session workers.",
+      "opencode": "OpenCode runs one server and treats every interface, including its terminal, as a client.",
+      "codex": "Codex ships an app server hosting all threads, embeddable in-process or as a daemon."
+    },
+    "gotchas": [
+      {
+        "title": "Undefined breaks JSON",
+        "body": "Undefined fields cannot cross a strict JSON boundary."
+      },
+      {
+        "title": "No approver",
+        "body": "A permission request to a silent client waits forever."
+      }
+    ],
+    "takeaway": "Separate the work from the window."
+  },
+  {
+    "slug": "client-supplied-dynamic-tools",
+    "name": "Client Supplied Dynamic Tools",
+    "oneLiner": "Letting the program that embeds the agent hand it extra abilities.",
+    "plain": "A tool is an action the model may request: read a file, run a command. Here the program embedding the agent, such as an editor or desktop app, declares its own tools when a conversation starts. When the model asks for one, the harness forwards the request over the protocol to that program, waits, and passes the answer back as the result. One generic binary then serves many hosts, and a host can expose what the harness cannot reach, like editor state.",
+    "analogy": {
+      "title": "Borrowed keys",
+      "body": "The visitor asks you to open the locked door instead of carrying your keys."
+    },
+    "why": [
+      "Hosts own abilities the harness cannot reach and should not need a plugin for.",
+      "One generic harness binary then serves many hosts with different tools."
+    ],
+    "how": [
+      {
+        "title": "Declare at start",
+        "body": "The client sends tool schemas when it opens a thread."
+      },
+      {
+        "title": "Forward the call",
+        "body": "The harness asks the client over its protocol and waits."
+      },
+      {
+        "title": "Return content",
+        "body": "The answer becomes a result carrying text and images."
+      }
+    ],
+    "harnesses": {
+      "codex": "Codex stores client tools per thread as functions or namespaces and forwards calls as server-to-client requests."
+    },
+    "gotchas": [
+      {
+        "title": "A silent host",
+        "body": "A call the client never answers stalls the agent."
+      },
+      {
+        "title": "Schemas matter",
+        "body": "A vague schema leaves the model unable to judge when to call."
+      }
+    ],
+    "takeaway": "The harness brings the loop, the host brings the abilities."
+  },
+  {
+    "slug": "cross-session-prompt-history",
+    "name": "Cross Session Prompt History",
+    "oneLiner": "One small file remembering every prompt you typed, in every conversation.",
+    "plain": "Terminals let you press the up arrow to reuse an earlier command. This is that idea for prompts. The harness keeps one file listing every prompt you submitted, across all conversations, and the composer, the box where you type, uses it for recall. It is separate from saved transcripts on purpose: transcripts are per conversation and costly to search, while history needs only text and a timestamp. The difficulty is safety. Several harness copies may append at once, so writes must be short and locked.",
+    "analogy": {
+      "title": "Notepad by the phone",
+      "body": "You jot the request, not the whole meeting, and repeat it later."
+    },
+    "why": [
+      "People re-run or tweak prompts from earlier conversations rather than scanning transcripts.",
+      "Concurrent harness processes must not interleave their writes into one corrupt line."
+    ],
+    "how": [
+      {
+        "title": "Own file",
+        "body": "Each line holds a session identifier, a timestamp and the text."
+      },
+      {
+        "title": "Lock the append",
+        "body": "A short append under the pipe buffer, plus a retried lock."
+      },
+      {
+        "title": "Trim softly",
+        "body": "Past the cap, the oldest entries drop to a fraction of it."
+      }
+    ],
+    "harnesses": {
+      "codex": "Codex writes prompt-only lines, locks before appending, and trims to eighty percent of its cap."
+    },
+    "gotchas": [
+      {
+        "title": "Interleaved bytes",
+        "body": "Two unlocked writers can produce a line that is neither prompt."
+      },
+      {
+        "title": "Trimming every write",
+        "body": "Checking the cap on each append rewrites the whole file."
+      }
+    ],
+    "takeaway": "Remember the question cheaply, not the whole conversation."
+  },
+  {
+    "slug": "differential-tui-rendering",
+    "name": "Differential Terminal Rendering",
+    "oneLiner": "Drawing only the lines that changed, so a fast screen stays calm.",
+    "plain": "A TUI is a text user interface: a program that draws a full screen inside your terminal. While the model streams words and a spinner turns, repainting everything many times a second flickers and burns processor time. Instead the harness builds the new frame as lines, compares it with the last one, and rewrites only the rows that differ. Those rows sit inside a sequence telling the terminal to apply the update in one step, so you never see a half-drawn screen. A full repaint stays as a fallback.",
+    "analogy": {
+      "title": "Touching up a wall",
+      "body": "You match the colour and patch the scuff rather than repainting the room."
+    },
+    "why": [
+      "Streaming tokens plus spinners make complete repaints flicker and waste processor time.",
+      "Text scrolled off screen cannot be edited, so full redraws can replay history."
+    ],
+    "how": [
+      {
+        "title": "Diff the frame",
+        "body": "Components become lines, compared with the previous frame."
+      },
+      {
+        "title": "Apply atomically",
+        "body": "Changed rows are wrapped in synchronized-output markers."
+      },
+      {
+        "title": "Budget frames",
+        "body": "Rendering is throttled, and typing can interrupt it."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi ships its own line-based framework, throttles to sixteen milliseconds and writes in one mebibyte chunks."
+    },
+    "gotchas": [
+      {
+        "title": "Replayed history",
+        "body": "A full redraw can print already-scrolled content a second time."
+      },
+      {
+        "title": "Leaked terminal state",
+        "body": "A screen that owns the terminal must restore it on every exit."
+      }
+    ],
+    "takeaway": "Change little, apply at once, restore the terminal."
+  },
+  {
+    "slug": "extension-event-hooks",
+    "name": "Extension Event Hooks",
+    "oneLiner": "Named moments where plugin code can watch, adjust or block the harness.",
+    "plain": "A plugin is an add-on package that changes the harness without editing its source. A hook is a named moment: before the prompt is built, before a request goes to the model, before a tool runs. A plugin can be told what happened, return a replacement value, or veto. Because several plugins can register, results are chained and a veto stops the rest. A crashing security hook must block, not wave the action through.",
+    "analogy": {
+      "title": "Airport checkpoints",
+      "body": "Each desk checks the passport it was handed; a broken desk stops you."
+    },
+    "why": [
+      "A minimal core pushes permissions, planning and sandboxes into plugins.",
+      "Without composition rules, two plugins silently clobber each other's changes."
+    ],
+    "how": [
+      {
+        "title": "Publish typed moments",
+        "body": "Each hook has a name, typed input and a defined response."
+      },
+      {
+        "title": "Chain handlers",
+        "body": "Each sees the previous result; a veto short-circuits."
+      },
+      {
+        "title": "Choose failure policy",
+        "body": "Notification hooks report errors, gates fail closed."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi exposes forty-one typed events, chains transforms and fails closed on tool calls.",
+      "codex": "Codex uses compiled contributors plus external command hooks with a six hundred second timeout.",
+      "opencode": "OpenCode uses uniform hooks that mutate objects in place, in load order."
+    },
+    "gotchas": [
+      {
+        "title": "Last one wins",
+        "body": "Only the final plugin's edit survives."
+      },
+      {
+        "title": "Dead hooks",
+        "body": "A hook whose call site was deleted never fires."
+      }
+    ],
+    "takeaway": "Hooks are the seams, so order, failure and blocking must be explicit."
+  },
+  {
+    "slug": "extension-ui-primitives",
+    "name": "Extension UI Primitives",
+    "oneLiner": "A portable set of dialogs and display pieces for plugin authors.",
+    "plain": "Plugins often need to talk to the person: ask yes or no, show progress, offer a choice. If each drew its own widgets, it would work in one interface only. So the harness offers portable primitives, the basic building blocks: dialogs, notifications, status lines, overlays, editor replacement and shortcuts. The interesting part is when there is no screen. A headless run printing JSON cannot show a dialog, so those calls do nothing instead of blocking. A remote client forwards only what survives the wire, with timeouts.",
+    "analogy": {
+      "title": "Any office's form",
+      "body": "You ask for the paperwork, not for a particular brand of printer."
+    },
+    "why": [
+      "Plugins implementing permission gates or questionnaires need interaction, or they work in one front end.",
+      "Headless modes must not hang waiting for a dialog nobody can answer."
+    ],
+    "how": [
+      {
+        "title": "Probe first",
+        "body": "A capability flag says whether a real interface exists."
+      },
+      {
+        "title": "Degrade by mode",
+        "body": "The terminal gets everything; print mode gets nothing."
+      },
+      {
+        "title": "Draw custom content",
+        "body": "Plugins register renderers, reused when a session is exported."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi offers dialogs, notifications, overlays, editor replacement and renderers, forwarding a subset with timeouts over its protocol."
+    },
+    "gotchas": [
+      {
+        "title": "Shadowed keys",
+        "body": "A plugin binding can swallow submit or interrupt and feel broken."
+      },
+      {
+        "title": "Stubbed richness",
+        "body": "Arbitrary custom components cannot cross a protocol and become stubs."
+      }
+    ],
+    "takeaway": "Ask for a conversation, not a particular screen."
+  },
+  {
+    "slug": "external-agent-import",
+    "name": "External Agent Import",
+    "oneLiner": "Finding another agent tool's settings and translating them into this one.",
+    "plain": "People rarely start from nothing. You may already have instruction files, saved commands, hooks, tool server settings and old conversations configured for a different coding agent. Retyping that by hand is slow, and one wrong path gives you a setup that silently does nothing. This is a one-time migration. The harness looks for another agent's configuration, groups what it finds into categories, and lets you choose. Each source has a rewrite profile fixing paths and event names, and old conversations come across with a ledger.",
+    "analogy": {
+      "title": "Moving house",
+      "body": "Remove boxes labelled by room, with an inventory checked twice."
+    },
+    "why": [
+      "Users have invested in another tool's servers, hooks and instructions, and hand migration is error-prone.",
+      "Formats are near-equivalents, with different paths, event names and marketplace names."
+    ],
+    "how": [
+      {
+        "title": "Detect the source",
+        "body": "The harness scans for known configuration and reports it first."
+      },
+      {
+        "title": "Group by category",
+        "body": "Instructions, config, skills, plugins, servers, hooks, commands, memory, sessions."
+      },
+      {
+        "title": "Rewrite, not copy",
+        "body": "A per-source profile adjusts paths and event names."
+      }
+    ],
+    "harnesses": {
+      "codex": "Codex supports two sources, Claude Code and Cursor, reachable from its app server and from an import command."
+    },
+    "gotchas": [
+      {
+        "title": "Nearly equivalent",
+        "body": "One wrong event name loads but never behaves as before."
+      },
+      {
+        "title": "Importing twice",
+        "body": "Without a ledger, a second run duplicates every conversation."
+      }
+    ],
+    "takeaway": "Migration is a translation job with a checklist, not a copy."
+  },
+  {
+    "slug": "feature-flag-stages",
+    "name": "Feature Flag Stages",
+    "oneLiner": "A register of every switch, with a stage saying how finished it is.",
+    "plain": "A feature flag is a switch that turns part of the product on or off without a different build. Harnesses move fast and collect them, so without a register people find unfinished features and depend on them. This concept gives every flag a stage. Under development means hidden. Experimental means you can opt in from a menu. Stable stays available. Deprecated is on the way out. Removed no longer does anything, but still parses, so an old configuration file loads instead of failing.",
+    "analogy": {
+      "title": "The menu",
+      "body": "Some dishes are in testing, some are specials, some struck through but understood."
+    },
+    "why": [
+      "Unfinished features get discovered and depended on without stages saying what is ready.",
+      "A key deleted outright breaks every old configuration that mentions it."
+    ],
+    "how": [
+      {
+        "title": "Register centrally",
+        "body": "One typed table holds each flag and its stage."
+      },
+      {
+        "title": "Stage sets exposure",
+        "body": "Hidden, opt-in with a description, or toggleable."
+      },
+      {
+        "title": "Keep removed keys parseable",
+        "body": "An old setting loads and does nothing."
+      }
+    ],
+    "harnesses": {
+      "codex": "Codex counts dozens under development, a few experimental, over fifty stable and forty-one removed keys still accepted."
+    },
+    "gotchas": [
+      {
+        "title": "Scattered switches",
+        "body": "Ad-hoc booleans have no stage, description or record."
+      },
+      {
+        "title": "Pins need an owner",
+        "body": "Without organisation pins, every flag becomes each user's decision."
+      }
+    ],
+    "takeaway": "A flag is a promise about maturity, and the stage keeps it honest."
+  },
+  {
+    "slug": "git-worktree-isolation",
+    "name": "Git Worktree Isolation",
+    "oneLiner": "Giving each parallel agent its own checkout so their edits cannot collide.",
+    "plain": "A git worktree is a built-in git feature that gives one repository several working directories at once, each on its own branch but sharing the stored history. Because objects are shared, making one is cheap compared with a clone. This gives each parallel work stream its own checkout. Two agents in one checkout stage, stash, reset and switch branches under each other. The isolation is a directory only, and credentials stay shared.",
+    "analogy": {
+      "title": "One library",
+      "body": "Each person drafts at their own desk while the shelves stay shared."
+    },
+    "why": [
+      "Parallel agents in one checkout reset and switch branches under each other.",
+      "A directory is a unit higher layers can target."
+    ],
+    "how": [
+      {
+        "title": "Checkout per stream",
+        "body": "A worktree on its own branch, or detached at a commit."
+      },
+      {
+        "title": "Setup after creation",
+        "body": "A start command prepares dependencies before the agent begins."
+      },
+      {
+        "title": "Disable repo hooks",
+        "body": "Harness git commands must not run repository-controlled hooks."
+      }
+    ],
+    "harnesses": {
+      "opencode": "OpenCode branches per worktree under its own data directory and exposes it as one workspace adapter.",
+      "codex": "Codex uses detached checkouts with hooks disabled, owner metadata and cleanup beyond a keep count of fifteen."
+    },
+    "gotchas": [
+      {
+        "title": "Shared checkout",
+        "body": "One agent's reset erases another's uncommitted work."
+      },
+      {
+        "title": "Not a sandbox",
+        "body": "Files are isolated; processes, network and credentials are not."
+      }
+    ],
+    "takeaway": "Cheap separate checkouts turn a collision into reviewable branches."
+  },
+  {
+    "slug": "harness-evals",
+    "name": "Harness Evals",
+    "oneLiner": "Repeatable experiments measuring whether a change actually helped.",
+    "plain": "An eval is a repeatable test that scores the agent rather than one function. Anything the model reads, such as documentation, prompts and tool descriptions, needs evidence of improvement rather than a good feeling. The design here is an experiment. A small adapter drives the real agent, and runs come in pairs: one control arm and one treatment arm, order alternated so neither gets an advantage. Grading is deterministic, and one check reloads the code the agent wrote and runs it against a fixture. The report withholds its headline if any pair failed.",
+    "analogy": {
+      "title": "A fair taste test",
+      "body": "Two cups, one changed recipe, order swapped, and missing cups reported."
+    },
+    "why": [
+      "Model-facing changes need evidence of lift rather than anecdotes.",
+      "Evals are easy to contaminate: the control arm sees the treatment."
+    ],
+    "how": [
+      {
+        "title": "Wrap the agent",
+        "body": "An adapter drives a real in-process session."
+      },
+      {
+        "title": "Run paired arms",
+        "body": "Each scenario runs with and without the change, order alternated."
+      },
+      {
+        "title": "Grade state",
+        "body": "A reloaded build is exercised against a fixture server."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi's evals measure whether a model can customise the harness from its own documentation, graded deterministically, with backend conformance suites alongside."
+    },
+    "gotchas": [
+      {
+        "title": "Leaky control",
+        "body": "New documentation reaching the comparison arm erases the difference."
+      },
+      {
+        "title": "Readable judges",
+        "body": "An agent that can read the grading files optimises for them."
+      }
+    ],
+    "takeaway": "Pair it, isolate it, grade what it built, never average away a failure."
+  },
+  {
+    "slug": "harness-package-distribution",
+    "name": "Harness Package Distribution",
+    "oneLiner": "Installing other people's plugins, skills and themes as versioned packages.",
+    "plain": "A harness built around plugins needs a way to hand them out. This is that channel: packages from a JavaScript registry, a git repository, a URL or a local folder, each with a manifest. A manifest says what the package contains, so the harness knows which files are extensions, skills, prompts or themes. Installation needs scope, either global or for one project, and pinning, so a version you chose never moves. Installing from an untrusted repository runs code.",
+    "analogy": {
+      "title": "A labelled toolbox",
+      "body": "Every drawer says what it holds, and the box carries a version."
+    },
+    "why": [
+      "Without a channel, users copy files by hand and cannot update them.",
+      "Installing untrusted packages runs code, so scope and trust gating matter."
+    ],
+    "how": [
+      {
+        "title": "Declare contents",
+        "body": "A manifest lists patterns for extensions, skills, prompts and themes."
+      },
+      {
+        "title": "Pick a scope",
+        "body": "A local install writes to the project's settings."
+      },
+      {
+        "title": "Pin and filter",
+        "body": "Pinned versions ignore updates; patterns narrow what is contributed."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi accepts registry, git, URL and local sources, with pins and filters.",
+      "codex": "Codex ships a launcher and treats plugins as declarative bundles, with no code.",
+      "opencode": "OpenCode installs plugins from config with install scripts disabled."
+    },
+    "gotchas": [
+      {
+        "title": "Duplicate host copies",
+        "body": "A package bundling its own host library breaks identity checks."
+      },
+      {
+        "title": "Install scripts",
+        "body": "Lifecycle scripts run with your permissions."
+      }
+    ],
+    "takeaway": "A manifest, a scope and a pin make distribution reviewable."
+  },
+  {
+    "slug": "headless-rpc-mode",
+    "name": "Headless RPC Mode",
+    "oneLiner": "Driving the agent from another program with no terminal, over JSON lines.",
+    "plain": "Headless means no interactive terminal window. Here the harness runs as a long-lived child process another program starts, and they talk in messages: commands one way, responses and progress events back. JSON is a plain text format for structured data, and each message sits on its own line. A model call finishes long after the command is accepted, so a response can mean accepted while a settled event means finished. One stray print corrupts the stream.",
+    "analogy": {
+      "title": "Ordering by number",
+      "body": "Handing over the order is not the meal arriving."
+    },
+    "why": [
+      "It allows embedding without a language binding and isolates the agent process.",
+      "Clients must know when work finished, not only that it was accepted."
+    ],
+    "how": [
+      {
+        "title": "Frame strictly",
+        "body": "JSON per line, split only on plain newlines."
+      },
+      {
+        "title": "Own the output",
+        "body": "Stray writes go to standard error."
+      },
+      {
+        "title": "Close cleanly",
+        "body": "Ending input is the agreed signal for orderly shutdown."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi exposes thirty-three typed commands with a strict splitter and a dialog sub-protocol.",
+      "codex": "Codex splits a one-shot exec, which forces approvals off, from its app server.",
+      "opencode": "OpenCode offers a JSON streaming run command and an editor bridge."
+    },
+    "gotchas": [
+      {
+        "title": "Stray prints",
+        "body": "One plugin print turns the rest of the stream into garbage."
+      },
+      {
+        "title": "No responder",
+        "body": "An approval with nobody to answer waits until timeout."
+      }
+    ],
+    "takeaway": "Headless driving is a contract about framing and what done means."
+  },
+  {
+    "slug": "install-telemetry",
+    "name": "Install Telemetry",
+    "oneLiner": "The little a tool sends home about itself, and the switches that stop it.",
+    "plain": "Telemetry is data a program reports about itself. An install ping says a version was installed. Usage analytics counts activity and needs an identifier. Tracing records spans of work so an embedding application can send them to its own monitoring service. Pings can be switched off by a setting, an environment variable or an offline flag, and the same switch should silence identifying headers.",
+    "analogy": {
+      "title": "The door counter",
+      "body": "A shop counts visitors, not what they said."
+    },
+    "why": [
+      "Maintainers want adoption counts; users want a cheap off switch and offline use.",
+      "Gateways attribute traffic by headers, so one switch should govern both."
+    ],
+    "how": [
+      {
+        "title": "Keep it tiny",
+        "body": "An install ping sends a version after updates, not every start."
+      },
+      {
+        "title": "Layer the switches",
+        "body": "A setting, an environment variable and an offline flag."
+      },
+      {
+        "title": "Make tracing a contract",
+        "body": "The host supplies the backend; no exporter is bundled."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi sends an opt-out version ping and gates attribution headers behind the same flag.",
+      "codex": "Codex exports metrics by default, keeps prompt logging opt-in, and offers diagnostic uploads.",
+      "opencode": "OpenCode has no product analytics and traces only when an endpoint is set."
+    },
+    "gotchas": [
+      {
+        "title": "Half an opt-out",
+        "body": "Silencing the ping but not the headers is not honest."
+      },
+      {
+        "title": "Stale docs",
+        "body": "A schema document outlives the code that sent it."
+      }
+    ],
+    "takeaway": "Telemetry is borrowed trust, repaid by an honest off switch."
+  },
+  {
+    "slug": "layered-settings",
+    "name": "Layered Settings",
+    "oneLiner": "Building one configuration out of several files, broadest to most specific.",
+    "plain": "You want some settings everywhere, some for one project, some for a single command. Layered settings stack these, broadest first, most specific last, merging each into what came before. Objects combine key by key, but a new list might replace the old or add to it, so each key has a stated rule. A project's settings arrive with a cloned repository, written by strangers, so they stay disabled until you trust the project.",
+    "analogy": {
+      "title": "House rules on building rules",
+      "body": "The flat sets its own hours, but cannot contradict the building's safety rules."
+    },
+    "why": [
+      "Per-project behaviour should not require editing your global configuration.",
+      "Project configuration is attacker-controlled when you clone an untrusted repository."
+    ],
+    "how": [
+      {
+        "title": "Stack layers",
+        "body": "Global, then project, then command-line, with deep merge for objects."
+      },
+      {
+        "title": "Gate by trust",
+        "body": "An untrusted project layer stays empty and refuses writes."
+      },
+      {
+        "title": "Write surgically",
+        "body": "Lock, then write only the fields changed this session."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi deep merges global and project layers and locks writes.",
+      "codex": "Codex resolves ten tagged layers and tracks per-key origins.",
+      "opencode": "OpenCode resolves ten layers, including one that overrides everything."
+    },
+    "gotchas": [
+      {
+        "title": "Cloned danger",
+        "body": "An ungated project layer lets a stranger choose your tools."
+      },
+      {
+        "title": "Secrets saved back",
+        "body": "Resolved values written to disk turn a reference into a literal secret."
+      }
+    ],
+    "takeaway": "Merging is easy; trust and safe writes are not."
+  },
+  {
+    "slug": "location-scoped-runtime",
+    "name": "Location Scoped Runtime",
+    "oneLiner": "One server hosting many projects, each with its own private services.",
+    "plain": "A server can serve several projects and worktrees at once. Each needs its own configuration, plugins, tools, permissions and runner, the part that executes work. Building all of that at startup is slow, and restarting to switch projects would kill other sessions. So each location gets a service graph, a set of objects created on first use and cached after. A location is a directory plus a workspace. Sessions route by session record alone.",
+    "analogy": {
+      "title": "Hotel rooms",
+      "body": "The building is shared; each room is furnished on arrival and cleared when quiet."
+    },
+    "why": [
+      "One project's configuration and permissions must not leak into another.",
+      "Building every graph up front is slow, and restarting loses other sessions."
+    ],
+    "how": [
+      {
+        "title": "Key by location",
+        "body": "Directory plus workspace selects a compiled service graph."
+      },
+      {
+        "title": "Build lazily",
+        "body": "The graph is created on first use and cached."
+      },
+      {
+        "title": "Evict when idle",
+        "body": "Unused locations are dropped after a set period."
+      }
+    ],
+    "harnesses": {
+      "opencode": "OpenCode's older design cached one service per directory; its newer version compiles a graph of about thirty-six nodes per location and evicts after sixty idle minutes."
+    },
+    "gotchas": [
+      {
+        "title": "Stale runner",
+        "body": "A session moved between places can be recreated by an old runner."
+      },
+      {
+        "title": "Leaking across projects",
+        "body": "A shared graph applies one project's plugins to another's work."
+      }
+    ],
+    "takeaway": "Scope by place, build on demand, let the session record route."
+  },
+  {
+    "slug": "plugin-tools",
+    "name": "Plugin Tools",
+    "oneLiner": "Letting add-on packages give the model new actions.",
+    "plain": "A tool is an action the model can request: read a file, run a command, fetch a page. This lets plugins register their own, with a description the model reads, an executor that runs, renderers deciding how the call looks, and an exposure level deciding whether it is offered or revealed on demand. Plugin tools travel the same path as built-in ones, because a tool registered outside the pipeline could bypass the checks policy depends on. One bad schema breaks every request.",
+    "analogy": {
+      "title": "New drill bits",
+      "body": "A bit must fit the same chuck, or the drill will not run."
+    },
+    "why": [
+      "Otherwise every capability must ship in the core rather than a package.",
+      "A tool with an invalid schema breaks every provider request, not only its own."
+    ],
+    "how": [
+      {
+        "title": "Register with a schema",
+        "body": "Typed parameters, a description, an executor and renderers."
+      },
+      {
+        "title": "Choose exposure",
+        "body": "Always declared, deferred, searchable or hidden."
+      },
+      {
+        "title": "Allow nesting",
+        "body": "Plugin tools may call other tools through the same pipeline."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi registers tools at runtime, has no unregister, and removes by re-registering as hidden.",
+      "opencode": "OpenCode collects tools from a hook and from dropped-in files."
+    },
+    "gotchas": [
+      {
+        "title": "One bad schema",
+        "body": "Because the whole list ships with each request, all calls fail."
+      },
+      {
+        "title": "Wrapping piles up",
+        "body": "Repeated wrapping boxes a tool inside many older versions."
+      }
+    ],
+    "takeaway": "A plugin tool is first-class or a hole, depending on the pipeline."
+  },
+  {
+    "slug": "remote-execution-env",
+    "name": "Remote Execution Environment",
+    "oneLiner": "Running the agent's commands elsewhere while its keys stay home.",
+    "plain": "Sometimes work must happen on another machine: a bigger box, a staging server, a different operating system. This puts a small daemon, a helper program, on that machine. It reads and writes files, runs commands, watches for changes. The agent, its sessions and its credentials stay on your machine, so the far side sees only tool input and output. Tools must behave identically in both places, or the model's habits stop working.",
+    "analogy": {
+      "title": "A colleague abroad",
+      "body": "You keep your passport and notes; they open the drawers you name."
+    },
+    "why": [
+      "Credentials and session state never leave the local machine.",
+      "Tool behaviour must match in both places, so conformance testing is mandatory."
+    ],
+    "how": [
+      {
+        "title": "Deploy a helper",
+        "body": "A native daemon is uploaded over a secure link."
+      },
+      {
+        "title": "Separate control",
+        "body": "Pings and cancels get their own queue."
+      },
+      {
+        "title": "Watch locally",
+        "body": "A remote watcher notices changes instead of polling across the link."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi's daemon separates control from bulk traffic and kills silent process groups.",
+      "codex": "Codex runs an execution server over a websocket, tagging tools by environment.",
+      "opencode": "OpenCode points at a full remote server, proxying requests and replaying events."
+    },
+    "gotchas": [
+      {
+        "title": "Credentials drifting",
+        "body": "Forwarding secrets hands the target more than tool traffic."
+      },
+      {
+        "title": "Frames are not bytes",
+        "body": "Liveness needs bytes, not messages."
+      }
+    ],
+    "takeaway": "Move the hands, not the keys, and make both sides behave alike."
+  },
+  {
+    "slug": "replaceable-builtin-extension",
+    "name": "Replaceable Built In Extension",
+    "oneLiner": "Shipping features as plugins that happen to be loaded already.",
+    "plain": "Most harnesses keep features in the core. This does the opposite. The core keeps only general mechanisms, and in-box features such as connecting external tools or code execution mode are written against the public plugin interface outsiders use. They load by default, so the product feels complete, but each can be disabled by name. The core stays small, the interface is proven sufficient, and a built-in steps aside when a plugin claims its name.",
+    "analogy": {
+      "title": "The flat came furnished",
+      "body": "Every piece is ordinary furniture you can remove, not welded to the floor."
+    },
+    "why": [
+      "It keeps the core small while still shipping a full first-run product.",
+      "A feature needing private hooks would mean outsiders could never compete."
+    ],
+    "how": [
+      {
+        "title": "Use the public API",
+        "body": "Each built-in registers as an ordinary extension."
+      },
+      {
+        "title": "Load by default",
+        "body": "The product works on first run with them enabled."
+      },
+      {
+        "title": "Step aside",
+        "body": "A replaceable built-in drops out with a warning on conflict."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi resolves built-ins as named resources and omits replaceable ones on conflict.",
+      "codex": "Codex moved features into compiled crates, toggled but not replaceable.",
+      "opencode": "OpenCode keeps provider sign-in plugins on the public interface."
+    },
+    "gotchas": [
+      {
+        "title": "Weaker than it sounds",
+        "body": "A compiled extension can be disabled, not replaced."
+      },
+      {
+        "title": "Silent absence",
+        "body": "Stepping aside looks like a bug without a warning."
+      }
+    ],
+    "takeaway": "Eating your own plugin interface is how you learn if it works."
+  },
+  {
+    "slug": "runtime-plugin-loading",
+    "name": "Runtime Plugin Loading",
+    "oneLiner": "Running plugin code that was never compiled, inside a live harness.",
+    "plain": "Plugins are often written in TypeScript, which normally must be translated to JavaScript before it runs. Asking authors to build first is friction, so the harness translates while loading, even inside a single-file binary with no dependencies beside it. A plugin importing its own copy of host libraries gets duplicate classes, so the harness points those imports at its running copies. Setup code can fail halfway, so registrations commit only on success.",
+    "analogy": {
+      "title": "Swapping a fuse live",
+      "body": "You do it at a known moment and check the new fuse seated."
+    },
+    "why": [
+      "TypeScript plugins must run with no build step, even in a single-file binary.",
+      "A half-finished setup leaves live subscriptions and providers behind."
+    ],
+    "how": [
+      {
+        "title": "Translate on load",
+        "body": "TypeScript is transpiled as it loads, with no build step."
+      },
+      {
+        "title": "Share host modules",
+        "body": "Imports are aliased so plugin and core share classes."
+      },
+      {
+        "title": "Stage then commit",
+        "body": "Registrations apply only when setup succeeds completely."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi transpiles with an embedded loader, loads transactionally, and rebuilds only on an explicit reload.",
+      "opencode": "OpenCode imports TypeScript directly and installs package plugins with scripts disabled."
+    },
+    "gotchas": [
+      {
+        "title": "Cache keeps generations",
+        "body": "A standard module cache holds every loaded version forever."
+      },
+      {
+        "title": "Old handles",
+        "body": "A context from before a session switch can still act wrongly."
+      }
+    ],
+    "takeaway": "Loading code live is a transaction, and a reload must close the old world."
+  },
+  {
+    "slug": "sdk-embedding",
+    "name": "SDK Embedding",
+    "oneLiner": "Using the agent as a library inside your own program.",
+    "plain": "An SDK is a software development kit: a library you import into your own code and call. The whole agent session is available that way. You can send a prompt, steer a run already going, queue a follow-up, abort, and subscribe to progress events. Every boundary can be replaced: the model connection, settings, session store, resource discovery and tool list. Starting, switching or forking a session replaces the object, so subscriptions must be rebound.",
+    "analogy": {
+      "title": "Engine on a test stand",
+      "body": "Your own gauges tell you more than a drive."
+    },
+    "why": [
+      "Bots and editors can reuse the exact agent without a subprocess.",
+      "Replacing a session invalidates earlier subscriptions, so hosts must rebind."
+    ],
+    "how": [
+      {
+        "title": "Create a session object",
+        "body": "One call returns prompt, steer, follow-up, abort and subscribe."
+      },
+      {
+        "title": "Inject boundaries",
+        "body": "Model, settings, store, resources and tools are all replaceable."
+      },
+      {
+        "title": "Rebind on replacement",
+        "body": "A runtime handles new, switch, fork and import."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi returns a session plus a runtime for new, switch, fork and import.",
+      "codex": "Codex's SDKs are subprocess wrappers, with in-process embedding only for Rust.",
+      "opencode": "OpenCode's SDK spawns a local server; its newer version runs it in memory."
+    },
+    "gotchas": [
+      {
+        "title": "Dead subscriptions",
+        "body": "An old subscription watches a conversation nobody updates."
+      },
+      {
+        "title": "Different defaults",
+        "body": "Loading fewer plugins silently removes abilities the host assumed."
+      }
+    ],
+    "takeaway": "Embedding works when the session has a lifecycle."
+  },
+  {
+    "slug": "self-update",
+    "name": "Self Update",
+    "oneLiner": "The tool recognising how it was installed and upgrading that way.",
+    "plain": "These tools ship often, because model and provider quirks are fixed in the harness rather than waiting on someone else. A stale install eventually breaks against live services, so the tool checks for a newer version and upgrades itself. The complication is that one binary arrives through many channels: a script from the web, several JavaScript package managers, a system package manager. Upgrading through the wrong one can leave two copies on your path, so the tool inspects how it was installed.",
+    "analogy": {
+      "title": "The right service centre",
+      "body": "Go to the dealer that sold the car."
+    },
+    "why": [
+      "Stale installs break as provider quirks are fixed.",
+      "Upgrading through the wrong channel leaves two copies on your path."
+    ],
+    "how": [
+      {
+        "title": "Detect the method",
+        "body": "The tool inspects its path and asks package managers what they installed."
+      },
+      {
+        "title": "Apply a policy",
+        "body": "Patches install silently; larger jumps only notify."
+      },
+      {
+        "title": "Verify downloads",
+        "body": "A managed installer uses a lock and content checks."
+      }
+    ],
+    "harnesses": {
+      "opencode": "OpenCode checks on start, detects one of eight methods, auto-installs patches and notifies for larger jumps.",
+      "pi": "Pi updates only on an explicit command, per install method, with install scripts disabled."
+    },
+    "gotchas": [
+      {
+        "title": "Piping a script",
+        "body": "Running a fetched installer unchecked trusts the network at the worst moment."
+      },
+      {
+        "title": "Skipping the age gate",
+        "body": "Ignoring a minimum release age trades safety for freshness."
+      }
+    ],
+    "takeaway": "Updating well means knowing your origin and verifying it."
+  },
+  {
+    "slug": "session-export-share",
+    "name": "Session Export And Share",
+    "oneLiner": "Turning a conversation into a portable file or a link.",
+    "plain": "A saved conversation is useful beyond the moment: attach it to a bug report, use it to teach. Export writes the active branch, with tool calls and their output, into a self-contained file: a page that opens in a browser, or a line-by-line data file. Sharing puts that transcript at a link, either a hosted artifact or a secret gist. Transcripts contain text the agent did not write, so a page is a script injection surface.",
+    "analogy": {
+      "title": "Photographing the whiteboard",
+      "body": "Faithful, including the password someone wrote in the corner."
+    },
+    "why": [
+      "Debugging, reports and teaching need a faithful transcript that keeps tool output.",
+      "A page carrying output the agent did not write is an attack surface."
+    ],
+    "how": [
+      {
+        "title": "Choose scope",
+        "body": "The whole tree, or the current branch with parents relinked."
+      },
+      {
+        "title": "Pick a format",
+        "body": "A static page with data embedded, or a raw file."
+      },
+      {
+        "title": "Share deliberately",
+        "body": "Local file, secret gist with a viewer, or hosted artifact."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi exports an HTML page or a data file.",
+      "codex": "Codex exports markdown only, with no viewer or share link.",
+      "opencode": "OpenCode can mirror a session live to a hosted viewer until unshared."
+    },
+    "gotchas": [
+      {
+        "title": "Rendering is running",
+        "body": "Unescaped tool output executes as script in the viewer's browser."
+      },
+      {
+        "title": "Sharing is not redacting",
+        "body": "The transcript holds whatever passed through it."
+      }
+    ],
+    "takeaway": "An export copies everything, so check before sharing."
+  },
+  {
+    "slug": "spec-driven-agentic-development",
+    "name": "Spec Driven Agentic Development",
+    "oneLiner": "Writing the contract first, then building it one reviewable package at a time.",
+    "plain": "When a harness rebuilds something large, ad hoc iteration churns. One remote stack went through nine wire-breaking protocol versions in a month, plus several abandoned prototypes, before settling. The answer is to write a normative specification first: a document stating what the system must do. Then the work goes to a coding agent as an ordered list of packages. It implements one, runs the checks, and stops for a person to look.",
+    "analogy": {
+      "title": "Building from plans",
+      "body": "Drawings agreed first, each stage inspected before the next trade arrives."
+    },
+    "why": [
+      "Ad hoc redesigns churn through breaking protocol versions and abandoned prototypes.",
+      "Agents handed many packages at once drift or redesign later layers."
+    ],
+    "how": [
+      {
+        "title": "Spike, then specify",
+        "body": "Exploration first; the durable design becomes a normative document."
+      },
+      {
+        "title": "Spec before package",
+        "body": "One specification commit precedes each implementation package."
+      },
+      {
+        "title": "Stop for review",
+        "body": "The agent halts after every package for a human check."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi wrote a runtime specification plus a handoff listing packages in order.",
+      "opencode": "OpenCode keeps a glossary with avoided terms and version two specifications, growing the new core beside the shipping one."
+    },
+    "gotchas": [
+      {
+        "title": "Dropped coverage",
+        "body": "Rebuilding beside the old system can leave its tests behind."
+      },
+      {
+        "title": "Parallel agents",
+        "body": "Several agents in one checkout overwrite each other's packages."
+      }
+    ],
+    "takeaway": "A contract and a stop after each package keep a large build reviewable."
+  },
+  {
+    "slug": "terminal-scrollback-tui",
+    "name": "Terminal Scrollback TUI",
+    "oneLiner": "Keeping only the live screen and letting the terminal hold history.",
+    "plain": "Most full-screen terminal programs own the window and repaint it. This does the opposite. It draws a small live area: the streaming response, the box where you type, any popup. When a block of output finishes, it is written once into the terminal's scrollback, the buffer your terminal keeps above the screen, and never redrawn. You get the terminal's own search, selection, copy and scrolling for free, and the transcript survives the app exiting. What you give up is mutability: a finished cell cannot be re-wrapped or collapsed later.",
+    "analogy": {
+      "title": "Printed receipts",
+      "body": "Each finished order is filed, and changing the printer never rewrites it."
+    },
+    "why": [
+      "Re-rendering long transcripts wastes processor time and flickers, and off-screen text cannot change.",
+      "Native scrollback gives search, copy and scrolling for free and outlives the app."
+    ],
+    "how": [
+      {
+        "title": "Draw a small viewport",
+        "body": "Only streaming output, the composer and popups live inline."
+      },
+      {
+        "title": "Insert once",
+        "body": "Finished blocks are pushed into scrollback and forgotten."
+      },
+      {
+        "title": "Filter escapes",
+        "body": "Untrusted control characters are stripped before trusted ones are added."
+      }
+    ],
+    "harnesses": {
+      "codex": "Codex keeps scrollback and full-screen modes, inserts finalized cells, and offers a raw mode for easier copying."
+    },
+    "gotchas": [
+      {
+        "title": "No reflow on resize",
+        "body": "Lines keep the width they were written at."
+      },
+      {
+        "title": "Untrusted escapes",
+        "body": "Raw control characters let fetched content issue terminal commands."
+      }
+    ],
+    "takeaway": "Let the terminal keep what is finished; work only on what moves."
+  }
+]

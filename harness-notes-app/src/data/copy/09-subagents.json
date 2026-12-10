@@ -1,0 +1,412 @@
+[
+  {
+    "slug": "agent-message-board",
+    "name": "Agent Message Board",
+    "oneLiner": "A shared noticeboard where helper agents post findings for the team.",
+    "plain": "A subagent is a helper agent the main agent can spawn. At first help runs one way: the parent asks, the child answers the parent, and nobody else hears. That breaks once several helpers work at once. A message board gives them one shared room, shaped like a workplace chat app. Channels are broad topics, threads are conversations inside them, and subscribing means you hear about new posts. News arrives as queue-only mail: it waits until the reader's next step.",
+    "analogy": {
+      "title": "The site noticeboard",
+      "body": "Everyone walks past it, instead of one person running between offices repeating the news."
+    },
+    "why": [
+      "Private notes to one child do not scale to a team needing shared, searchable history.",
+      "Every notice spends the agent's limited memory, so notices stay bounded."
+    ],
+    "how": [
+      { "title": "Open a channel", "body": "An agent creates a topic and posts." },
+      { "title": "Read and search", "body": "Helpers check what others already found." },
+      { "title": "Notify quietly", "body": "Posts wait as mail for active readers." }
+    ],
+    "harnesses": {
+      "codex": "Codex ships an experimental board needing its newer multi-agent layer. It refuses remote notices over one kibibyte as untrusted."
+    },
+    "gotchas": [
+      {
+        "title": "A notice is not the content",
+        "body": "The message is only a pointer, so the agent still fetches the post, and an oversized notice counts as a possible attack."
+      }
+    ],
+    "takeaway": "When agents multiply, private notes give way to a shared room."
+  },
+  {
+    "slug": "agent-profiles",
+    "name": "Agent Profiles",
+    "oneLiner": "Named presets bundling instructions, a model and permissions.",
+    "plain": "An agent profile is a job description for one kind of assistant. It bundles the instructions the model receives, which model answers, which actions are allowed, how many steps it may take, and whether you pick it or the model delegates to it. That last part matters. A read-only planner, a cheap explorer and the default builder are the same machinery in different profiles. Internal helpers that write titles or summaries wear profiles too, locked so they never touch a tool.",
+    "analogy": {
+      "title": "Staff badges",
+      "body": "Same building, same lifts. The badge decides which doors open, and a visitor badge is not a master key."
+    },
+    "why": [
+      "Different jobs need different powers: a planner should not write files.",
+      "People can add helpers through config files without touching code."
+    ],
+    "how": [
+      { "title": "Describe it", "body": "A name, instructions, a model, permissions." },
+      { "title": "Pick a mode", "body": "Primary you choose; subagent the model spawns." },
+      { "title": "Advertise it", "body": "The parent sees names and descriptions only." }
+    ],
+    "harnesses": {
+      "opencode": "OpenCode merges your config after its built-in rules, so a config file can override a built-in restriction.",
+      "codex": "Codex bounds what a role may change and gives children random nicknames so parallel work stays distinguishable."
+    },
+    "gotchas": [
+      {
+        "title": "A helper can be a back door",
+        "body": "A profile able to change permissions gains authority by delegating, and inviting descriptions make models spawn too eagerly."
+      }
+    ],
+    "takeaway": "Profiles say who is working and what they may touch."
+  },
+  {
+    "slug": "cloud-task-delegation",
+    "name": "Cloud Task Delegation",
+    "oneLiner": "Handing a task to a hosted agent elsewhere, then taking the best patch home.",
+    "plain": "The right place to run a job is not always your laptop. Cloud delegation sends a task to a hosted agent that keeps working in the background, so your machine and session stay free. You can ask for several attempts at the same task, up to four, then browse each attempt's proposed changes, called a diff, and apply the one you like. A request that timed out may already have taken effect, so retrying could admit the task twice.",
+    "analogy": {
+      "title": "Sending the job to a workshop",
+      "body": "Three workshops each build a version, and you collect the one that fits your kitchen."
+    },
+    "why": [
+      "Long or parallel work should not tie up the local machine or session.",
+      "Several attempts let a person choose the best result instead of the first."
+    ],
+    "how": [
+      { "title": "Submit the task", "body": "A remote environment runs it in the background." },
+      { "title": "Browse attempts", "body": "You read each attempt's diffs and messages." },
+      { "title": "Apply one", "body": "A preflight check runs, then the diff lands locally." }
+    ],
+    "harnesses": {
+      "codex": "Codex exposes this as exec, status, list, apply and diff commands against a hosted backend. Attaching only observes, so detaching stops nothing."
+    },
+    "gotchas": [
+      {
+        "title": "Timeouts are not failures",
+        "body": "A request that never answered may have been accepted, so sending it again can duplicate the work."
+      }
+    ],
+    "takeaway": "Remote delegation buys background time and parallel attempts, at the price of careful handoffs."
+  },
+  {
+    "slug": "delegate-session-runner",
+    "name": "Delegate Session Runner",
+    "oneLiner": "One reusable way for the harness to run a small child session.",
+    "plain": "Not every child agent is requested by the model. Some are the harness's own helpers: the code reviewer, the model that approves risky commands, the job that consolidates memory. Each needs a child conversation with setup, cancellation and shutdown. A delegate session runner is one shared primitive for that. It starts a child in the same process, interactively, where the caller keeps submitting work, or one-shot, where it takes one task and shuts down when it completes.",
+    "analogy": {
+      "title": "A standard back office",
+      "body": "One shared office for hiring, desks and closing up, instead of every team inventing its own."
+    },
+    "why": [
+      "Every internal side task otherwise reimplements setup, cancellation, shutdown and event filtering.",
+      "Internal children must not prompt the user or accept more input after their task."
+    ],
+    "how": [
+      { "title": "Choose isolation", "body": "Inherit parent services or start empty." },
+      { "title": "Choose context", "body": "Start fresh, or fork the parent's history." },
+      { "title": "Force no approvals", "body": "Risky actions go to an automatic reviewer." }
+    ],
+    "harnesses": {
+      "codex": "Codex requires approval to be off, so a child never blocks on a person. A second variant forks the parent's context and starts when the child is idle."
+    },
+    "gotchas": [
+      {
+        "title": "A reviewer with edit tools will edit",
+        "body": "If a review child keeps write access it fixes what it finds, so the lockdown must come from configuration."
+      }
+    ],
+    "takeaway": "One runner keeps internal helpers consistent, quiet and easy to stop."
+  },
+  {
+    "slug": "in-process-subagent-threads",
+    "name": "In-Process Subagent Threads",
+    "oneLiner": "Helper agents living as extra conversations inside the same program.",
+    "plain": "The heaviest delegation starts a second copy of the program. The lightest is a thread: another conversation inside the same process, run by the same manager. Because they share logins, model connections and policy, the harness sees every child's cost and approvals. Children get names on a path, so a helper's helper has a longer path. The model drives them with tools: spawn, message, wait, interrupt, list. A finished child's answer lands in the parent's inbox.",
+    "analogy": {
+      "title": "One office, many desks",
+      "body": "Colleagues at separate desks share the coffee, the filing cabinet and the same front door."
+    },
+    "why": [
+      "Sharing connections means no process launch, and the harness sees every child.",
+      "A child outliving its spawn call needs an inbox and a capacity limit."
+    ],
+    "how": [
+      { "title": "Spawn with a name", "body": "The name joins the parent's path; duplicates are refused." },
+      { "title": "Fork the context", "body": "Children get the parent's history, cleaned first." },
+      { "title": "Let idle ones go", "body": "Least recently used children unload and reload by name." }
+    ],
+    "harnesses": {
+      "codex": "Codex exposes collaboration tools to the model only, so code mode cannot reach them. Children share the working directory, and a prompt says they are not alone."
+    },
+    "gotchas": [
+      {
+        "title": "Waiting can miss the answer",
+        "body": "A wait that only listens for events can overlook a result already in the inbox, and unloaded children can lose their mail."
+      }
+    ],
+    "takeaway": "Threads trade isolation for visibility and cheap sharing."
+  },
+  {
+    "slug": "plan-mode",
+    "name": "Plan Mode",
+    "oneLiner": "A mode where the agent may read and propose, but not change files.",
+    "plain": "You want the agent to say what it would do first. Asking politely does not hold; a firm request reads as permission. Plan mode makes the limit structural. Edit permission is denied everywhere except a plan file, so investigation is allowed and writing happens in one place. The plan survives the switch as the builder's brief. Gaps became bypasses: shell writes, delegation to an editing helper, or the model switching itself in.",
+    "analogy": {
+      "title": "The architect's sketch",
+      "body": "The architect measures and draws, but knocks nothing down until you sign."
+    },
+    "why": [
+      "A prose request not to edit is not honoured reliably, so permissions must enforce it.",
+      "Investigating first catches mistakes before they reach your files."
+    ],
+    "how": [
+      { "title": "Deny edits", "body": "Edit tools are refused except the plan file." },
+      { "title": "Remind each turn", "body": "A note reminds it which mode is active." },
+      { "title": "Approve and switch", "body": "An explicit approval moves to an editing agent." }
+    ],
+    "harnesses": {
+      "opencode": "OpenCode's plan agent denies edits except under its plans folder and blocks the general helper.",
+      "codex": "Codex swaps instructions instead of banning tools; only a plan update is refused while in plan."
+    },
+    "gotchas": [
+      {
+        "title": "The shell is still a way in",
+        "body": "Blocking edit tools does nothing if a command can write the same bytes; a read-only shell is only a promise."
+      }
+    ],
+    "takeaway": "Plan mode works when the fence is a permission, not a sentence."
+  },
+  {
+    "slug": "review-subagent",
+    "name": "Review Subagent",
+    "oneLiner": "A separate, locked-down child whose only job is to critique a change.",
+    "plain": "An agent asked to check its own work is a poor judge. It shares the assumptions behind the code, and given editing tools it fixes instead of reporting. A review subagent starts a fresh one-shot child and replaces its instructions with a review rubric, a written checklist of what good looks like. The child cannot approve, search the web or spawn helpers. It answers in a fixed shape: findings with title, confidence, priority and location, plus a verdict. The harness folds that into the parent as a tagged record.",
+    "analogy": {
+      "title": "A second pair of eyes",
+      "body": "A proofreader who may list what is wrong and where, but not rewrite the book."
+    },
+    "why": [
+      "A reviewer sharing the author's prompt and tools is biased toward its own changes.",
+      "On-screen findings leave the main agent unable to act."
+    ],
+    "how": [
+      { "title": "Replace the prompt", "body": "The rubric replaces the base instructions." },
+      { "title": "Lock it down", "body": "Approvals, web search, helpers and goals are off." },
+      { "title": "Parse the verdict", "body": "Findings are extracted, with a fallback." }
+    ],
+    "harnesses": {
+      "codex": "Codex returns a tagged user message plus an assistant message in the parent history, so the main agent can act."
+    },
+    "gotchas": [
+      {
+        "title": "Fixing instead of reviewing",
+        "body": "If a reviewer keeps write tools it edits the code it was meant to judge."
+      }
+    ],
+    "takeaway": "A good review needs distance, a fixed checklist and a readable result."
+  },
+  {
+    "slug": "session-handoff",
+    "name": "Session Handoff",
+    "oneLiner": "Moving to a fresh conversation with a short, self-contained brief.",
+    "plain": "Long sessions fill up. The usual answer is compaction: squeezing the history into a summary so it fits. That summary is lossy, and the agent stays anchored to its old goal. A handoff takes another route. A side call reads the transcript with a stated goal and writes a fresh, self-contained brief, which opens a brand new session. The receiver has seen no history, so the brief must stand alone, and the draft can open in your editor.",
+    "analogy": {
+      "title": "The shift-change note",
+      "body": "A nurse leaving at midnight writes one page for whoever arrives next, not the whole night's diary."
+    },
+    "why": [
+      "Compaction loses detail and keeps the agent pointed at its old goal.",
+      "A brief can be edited by a person before it is sent."
+    ],
+    "how": [
+      { "title": "State the goal", "body": "A command takes the next task's goal." },
+      { "title": "Generate the brief", "body": "A side call writes a standalone prompt." },
+      { "title": "Open a new session", "body": "The brief seeds a fresh conversation." }
+    ],
+    "harnesses": {
+      "pi": "Pi ships this as an example extension behind a handoff command, with an editor step. A durable variant also lets the model request a reset."
+    },
+    "gotchas": [
+      {
+        "title": "A brief that assumes memory",
+        "body": "The receiver has seen nothing, so any reference to earlier files must be spelled out."
+      }
+    ],
+    "takeaway": "A handoff is a note for whoever comes next."
+  },
+  {
+    "slug": "subagent-as-subprocess",
+    "name": "Subagent as Subprocess",
+    "oneLiner": "Delegating by launching a second, headless copy of the same tool.",
+    "plain": "Sometimes a helper is the same command-line program launched again in headless mode: no interface, no saved session, only a machine-readable stream of events. Give it a role prompt and its own tool and model settings, and it works in its own process. Separate memory means the child reads freely without filling the parent's context. The parent learns only what the child's final text says.",
+    "analogy": {
+      "title": "Hiring a contractor",
+      "body": "They work in their own van with their own tools and hand you a one-page report."
+    },
+    "why": [
+      "Process isolation is context isolation, and several children in parallel give real fan-out.",
+      "Context does not cross a process cleanly, which is why cross-agent transfers lose detail."
+    ],
+    "how": [
+      { "title": "Run headless", "body": "The tool starts with an event stream and no session." },
+      { "title": "Set the role", "body": "A markdown file adds a prompt, tools and model." },
+      { "title": "Collect the text", "body": "Only the last message returns, capped per task." }
+    ],
+    "harnesses": {
+      "pi": "Pi keeps this as an example extension, offering scout, planner, reviewer and worker roles that run four at a time with fifty kibibytes per task."
+    },
+    "gotchas": [
+      {
+        "title": "A clipped answer is lost work",
+        "body": "If the final text is truncated, the parent never sees the rest, so the cap must be generous."
+      }
+    ],
+    "takeaway": "A subprocess buys separation and parallelism, and charges a lossy handoff."
+  },
+  {
+    "slug": "subagent-concurrency-limits",
+    "name": "Subagent Concurrency Limits",
+    "oneLiner": "Caps on how many helpers run, nest and hold resources.",
+    "plain": "Concurrency means several children working at the same moment. It is useful and expensive: each costs money and adds load, and models spawn more than the job needs. So a harness needs limits. A count limits children at once. A depth limits how many generations stack, since a child can spawn its own. A reclaim policy decides what happens to a child that finished but still holds a slot: close it, or unload the longest idle one and reload it later.",
+    "analogy": {
+      "title": "Tables in a restaurant",
+      "body": "The kitchen has a fixed number of burners, and finished plates still occupy a table until cleared."
+    },
+    "why": [
+      "Fan-out multiplies cost, and models spawn more helpers than the work requires.",
+      "Finished children hold their slot, yet unloading must not lose their mail."
+    ],
+    "how": [
+      { "title": "Cap the count", "body": "A session-wide ceiling counted from the root." },
+      { "title": "Cap the depth", "body": "Hide spawn tools at the limit, not only refuse them." },
+      { "title": "Reclaim capacity", "body": "Close it, or unload the longest idle child." }
+    ],
+    "harnesses": {
+      "codex": "Codex's older layer allowed six threads and one level of nesting, refusing further spawns. The newer layer counts four threads including the root and unloads idle children."
+    },
+    "gotchas": [
+      {
+        "title": "A cap that still offers the tool",
+        "body": "Refusing a call while still showing the tool produces the same failure, so tools must disappear."
+      }
+    ],
+    "takeaway": "Limits make delegation safe to leave running."
+  },
+  {
+    "slug": "subagent-config-inheritance",
+    "name": "Subagent Config Inheritance",
+    "oneLiner": "A written rule for what a helper copies and what it may override.",
+    "plain": "When a child starts, most settings come from the parent: which model answers, which provider serves it, how hard it thinks, which instructions it gets, what needs approval, and which saved approvals apply. Copying saved settings instead of the parent's live state can give a child the wrong provider or policy, and quietly different defaults can downgrade it to a weaker model. So the rule is explicit and ordered: spawn arguments first, then that helper's defaults, then the parent.",
+    "analogy": {
+      "title": "The family recipe card",
+      "body": "You inherit the kitchen and the oven settings, and change the seasoning on purpose, not by accident."
+    },
+    "why": [
+      "Cloning stored settings instead of the running turn can give a child the wrong policy.",
+      "Approvals already granted should cover the children, or prompts multiply."
+    ],
+    "how": [
+      { "title": "Snapshot the turn", "body": "One helper reads the parent's live state." },
+      { "title": "Apply overrides", "body": "Spawn arguments win, then defaults, then parent." },
+      { "title": "Validate", "body": "Unknown models are rejected with valid suggestions." }
+    ],
+    "harnesses": {
+      "codex": "Codex snapshots the live turn: model, provider, effort, instructions, token budget, approvals and permission profile. Saved approvals are shared and the service tier follows the root."
+    },
+    "gotchas": [
+      {
+        "title": "Inherited noise",
+        "body": "A forked child can drag the parent's tool-specific instructions into its own prompt, so that content needs stripping."
+      }
+    ],
+    "takeaway": "Inheritance should be a stated rule with an order, not whatever was in memory."
+  },
+  {
+    "slug": "subagent-result-mailbox",
+    "name": "Subagent Result Mailbox",
+    "oneLiner": "A helper's answer is posted to an inbox, not shouted mid-step.",
+    "plain": "A mailbox is an agent's inbox. When a helper finishes, its result becomes a typed message placed there. By default it does not start a turn: the message waits until the reader reaches the end of its current step, since interrupting mid-step would break a tool call and its result apart. The parent can also block on a generic wait tool, but that returns only a status, not content.",
+    "analogy": {
+      "title": "The in-tray",
+      "body": "Post arrives in the tray while you are on a call. You read it when the call ends, not mid-sentence."
+    },
+    "why": [
+      "Non-blocking delegation needs a way back that does not interrupt a step.",
+      "A wait must check mail already in the box, or it sleeps through an arrived result."
+    ],
+    "how": [
+      { "title": "Write the message", "body": "A child's outcome becomes a typed record." },
+      { "title": "Queue, do not wake", "body": "Delivery waits for the next step boundary." },
+      { "title": "Check the box", "body": "The parent drains mail, or waits for activity." }
+    ],
+    "harnesses": {
+      "codex": "Codex uses a queue-only envelope for child completion and an optional wake mode for an idle agent. Its wait tool defaults to thirty seconds, with a ten second floor."
+    },
+    "gotchas": [
+      {
+        "title": "Mail must outlive the child",
+        "body": "If a worker is unloaded to free capacity, its inbox has to live outside it, or the answer vanishes."
+      }
+    ],
+    "takeaway": "The mailbox lets a result arrive without derailing work in progress."
+  },
+  {
+    "slug": "task-owned-subagent",
+    "name": "Task-Owned Subagent",
+    "oneLiner": "A helper owned by the task that spawned it, so stopping stays reliable.",
+    "plain": "Ownership sounds abstract until something goes wrong. A helper that is only a separate program is invisible: the harness cannot see when it is stuck, cancel it cleanly, or count what it spent. Owning the child fixes that. The conversation belongs to the task that created it, in a tree, so cancelling flows downward and a parent cannot finish while owned work runs.",
+    "analogy": {
+      "title": "A building contract",
+      "body": "The main contractor does not hand over the keys while subcontractors are still on site."
+    },
+    "why": [
+      "Subprocess helpers are invisible, so aborts, recovery and accounting get reimplemented per tool.",
+      "Without ownership, cancellations race and children miss their parent's abort."
+    ],
+    "how": [
+      { "title": "Spawn and return", "body": "The tool returns a task name; the answer arrives later." },
+      { "title": "Wait if needed", "body": "An optional blocking wait holds the run." },
+      { "title": "Drain before finishing", "body": "Aborts go bottom-up so parents see final outcomes." }
+    ],
+    "harnesses": {
+      "pi": "Pi's durable layer keeps an ownership tree, with an example subagent tool.",
+      "opencode": "OpenCode creates a child session per call, resumes by task id and caps depth at one.",
+      "codex": "Codex runs helpers as an owned tree, and the spawn tool's description carries the delegation policy."
+    },
+    "gotchas": [
+      {
+        "title": "Double-counted cost",
+        "body": "If the tool also reports the child's spend the session bills it twice, and ambiguous ownership invites duplicated work."
+      }
+    ],
+    "takeaway": "Ownership turns delegation from a launch into managed work."
+  },
+  {
+    "slug": "voice-frontend-delegation",
+    "name": "Voice Frontend Delegation",
+    "oneLiner": "A fast speech model talks while a slower coding agent works.",
+    "plain": "Talking and coding want opposite things. Speech needs to feel instant and keep a conversational persona. Coding needs to think slowly, read files and run commands. One model cannot do both well, so the work splits. A realtime speech model fronts the conversation and hands any real task to the coding agent as a background job. Progress notes and a final message stream back to be read aloud, and each side is told what the other is.",
+    "analogy": {
+      "title": "Front desk and workshop",
+      "body": "The receptionist chats with you and radios the workshop. You never hear the radio."
+    },
+    "why": [
+      "Speech needs low latency and a persona; coding needs a slow tool-using agent.",
+      "The coding agent gets misheard, unpunctuated transcripts and must be told so."
+    ],
+    "how": [
+      { "title": "Front the conversation", "body": "A realtime model handles speech and keeps it flowing." },
+      { "title": "Delegate the task", "body": "The coding agent starts as a background job." },
+      { "title": "Stream back", "body": "Progress and the final message return to be spoken." }
+    ],
+    "harnesses": {
+      "codex": "Codex gives its realtime model a bounded, possibly stale summary of recent threads and the workspace. Audio devices live in a helper process with privacy controls."
+    },
+    "gotchas": [
+      {
+        "title": "The seam shows",
+        "body": "If the voice model mentions the backend or reads raw transcripts aloud, the illusion collapses and trust goes with it."
+      }
+    ],
+    "takeaway": "Voice delegation is stagecraft: one persona in front, one worker behind."
+  }
+]

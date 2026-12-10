@@ -1,0 +1,1114 @@
+[
+  {
+    "slug": "auxiliary-model-calls",
+    "name": "Auxiliary Model Calls",
+    "oneLiner": "Small side requests to a cheap model, beside the main conversation.",
+    "plain": "Not every request needs the biggest model. While your conversation runs, the harness can ask a cheap model to name the session or summarise one message. That side request has its own prompt and settings, and its answer goes to the interface, not the conversation. It costs almost nothing and keeps the record clean. Done carelessly, the small model answers your question instead of naming the session.",
+    "analogy": {
+      "title": "The clerk and the label",
+      "body": "A colleague does the work while a clerk writes the folder label. The label stays outside the report."
+    },
+    "why": [
+      "Interface chores should not spend the main model's tokens, the units you pay for.",
+      "A small model must be told not to answer the request, or it answers it."
+    ],
+    "how": [
+      {
+        "title": "Pick a cheap model",
+        "body": "A configured small model stands in."
+      },
+      {
+        "title": "Ask narrowly",
+        "body": "Say what to produce and what not to do."
+      },
+      {
+        "title": "Clean it up",
+        "body": "Keep the first line and cap the length."
+      }
+    ],
+    "harnesses": {
+      "opencode": "A hidden title agent on the small model, trimmed to one line of 100 characters.",
+      "codex": "Titles come from a temporary thread capped at 36 characters, cancelled if you rename it."
+    },
+    "gotchas": [
+      {
+        "title": "Titles that describe the tool call",
+        "body": "A small model can copy its own narration into the label."
+      }
+    ],
+    "takeaway": "Keep small jobs on a small model, with their own prompt and exit."
+  },
+  {
+    "slug": "constrained-tool-sampling",
+    "name": "Constrained Tool Sampling",
+    "oneLiner": "Asking the provider to enforce the shape of tool arguments while the model writes.",
+    "plain": "A tool is an action the model asks the harness to take, like reading a file. Its arguments arrive as JSON, a strict text format, and can arrive malformed. Constrained sampling has the provider enforce the shape during writing, using a schema of allowed fields or a grammar of raw text. Each provider accepts a slightly different schema, so the harness rewrites it and falls back when unsupported.",
+    "analogy": {
+      "title": "A form with boxes",
+      "body": "The model gets boxes already the right shape, so a date cannot land where a phone number belongs."
+    },
+    "why": [
+      "Enforcement stops malformed arguments before they reach your tools.",
+      "One unsupported keyword makes a provider reject every request."
+    ],
+    "how": [
+      {
+        "title": "Choose a strictness",
+        "body": "Prefer enforcement and fall back, or require it and fail."
+      },
+      {
+        "title": "Rewrite the schema",
+        "body": "Require every field, allow null, forbid extras."
+      },
+      {
+        "title": "Degrade",
+        "body": "Where unsupported, send an ordinary tool definition."
+      }
+    ],
+    "harnesses": {
+      "pi": "Offers both strictness levels, a strictify transform, and per-model flags.",
+      "opencode": "Turns strict mode off to match Codex, and gets structured output through a forced tool.",
+      "codex": "Its main editing tool uses a grammar instead of JSON; strict JSON is secondary."
+    },
+    "gotchas": [
+      {
+        "title": "Grammar support is fragile",
+        "body": "Grammar-based tools failed often enough that one harness staged their rollout."
+      }
+    ],
+    "takeaway": "Enforce the shape where you can, rewrite it per provider, and keep an ordinary fallback."
+  },
+  {
+    "slug": "context-overflow-detection",
+    "name": "Context Overflow Detection",
+    "oneLiner": "Recognising that a conversation no longer fits the model's working memory.",
+    "plain": "Every model has a fixed desk, the context window, measured in tokens, the word fragments it reads and writes. When a conversation outgrows it, the provider complains or quietly misbehaves. The right response is to summarise and shrink the history, called compaction, never to resend. Because some providers say nothing, the harness also checks usage numbers and early stops.",
+    "analogy": {
+      "title": "A desk that fills up",
+      "body": "Papers keep arriving until there is no room. Shuffling the same stack will not help; some must be filed."
+    },
+    "why": [
+      "Recognising overflow lets the harness compact instead of retrying a request that cannot succeed.",
+      "A rate limit read as overflow triggers needless summarising, and a missed overflow leaves the agent stuck."
+    ],
+    "how": [
+      {
+        "title": "Check exclusions first",
+        "body": "Filter out throttling text before trusting any overflow pattern."
+      },
+      {
+        "title": "Compare the numbers",
+        "body": "Input plus cached input above the window is overflow."
+      },
+      {
+        "title": "One recovery",
+        "body": "A reply that stops short gets one compact and retry."
+      }
+    ],
+    "harnesses": {
+      "pi": "Matches about 25 phrasings, vetoes throttling, and guesses for a provider that sends empty errors.",
+      "codex": "Relies on one structured error code, then fails the turn and compacts before the next.",
+      "opencode": "Checks usage before sending, reserving room so the summarising request fits."
+    },
+    "gotchas": [
+      {
+        "title": "Silence is a signal",
+        "body": "Some truncate oversized input silently, and one is documented as unobservable."
+      }
+    ],
+    "takeaway": "Overflow is a diagnosis, not an error to retry: spot it, make room."
+  },
+  {
+    "slug": "credential-resolution",
+    "name": "Credential Resolution",
+    "oneLiner": "Deciding which key proves who you are, and where that key comes from.",
+    "plain": "A credential is the key or token proving your request is allowed. One machine may hold several: a typed key, a stored login, an environment variable (a setting your shell passes to programs), or one given for this run. The harness fixes the order: override, flag, stored credential, config, then environment, resolving again for every request because tokens expire.",
+    "analogy": {
+      "title": "Which key opens the door",
+      "body": "You try the key in your hand, then the spare on the hook. If it will not turn, you do not try strangers' keys."
+    },
+    "why": [
+      "Discovering keys in the environment picks up generic tokens and points them at the wrong provider.",
+      "Silently falling back after a stored credential fails produces confusing sign-in errors."
+    ],
+    "how": [
+      {
+        "title": "Walk the order",
+        "body": "Override, flag, stored credential, config, then environment."
+      },
+      {
+        "title": "Resolve indirection",
+        "body": "A value may be literal, name a variable, or run a command."
+      }
+    ],
+    "harnesses": {
+      "pi": "Lets the stored credential own the provider, resolves per request, and never saves ambient credentials.",
+      "codex": "Uses a fixed chain of vendor keys; custom providers name exactly one source.",
+      "opencode": "Layers environment, stored file, then plugins, with config applied last."
+    },
+    "gotchas": [
+      {
+        "title": "Placeholders sent as keys",
+        "body": "A marker meaning signed in can reach the wire as a real secret."
+      }
+    ],
+    "takeaway": "Fix the order, resolve fresh each time, and let a stored credential answer for its provider."
+  },
+  {
+    "slug": "cross-provider-handoff",
+    "name": "Cross-Provider Handoff",
+    "oneLiner": "Rewriting saved history so a different model can accept it mid-session.",
+    "plain": "A conversation saved by one provider holds extras only that provider understands: signed reasoning, provider-shaped identifiers, references to items it keeps on its side. Hand that history to another model and it may be rejected. Handoff rewrites a copy at the provider boundary: foreign reasoning becomes plain text, identifiers that no longer apply are dropped, unsupported media becomes an honest placeholder, and role order is repaired. The saved history stays untouched.",
+    "analogy": {
+      "title": "Translating meeting minutes",
+      "body": "The original stays in the drawer. The new colleague gets a translated copy, with shorthand spelled out."
+    },
+    "why": [
+      "Replaying another vendor's signed or typed history verbatim gets the request rejected.",
+      "The format used for foreign reasoning becomes an example the new model imitates."
+    ],
+    "how": [
+      {
+        "title": "Test for sameness",
+        "body": "Compare provider, interface and requested model, not the echoed name."
+      },
+      {
+        "title": "Demote reasoning",
+        "body": "Send it as plain untagged text."
+      },
+      {
+        "title": "Reshape the rest",
+        "body": "Drop mismatched prefixes and bridge broken role order."
+      }
+    ],
+    "harnesses": {
+      "pi": "Rewrites at the provider boundary on every request, with a per-adapter identifier normaliser.",
+      "codex": "Stays inside one vendor family and projects history onto the receiving model's capabilities.",
+      "opencode": "Drops provider metadata and converts reasoning to text when the model differs."
+    },
+    "gotchas": [
+      {
+        "title": "Placeholders that mislead",
+        "body": "If content is dropped without a note, the model invents what was there."
+      }
+    ],
+    "takeaway": "Keep the raw history and translate a copy for every model that reads it."
+  },
+  {
+    "slug": "custom-provider-registration",
+    "name": "Custom Provider Registration",
+    "oneLiner": "A plugin route for adding or replacing a model provider at runtime.",
+    "plain": "A provider is the service that runs the model and bills you. No harness supports every gateway, proxy or new API, so most offer an extension point: declare an address, headers, a sign-in method, a model list, and sometimes custom streaming code. The harness expects replies in a fixed sequence of events. Registration must be predictable too: registering again updates rather than deletes your models and credentials.",
+    "analogy": {
+      "title": "Adding a contact",
+      "body": "You enter a name, a number and a note. Re-entering it should correct the entry, not wipe the address book."
+    },
+    "why": [
+      "Users would otherwise fork the whole provider layer to reach an internal endpoint.",
+      "Replace-style updates quietly drop configuration that people rely on."
+    ],
+    "how": [
+      {
+        "title": "Declare it",
+        "body": "Endpoint, headers, auth and models, in config or code."
+      },
+      {
+        "title": "Discover models",
+        "body": "A refresh hook updates the list without a restart."
+      },
+      {
+        "title": "Follow the contract",
+        "body": "Start, balanced events, one terminal event, cancellation honoured."
+      }
+    ],
+    "harnesses": {
+      "pi": "Offers config and code registration with an optional custom stream, merging only the fields you define.",
+      "codex": "Declarative only: a config table, no plugin API, no custom stream, one required protocol.",
+      "opencode": "Can name a package in config, install it at runtime and call its first export."
+    },
+    "gotchas": [
+      {
+        "title": "Replace semantics",
+        "body": "A second registration that replaces the first erases models and credentials."
+      }
+    ],
+    "takeaway": "An extension point is only as good as its merge rules and stream contract."
+  },
+  {
+    "slug": "deferred-responses",
+    "name": "Deferred Responses",
+    "oneLiner": "A reply that arrives later, collected from a saved handle instead of a live stream.",
+    "plain": "Most replies stream back while you wait. A deferred reply is different: the provider accepts the job and returns a handle, a small record with an identifier, an expiry and a hint about when to check. The harness saves it, checks back later, and keeps the result across a restart. This suits long or batch-priced jobs and protects a generation you already paid for.",
+    "analogy": {
+      "title": "The dry cleaning ticket",
+      "body": "You hand over the coat and get a numbered ticket. You return later, show it, and collect the coat."
+    },
+    "why": [
+      "Long or batch-priced generations should not hold a live connection open.",
+      "A crash should not discard a paid generation that can still be collected.",
+      "Without its own stop reason, waiting looks the same as finishing."
+    ],
+    "how": [
+      {
+        "title": "Ask for deferral",
+        "body": "A flag with a window of 15 minutes, 1 hour or 24."
+      },
+      {
+        "title": "Take the handle",
+        "body": "The reply ends with the deferred reason and a handle."
+      }
+    ],
+    "harnesses": {
+      "pi": "Implements handle, stream, fetch and cancel calls, and keeps unfinished deferred messages out of later requests."
+    },
+    "gotchas": [
+      {
+        "title": "Do not replay what has not arrived",
+        "body": "A deferred message must stay out of the next request until it resolves."
+      }
+    ],
+    "takeaway": "Work that finishes later needs a saved handle, a poll time and its own stop reason."
+  },
+  {
+    "slug": "errors-as-stream-events",
+    "name": "Errors as Stream Events",
+    "oneLiner": "Failing inside the reply, as a final message, instead of throwing it away.",
+    "plain": "A stream is a reply that arrives in pieces. Once the harness hands it on, a failure has nowhere useful to go. Throwing loses the text already produced, the tokens already billed, and any chance to retry well. So the stream ends with a terminal error event carrying the partial message, the usage so far, stable error text and diagnostics.",
+    "analogy": {
+      "title": "A receipt even when the order fails",
+      "body": "The kitchen burns the dish. You still get a receipt saying what was made and why it stopped."
+    },
+    "why": [
+      "Two error paths mean every consumer handles failure twice, and aborted turns show zero tokens.",
+      "Retry and overflow decisions read the error text, so inconsistent wording breaks them."
+    ],
+    "how": [
+      {
+        "title": "End with a reason",
+        "body": "The stream finishes with an error or aborted marker."
+      },
+      {
+        "title": "Separate abort from error",
+        "body": "Read interruption from the cancellation signal, not wording."
+      }
+    ],
+    "harnesses": {
+      "pi": "Treats errors as results, normalises status and body with a length cap, and attaches redacted diagnostics.",
+      "codex": "Maps provider codes and HTTP statuses to typed errors that carry their own retry decision.",
+      "opencode": "Converts software kit errors into typed session errors and shows a content filter stop."
+    },
+    "gotchas": [
+      {
+        "title": "Scratch state leaks",
+        "body": "Half-parsed argument buffers saved with a message corrupt later turns."
+      }
+    ],
+    "takeaway": "Make failure a value: the turn ends with a reason, and the partial work survives."
+  },
+  {
+    "slug": "http-transport-hardening",
+    "name": "HTTP Transport Hardening",
+    "oneLiner": "The harness owning how it connects, waits and compresses its network traffic.",
+    "plain": "Calling a model means a web request held open while the answer streams. Two formats carry it: server-sent events, a one-way feed over an ordinary request, and a WebSocket, a two-way channel that stays open. Runtime defaults are tuned for short local traffic, while agent requests are long and pass through proxies. So a serious harness owns the connection: proxies, timeouts, socket recycling and a safe fallback.",
+    "analogy": {
+      "title": "Your own delivery route",
+      "body": "The default courier plans for trips across town. You are shipping overnight through a tunnel, so you plan the route."
+    },
+    "why": [
+      "One runtime default kills high-latency connects at 250 milliseconds; another crashes the process without an error listener.",
+      "Pooled sockets outlive server limits, and a fallback mid-stream duplicates output."
+    ],
+    "how": [
+      {
+        "title": "Own the client",
+        "body": "One dispatcher with proxy support, idle timeout and an error listener."
+      },
+      {
+        "title": "Time the phases",
+        "body": "Separate waits for connect, headers and quiet streams."
+      }
+    ],
+    "harnesses": {
+      "pi": "Keeps one dispatcher, caches sockets for 55 minutes under a 60 minute server limit, and makes fallback sticky.",
+      "codex": "Uses its own clients with 15 second connect and 300 second idle timeouts, reopening at the server limit.",
+      "opencode": "Sets five minute header and idle timeouts and retries streams."
+    },
+    "gotchas": [
+      {
+        "title": "Falling back too late",
+        "body": "Switching after output begins splices two answers together."
+      }
+    ],
+    "takeaway": "Connection policy is part of the product: choose timeouts, socket lifetime and the fallback point."
+  },
+  {
+    "slug": "max-tokens-context-clamp",
+    "name": "Max Tokens Context Clamp",
+    "oneLiner": "Setting the reply length cap from the room actually left on the desk.",
+    "plain": "A request can carry a cap on how many tokens the reply may contain. Tokens are word fragments, and providers bill and limit them. A fixed cap is wrong somewhere: too small truncates good answers, too large gets rejected, and leaving it out lets a small server default cut you off. The clamp derives the cap from what remains, minus a safety margin and respecting the provider minimum.",
+    "analogy": {
+      "title": "Filling a glass",
+      "body": "You pour until it is full, leaving space so it does not spill. You decide the amount after seeing what is inside."
+    },
+    "why": [
+      "Providers reserving the cap out of the window reject requests where cap plus input exceeds it.",
+      "Clamping without a floor runs into minimums, such as 16 tokens."
+    ],
+    "how": [
+      {
+        "title": "Estimate the input",
+        "body": "Divide characters by 3.5, or anchor on reported usage."
+      },
+      {
+        "title": "Subtract a margin",
+        "body": "Keep a few thousand tokens for estimation error."
+      },
+      {
+        "title": "Apply a floor",
+        "body": "Respect the minimum and reserve answer tokens."
+      }
+    ],
+    "harnesses": {
+      "pi": "Clamps with a 4096 token margin and a floor of one, or 16 for the Responses family.",
+      "opencode": "Keeps a fixed cap of 32 000 tokens with an environment override instead of clamping."
+    },
+    "gotchas": [
+      {
+        "title": "Thinking eats the answer",
+        "body": "A reasoning-heavy turn can spend the whole cap before writing a visible word."
+      }
+    ],
+    "takeaway": "Derive the reply budget from the room left, leaving space for the answer."
+  },
+  {
+    "slug": "model-catalog",
+    "name": "Model Catalog",
+    "oneLiner": "A typed reference shelf describing what each model can do and costs.",
+    "plain": "Models differ in ways the harness must know before sending anything: how much they read at once, how long a reply they allow, their prices, whether they accept images, and which optional fields they tolerate. Guessing from a model's name rots with every release. So the harness keeps a catalog: typed metadata generated at build time from public sources plus curated corrections, then layered at runtime with config and plugin overrides.",
+    "analogy": {
+      "title": "The equipment cupboard",
+      "body": "Every tool has a label saying what it cuts, how deep and what it costs. You read the label, not the handle."
+    },
+    "why": [
+      "Name-sniffing checks break with each release and miss opaque identifiers.",
+      "Unknown endpoints need conservative defaults, or they reject strict mode and unsupported fields."
+    ],
+    "how": [
+      {
+        "title": "Generate early",
+        "body": "Aggregate public catalogs plus overrides, keeping tool-capable models."
+      },
+      {
+        "title": "Layer at runtime",
+        "body": "Remote overlay, config, plugins, then per-model overrides."
+      },
+      {
+        "title": "Track availability",
+        "body": "Hold a snapshot of which providers are authenticated."
+      }
+    ],
+    "harnesses": {
+      "pi": "Builds its catalog ahead of time and overlays a remote copy only when it is fresher.",
+      "codex": "Asks the vendor for a per-account list carrying prompt text, truncation policy and tool types.",
+      "opencode": "Fetches a public catalog with a short cache and hourly refresh."
+    },
+    "gotchas": [
+      {
+        "title": "Stale layers win",
+        "body": "An overlay older than the bundled data hides newer, correct entries."
+      }
+    ],
+    "takeaway": "Describe models as data, generated early, with explicit precedence and freshness."
+  },
+  {
+    "slug": "model-resolution",
+    "name": "Model Resolution",
+    "oneLiner": "Turning the name you typed into one model you can actually call.",
+    "plain": "You might type a full provider and model name, a bare name, part of a name, a wildcard, or any of those with a suffix choosing how hard to think. Resolution turns that into one model and one effort level. It breaks ties in favour of a model you are signed in to, or fails with a clear message. Names collide: gateways use slashes and some identifiers contain colons.",
+    "analogy": {
+      "title": "Booking a seat",
+      "body": "You ask for row 12. The system checks your ticket, offers what it can, and says so if none is left."
+    },
+    "why": [
+      "Naive parsing picks the wrong provider, often one you cannot reach.",
+      "A fallback chain landing on an unusable model blocks local and custom setups."
+    ],
+    "how": [
+      {
+        "title": "Match in order",
+        "body": "Exact name, provider prefix, bare name, then fuzzy."
+      },
+      {
+        "title": "Settle ambiguity",
+        "body": "Prefer the provider you are signed in to, else list candidates."
+      },
+      {
+        "title": "Choose a start",
+        "body": "Command line, scope, saved default, then first available."
+      }
+    ],
+    "harnesses": {
+      "pi": "Adds wildcard scopes and cycle keys, cloning metadata for unknown names.",
+      "codex": "Accepts exact names only, with no fuzzy matching or effort suffix.",
+      "opencode": "Attaches a model to each message and suggests matches on a miss."
+    },
+    "gotchas": [
+      {
+        "title": "Colons inside names",
+        "body": "An effort suffix and an identifier both use a colon, so the full literal is tried first."
+      }
+    ],
+    "takeaway": "Prefer what you can reach, and when you cannot decide, say so."
+  },
+  {
+    "slug": "provider-identity-shim",
+    "name": "Provider Identity Shim",
+    "oneLiner": "Dressing a request as the vendor's own client so a subscription token works.",
+    "plain": "Some subscriptions are sold for a vendor's own app, and the service decides what to accept partly by who is asking. A harness can still use such a token, but must shape the request to match: a required opening line in the instructions, a client name in the headers (labels sent with a web request), matching beta flags (opt-in feature switches), and the vendor's capitalisation for tool names. Tool names are mapped back, so the harness finds the tool asked for.",
+    "analogy": {
+      "title": "Borrowing a uniform",
+      "body": "The staff entrance opens for the uniform, not for you. It works until someone checks your badge."
+    },
+    "why": [
+      "Subscription endpoints price and accept requests by which client is asking.",
+      "Renaming tools must be reversible against the live tool set, or the call cannot be found."
+    ],
+    "how": [
+      {
+        "title": "Detect the token",
+        "body": "Enable the shim only for subscription tokens."
+      },
+      {
+        "title": "Prepend the line",
+        "body": "Keep it as its own cacheable block."
+      },
+      {
+        "title": "Map both ways",
+        "body": "Match casing outbound, resolve back against live tools."
+      }
+    ],
+    "harnesses": {
+      "pi": "Keeps a stealth mode for one vendor's subscription tokens, adding the identity block, client name and beta flags.",
+      "opencode": "Removed its version after legal requests, deleting the prompt prefix, beta flag and sign-in plugin."
+    },
+    "gotchas": [
+      {
+        "title": "A static name map breaks",
+        "body": "A fixed two-way table breaks when the live tool set changes."
+      }
+    ],
+    "takeaway": "Impersonation buys access and costs durability: keep it removable."
+  },
+  {
+    "slug": "request-attribution-metadata",
+    "name": "Request Attribution Metadata",
+    "oneLiner": "Labels on every request saying where it came from, out of the model's sight.",
+    "plain": "One action can fan out into many model requests: the main answer, a summarising pass, a review, a memory extraction, a helper agent. Each needs a label so the provider can route it, price it, apply the right quota and reconstruct what happened. The harness attaches that context as headers (small labels on a web request) or as body metadata: installation, session, thread, turn, conversation window, parentage, and the kind of request. None of it enters the prompt.",
+    "analogy": {
+      "title": "The luggage tag",
+      "body": "Every bag gets a tag with the flight and the transfer. The tag travels with the bag, not inside it."
+    },
+    "why": [
+      "Without per-request kind and lineage, the backend cannot attribute cost or rebuild a session for debugging.",
+      "Cache and routing affinity need stable identifiers separate from what the model reads."
+    ],
+    "how": [
+      {
+        "title": "Carry it twice",
+        "body": "A body metadata map, mirrored into headers."
+      },
+      {
+        "title": "Include the lineage",
+        "body": "Installation, session, thread, turn, window, parent and kind."
+      },
+      {
+        "title": "Cap and shed",
+        "body": "Limit each field and drop optional metadata above a threshold."
+      }
+    ],
+    "harnesses": {
+      "codex": "Attaches a metadata map plus custom headers, caps tool attribution at 16 KiB, and sheds optional fields above 15 MiB."
+    },
+    "gotchas": [
+      {
+        "title": "Metadata that grows",
+        "body": "Attribution, tool details and trace context accumulate until request limits break."
+      }
+    ],
+    "takeaway": "Tag every request for the provider's benefit, keep tags out of the prompt, and set a ceiling."
+  },
+  {
+    "slug": "sampling-parameter-defaults",
+    "name": "Sampling Parameter Defaults",
+    "oneLiner": "A harness-owned table of randomness dials for each model family.",
+    "plain": "Models have dials that shape how they pick the next token. Temperature controls how adventurous that pick is, and the related top-p and top-k settings narrow or widen the candidate pool. The API default is not always what the maker recommends, and some open models loop at it. So the harness keeps its own table per family and sends a value only when it differs, because a field the model rejects fails the request.",
+    "analogy": {
+      "title": "Seasoning to taste",
+      "body": "The recipe leaves out the salt. You add a pinch here, and nothing to the dish already salty."
+    },
+    "why": [
+      "Some models use tools poorly at the API default while the vendor publishes better values.",
+      "Sending these fields to a model that rejects them fails the entire request."
+    ],
+    "how": [
+      {
+        "title": "Keep a table",
+        "body": "Values keyed by model family, not guessed per request."
+      },
+      {
+        "title": "Omit the default",
+        "body": "Leave a setting unset when the provider default is right."
+      },
+      {
+        "title": "Let overrides win",
+        "body": "Agent settings replace the table; side calls keep their own."
+      }
+    ],
+    "harnesses": {
+      "opencode": "Uses a name-matched table: Gemini at 1.0 with 0.95 and 64, two families at 1.0, one at 0.6, and 1.0 while thinking, Claude unset."
+    },
+    "gotchas": [
+      {
+        "title": "One field, whole request rejected",
+        "body": "An endpoint that does not know a parameter refuses the request rather than ignoring it."
+      }
+    ],
+    "takeaway": "Recommend defaults where the vendor will not, omit them where the default is fine."
+  },
+  {
+    "slug": "server-side-refusal-fallback",
+    "name": "Server Refusal Fallback",
+    "oneLiner": "When a provider refuses, it retries on a backup model you approved in advance.",
+    "plain": "A refusal is not an ordinary answer. If it looks like a normal ending, the run stops with no explanation. A provider can instead retry the request itself on a fallback model the client named in advance, so you still get an answer. The catch is attribution: one model was requested and another replied. The harness keeps the requested model for replay and records the model that actually served the answer for pricing.",
+    "analogy": {
+      "title": "The understudy",
+      "body": "The lead cannot go on, so the understudy performs. The programme says who was booked; the review names who walked on."
+    },
+    "why": [
+      "Refusals that look like normal stops end runs silently and lose the provider's explanation.",
+      "Server fallback changes which model served the request, which breaks pricing unless noticed."
+    ],
+    "how": [
+      {
+        "title": "Approve backups",
+        "body": "Send a short list, at most three entries."
+      },
+      {
+        "title": "Watch the identity",
+        "body": "If the opening event names another model, record it."
+      },
+      {
+        "title": "Refuse halfway swaps",
+        "body": "A fallback after output begins is an error."
+      }
+    ],
+    "harnesses": {
+      "pi": "Sends the fallback list with a beta flag, keeps the requested model for replay, and prices at the served model."
+    },
+    "gotchas": [
+      {
+        "title": "Charged at the wrong rate",
+        "body": "Pricing output at the requested model is wrong when another model produced it."
+      }
+    ],
+    "takeaway": "Plan the backup in advance, then say which model answered and charge for that one."
+  },
+  {
+    "slug": "signed-reasoning-replay",
+    "name": "Signed Reasoning Replay",
+    "oneLiner": "Sending a model's private thinking back to it, unchanged and only to it.",
+    "plain": "Many models reason before answering. Providers often return that reasoning with a signature, a cryptographic stamp, or encrypted. Those bytes are not decoration: later turns expect them back exactly as issued, especially when the provider stores no state. The signature is tied to one provider, one model, and the instructions and tools in force at the time, so any change invalidates it. Other models get plain text.",
+    "analogy": {
+      "title": "A stamped document",
+      "body": "The clerk recognises the embossed seal. Another office may not honour it."
+    },
+    "why": [
+      "Without the encrypted reasoning, quality drops across turns or the request is rejected.",
+      "The signature is the payload, so a signed block with empty text must still be sent."
+    ],
+    "how": [
+      {
+        "title": "Replay by signature",
+        "body": "Replay when a signature exists, not merely text."
+      },
+      {
+        "title": "Check the scope",
+        "body": "Same provider, interface and model, else demote to text."
+      },
+      {
+        "title": "Handle drift",
+        "body": "Ask the server to drop blocks that no longer match."
+      }
+    ],
+    "harnesses": {
+      "pi": "Keeps signatures only for the same model, replaying per adapter: thinking blocks, reasoning content, native chunks.",
+      "codex": "Always asks for encrypted reasoning with storage off, replaying it verbatim with no scope check.",
+      "opencode": "Uses encrypted reasoning with identifiers stripped before signing, plus a vendor binding rule."
+    },
+    "gotchas": [
+      {
+        "title": "Stale signatures",
+        "body": "Editing instructions mid-session leaves signatures that keep failing until dropped."
+      }
+    ],
+    "takeaway": "Treat signed reasoning as opaque, return it to its owner byte for byte."
+  },
+  {
+    "slug": "streaming-json-repair",
+    "name": "Streaming JSON Repair",
+    "oneLiner": "Reading half-finished tool arguments without letting bad syntax kill the turn.",
+    "plain": "When a model asks to use a tool, the arguments arrive as JSON, a strict text format, in pieces over the stream. Models sometimes write invalid escapes or raw line breaks inside a string, which a strict parser treats as fatal, losing the whole reply. So the harness parses tolerantly: it repairs what it can, accepts a partial value while the call is still arriving, and never throws mid-stream. That early value is only a preview. Before anything runs, it parses strictly again and refuses a call cut short.",
+    "analogy": {
+      "title": "Reading handwriting",
+      "body": "You follow a note while it is still being written, guessing the unfinished word. You act only once the pen stops."
+    },
+    "why": [
+      "A strict parser in a software kit turns one bad escape into a failed turn.",
+      "Interfaces want to show arguments while the call is still streaming in."
+    ],
+    "how": [
+      {
+        "title": "Repair first",
+        "body": "Fix control characters and invalid escapes."
+      },
+      {
+        "title": "Fall back to partial",
+        "body": "Take whatever parses, then an empty object."
+      },
+      {
+        "title": "Finish strictly",
+        "body": "Re-parse at execution and refuse truncated calls."
+      }
+    ],
+    "harnesses": {
+      "pi": "Re-parses every tool delta through repair and partial helpers, sometimes decoding the event stream itself."
+    },
+    "gotchas": [
+      {
+        "title": "Truncated arguments must not run",
+        "body": "A call cut off by a length limit can look complete enough to execute."
+      }
+    ],
+    "takeaway": "Be forgiving while arguments arrive and strict before anything executes."
+  },
+  {
+    "slug": "structured-classifier-api",
+    "name": "Structured Classifier API",
+    "oneLiner": "Asking for a labelled decision instead of a written answer.",
+    "plain": "Some questions are not conversations. Should this go to the expensive model or the cheap one? Is this change risky? A chat reply would need parsing, and parsing free text is unreliable. A classifier is a separate operation: you pass state and a set of questions, each asking for a choice, a number or a yes or no, and get answers with confidence values. The backend can be a purpose-built decision model, or a chat model read through the probabilities it gives single-word labels.",
+    "analogy": {
+      "title": "A form, not an essay",
+      "body": "You do not ask for a description of the house. You ask for small, medium or large, and how sure they are."
+    },
+    "why": [
+      "Routing, gating and judging need a cheap structured verdict that code can act on.",
+      "These calls are billed even when the answer comes back malformed."
+    ],
+    "how": [
+      {
+        "title": "Send state and questions",
+        "body": "Context plus choice, score or yes-or-no questions."
+      },
+      {
+        "title": "Read probabilities",
+        "body": "Compare each single-token label and deepen the readout."
+      },
+      {
+        "title": "Never reject",
+        "body": "Return an error stop reason, recording usage first."
+      }
+    ],
+    "harnesses": {
+      "pi": "Exposes a classify call over several decision backends, including a local model read through label probabilities."
+    },
+    "gotchas": [
+      {
+        "title": "Billed then malformed",
+        "body": "A paid call whose answer cannot be parsed still costs money unless usage is recorded first."
+      }
+    ],
+    "takeaway": "When you need a decision rather than prose, ask for a typed one and keep its confidence."
+  },
+  {
+    "slug": "subscription-oauth-auth",
+    "name": "Subscription OAuth Auth",
+    "oneLiner": "Signing in with a subscription you already pay for and using that token.",
+    "plain": "OAuth is signing in on the vendor's own page instead of pasting a key. In the usual desktop flow, the browser hands you back to a tiny server the harness runs locally, a loopback callback. On a remote machine, a device code flow shows a short code to type elsewhere. The token that comes back is a credential and it expires, so the harness refreshes it early and saves each rotation.",
+    "analogy": {
+      "title": "A season ticket",
+      "body": "You show the ticket at the gate. When it expires you swap it, and the old one stops working."
+    },
+    "why": [
+      "People want to use subscriptions they already pay for, not only metered keys.",
+      "Concurrent refreshes log each other out; a cancelled one can discard the only valid token."
+    ],
+    "how": [
+      {
+        "title": "Sign in",
+        "body": "Loopback callback, falling back to a free port, then a pasted code."
+      },
+      {
+        "title": "Refresh early",
+        "body": "Renew when minutes remain, recovering once from a rejection."
+      }
+    ],
+    "harnesses": {
+      "pi": "Refreshes under five minutes remaining, and lets a caller cancel only the lock wait.",
+      "codex": "Uses fixed loopback ports plus a second port, a 15 minute device cap, and keyring storage.",
+      "opencode": "Ships built-in sign-in for several vendors, dropping one after a legal request."
+    },
+    "gotchas": [
+      {
+        "title": "Two refreshes, one ticket",
+        "body": "Concurrent refreshes lose the rotated token and sign the user out."
+      }
+    ],
+    "takeaway": "Log in like a real client, then guard the token: refresh early, lock files."
+  },
+  {
+    "slug": "subscription-usage-limits",
+    "name": "Subscription Usage Limits",
+    "oneLiner": "Reading the plan's remaining allowance and stopping cleanly when it runs out.",
+    "plain": "A subscription plan usually has rolling usage windows and sometimes a credit balance. The provider reports how much you used, over what window, and when it resets, in response headers or a stream event. The harness parses it, shows it, and turns a reached limit into a clear final error saying when access returns. Retrying is pointless. The hard part is telling throttling, worth retrying soon, from exhaustion, meaning come back tomorrow.",
+    "analogy": {
+      "title": "The fuel gauge",
+      "body": "A warning before empty lets you plan a stop. A light after empty only says the engine has stopped."
+    },
+    "why": [
+      "A retry loop cannot wait out a rolling window; it burns time and hides the reset time.",
+      "Throttling and exhaustion can share one code, and only a structured code separates them."
+    ],
+    "how": [
+      {
+        "title": "Collect snapshots",
+        "body": "Read headers, a socket event, and a resets endpoint."
+      },
+      {
+        "title": "Classify by code",
+        "body": "Throttled retries with delay; a reached limit is final."
+      },
+      {
+        "title": "Fail with context",
+        "body": "Store plan, window and reset time, then raise a typed error."
+      }
+    ],
+    "harnesses": {
+      "codex": "Parses several header families plus credits, receives a rate-limit socket event, and raises typed limit errors."
+    },
+    "gotchas": [
+      {
+        "title": "Same code, different meaning",
+        "body": "One rejection status can mean slow down or you are out until tomorrow."
+      }
+    ],
+    "takeaway": "Show the gauge, name the window, and end the run with the time access returns."
+  },
+  {
+    "slug": "thinking-level-abstraction",
+    "name": "Thinking Level Abstraction",
+    "oneLiner": "One dial for how hard a model thinks, translated into each provider's controls.",
+    "plain": "Models that reason before answering expose a control for how much effort to spend. Providers express it differently: a named effort, an explicit token budget, an on-off flag, or a template setting. Hardcoding per-model names goes stale with every release. So the harness offers one neutral scale, from off through low and high to maximum, mapped per model onto the native control, reserving budget for the answer.",
+    "analogy": {
+      "title": "One thermostat, many boilers",
+      "body": "You set a number on the wall. Each boiler has its own dial, and the system translates for you."
+    },
+    "why": [
+      "Each provider has its own reasoning field, and model-name tables rot.",
+      "Off has three encodings, and some models cannot disable thinking."
+    ],
+    "how": [
+      {
+        "title": "Map the level",
+        "body": "A per-model table: missing means default, null unsupported."
+      },
+      {
+        "title": "Clamp sensibly",
+        "body": "Search upward first, so minimal lands on low."
+      },
+      {
+        "title": "Reserve the answer",
+        "body": "Keep a minimum number of tokens for the reply."
+      }
+    ],
+    "harnesses": {
+      "pi": "Uses a neutral scale with explicit off and minimum answer tokens, plus per-adapter formats.",
+      "codex": "Keeps the vendor's effort names, sends no output cap, and pins effort per window.",
+      "opencode": "Exposes named per-model variants with budgets of 16 000 for high."
+    },
+    "gotchas": [
+      {
+        "title": "Thinking eats the answer",
+        "body": "When reasoning and the reply share one cap, a heavy turn can return nothing visible."
+      }
+    ],
+    "takeaway": "Give users one dial, map it per model, and always leave room for the answer."
+  },
+  {
+    "slug": "tool-call-id-normalization",
+    "name": "Tool Call ID Normalization",
+    "oneLiner": "Rewriting the labels that pair each tool call with its result.",
+    "plain": "When a model asks to use a tool, the request carries an identifier, and the result quotes it so the two can be matched. Each provider has its own rules: some allow long strings with unusual characters, others only letters and digits up to a fixed length, and one demands exactly nine. Switch models mid-session and the old labels no longer fit. The harness rewrites or invents them and updates the matching results.",
+    "analogy": {
+      "title": "Coat check numbers",
+      "body": "The cloakroom keeps the twin of your tag. Move to one with shorter tags and both halves are reprinted."
+    },
+    "why": [
+      "Identifier rules differ by provider, so switching mid-session fails without rewriting.",
+      "Lossy compression such as truncation collides, and providers sometimes omit identifiers."
+    ],
+    "how": [
+      {
+        "title": "Normalise on change",
+        "body": "Rewrite when the source model differs from the target."
+      },
+      {
+        "title": "Keep the pairing",
+        "body": "Record the mapping so later results match."
+      },
+      {
+        "title": "Synthesise when missing",
+        "body": "Build one from the tool name, a timestamp and a counter."
+      }
+    ],
+    "harnesses": {
+      "pi": "Lets each adapter supply a normaliser, hashes when over the limit, and carries an id map through the transform.",
+      "opencode": "Scrubs one vendor's identifiers, pads another's to nine characters, and invents sequential ones for a third."
+    },
+    "gotchas": [
+      {
+        "title": "Truncation collides",
+        "body": "Cutting long identifiers to fit produces duplicates, so results attach to the wrong call."
+      }
+    ],
+    "takeaway": "Identifiers are a per-provider contract: rewrite them at the boundary and keep the pair intact."
+  },
+  {
+    "slug": "tool-schema-lowering",
+    "name": "Tool Schema Lowering",
+    "oneLiner": "Translating each tool's description of its inputs into the dialect a provider accepts.",
+    "plain": "Every tool comes with a schema, a formal description of the inputs it takes. Providers accept different dialects. One supports only a narrow subset, another has its own rules about references, and a plugin or outside tool brings a schema the harness cannot edit. One unsupported keyword rejects every request. So the harness rewrites each schema into the accepted subset, widening vague parts rather than inventing constraints.",
+    "analogy": {
+      "title": "Plug adapters",
+      "body": "The appliance has one plug and the wall another. You do not rewire the appliance; you add an adapter."
+    },
+    "why": [
+      "One bad schema rejects every request, and outside tools bring schemas you cannot fix.",
+      "A sanitiser filling gaps with a concrete type invents constraints that steer arguments wrong."
+    ],
+    "how": [
+      {
+        "title": "Rewrite per provider",
+        "body": "Project the schema at the boundary, dropping what is unsupported."
+      },
+      {
+        "title": "Widen, never narrow",
+        "body": "An unknown node becomes an open object."
+      },
+      {
+        "title": "Budget the size",
+        "body": "Shrink in lossy passes, then fall back to an open object."
+      }
+    ],
+    "harnesses": {
+      "opencode": "Sanitises at the provider boundary for each family, porting one vendor's lowerer for OpenAI.",
+      "pi": "Strips legacy Google-only fields from the older parameter path.",
+      "codex": "Runs a sanitiser plus a four-pass compactor with byte caps."
+    },
+    "gotchas": [
+      {
+        "title": "Invented constraints",
+        "body": "Filling a gap with a concrete type tells the model something untrue about the tool."
+      }
+    ],
+    "takeaway": "Speak each provider's dialect, widen instead of guessing, and keep schemas inside a budget."
+  },
+  {
+    "slug": "transcript-replay-repair",
+    "name": "Transcript Replay Repair",
+    "oneLiner": "Fixing a saved conversation so a provider will accept it again.",
+    "plain": "Every turn resends the conversation to the model. That history is a saved record, and interruptions leave holes: you press escape mid-tool, a request fails while a tool runs, or you switch sessions. A tool call with no result is rejected by every provider. So the harness repairs the copy it sends: failed or aborted turns are skipped, a missing result becomes a synthesised error result, and messages that would split a pair are held back.",
+    "analogy": {
+      "title": "Tidying before a meeting",
+      "body": "You straighten the papers before handing them over: remove unfinished pages and note where one is missing."
+    },
+    "why": [
+      "Interruptions leave tool calls without results, and every provider rejects that shape.",
+      "Deleting a call to restore pairing invalidates any signed reasoning that covered it."
+    ],
+    "how": [
+      {
+        "title": "One choke point",
+        "body": "Repair on every request, leaving the stored log intact."
+      },
+      {
+        "title": "Fill the hole",
+        "body": "Give an orphaned call a synthesized error result."
+      }
+    ],
+    "harnesses": {
+      "pi": "One shared pass skips failed turns, synthesises results for orphaned calls and defers system messages.",
+      "codex": "Normalises a clone, adds an aborted output after the call with a stable identifier, and marks the turn.",
+      "opencode": "Skips errored turns and closes dangling calls, failing interrupted tools durably."
+    },
+    "gotchas": [
+      {
+        "title": "Null fields crash replay",
+        "body": "Older session files and untyped plugins carry missing content that fails to serialise."
+      }
+    ],
+    "takeaway": "Make the replayed history valid every time, without rewriting what was recorded."
+  },
+  {
+    "slug": "unicode-sanitization",
+    "name": "Unicode Sanitization",
+    "oneLiner": "Removing broken characters before they make the request unreadable.",
+    "plain": "Text is stored as numbers, and some characters, emoji for instance, are written as a pair of halves. Cut the text between the halves and you are left with an orphan that is not valid alone. Tool output slicing a binary file does exactly that. Many providers then reject the JSON (the text format the request is written in). So the harness cleans text at the boundary, dropping orphans or replacing them.",
+    "analogy": {
+      "title": "Two halves of a ticket",
+      "body": "A torn ticket counts only if both halves match. One half alone is set aside, not handed over."
+    },
+    "why": [
+      "Tool output and truncation produce orphan halves, and a provider may reject the whole request because of one."
+    ],
+    "how": [
+      {
+        "title": "Clean at the boundary",
+        "body": "Run the pass in every message converter."
+      },
+      {
+        "title": "Strip or replace",
+        "body": "Drop orphan halves and keep valid pairs, or substitute a placeholder."
+      },
+      {
+        "title": "Prevent it earlier",
+        "body": "Decode process output lossily at the source."
+      }
+    ],
+    "harnesses": {
+      "pi": "Strips unpaired halves from all text in every adapter's converter, keeping valid pairs intact.",
+      "codex": "Decodes process output lossily at the producer, so its string type cannot hold an orphan.",
+      "opencode": "Replaces orphan halves with a placeholder across text and tool results."
+    },
+    "gotchas": [
+      {
+        "title": "Line separators still bite",
+        "body": "Valid but unusual separators can break framing where messages are sent one per line."
+      }
+    ],
+    "takeaway": "Make text encodable before it leaves the harness, and prefer fixing it at the source."
+  },
+  {
+    "slug": "unified-provider-api",
+    "name": "Unified Provider API",
+    "oneLiner": "One streaming interface and one event vocabulary in front of many vendor APIs.",
+    "plain": "Providers speak different protocols, but the rest of the agent should not care. A unified API puts one streaming interface in front of all of them, emitting a fixed vocabulary: start, then text, reasoning or tool-call pieces beginning, growing and ending, then a final done or error. Each event carries a shared partial message and a normalised stop reason, so the loop never sees a vendor's raw format.",
+    "analogy": {
+      "title": "One plug for every socket",
+      "body": "Every appliance plugs into the same outlet. Behind the wall the wiring differs, but you never think about it."
+    },
+    "why": [
+      "Without a neutral layer, every vendor quirk leaks into the loop and each adapter relearns it.",
+      "History from one model must replay to another, needing one canonical shape."
+    ],
+    "how": [
+      {
+        "title": "Normalise the events",
+        "body": "A fixed event list with a live accumulated partial."
+      },
+      {
+        "title": "Map the stop reason",
+        "body": "Convert each ending, keep the raw one, treat unknowns as errors."
+      }
+    ],
+    "harnesses": {
+      "pi": "Normalises ten chat APIs across forty providers and decodes streams.",
+      "codex": "Supports one vendor protocol and uses its item type as the transcript, skipping unknown events.",
+      "opencode": "Its older path wraps a third-party kit; its newer runtime defines its own protocols."
+    },
+    "gotchas": [
+      {
+        "title": "Unknown reasons are failures",
+        "body": "A stop reason that maps to nothing should surface as an error, not as success."
+      }
+    ],
+    "takeaway": "Give the loop one vocabulary; let each adapter absorb its provider's dialect."
+  },
+  {
+    "slug": "usage-cost-accounting",
+    "name": "Usage Cost Accounting",
+    "oneLiner": "Turning messy token reports into one bill you can trust.",
+    "plain": "Every reply comes with a usage report: tokens in, tokens out, and how much was cached. Providers report those numbers differently and the fields overlap. One total already includes cached tokens, another includes reasoning, and another uses a name nobody else uses. Adding them up naively double-counts. So the harness normalises every report into one partition that adds up, then prices it.",
+    "analogy": {
+      "title": "Splitting a receipt",
+      "body": "If one line already includes the tip, you do not add it again, and you note which card paid."
+    },
+    "why": [
+      "Overlapping and non-standard fields make naive summing double-count tokens.",
+      "Streamed usage arrives as partial patches, and a failed call still costs money."
+    ],
+    "how": [
+      {
+        "title": "Partition the numbers",
+        "body": "Input, output, cache reads and writes, reasoning inside output."
+      },
+      {
+        "title": "Capture early",
+        "body": "Take usage from the first event and patch it later."
+      },
+      {
+        "title": "Price the buckets",
+        "body": "Apply tiers, cache multipliers and the model that answered."
+      }
+    ],
+    "harnesses": {
+      "pi": "Normalises into a disjoint partition, applies the highest tier, and prices a fallback at the served rate.",
+      "codex": "Lets input include cached tokens, derives the non-cached figure, and takes dollars from the server.",
+      "opencode": "Normalises cache and reasoning, applies a large-context tier, and prefers a billed amount."
+    },
+    "gotchas": [
+      {
+        "title": "Counted twice",
+        "body": "Adding a total that already includes cached tokens to the cached count inflates it."
+      }
+    ],
+    "takeaway": "Make the numbers add up once, then price them with tiers and the model that answered."
+  },
+  {
+    "slug": "virtual-model-router",
+    "name": "Virtual Model Router",
+    "oneLiner": "A pretend model in the picker that chooses a real one per request.",
+    "plain": "The picker normally lists real models. A virtual model is a name that appears there with no weights of its own. On each request it hands the work to a real model at a chosen effort level, deciding by the kind of request: a fresh turn from you, a continuation, a retry, or a small side call. It can keep state between requests, saved with the session. This allows plan-then-implement splits, cost routing, or escalation when a cheap model is unsure.",
+    "analogy": {
+      "title": "The receptionist",
+      "body": "You ask for the team, not a person. The receptionist knows who takes new enquiries and who handles follow-ups."
+    },
+    "why": [
+      "Some workflows need a fresh choice per request, while caching assumes one selected model.",
+      "Routing must stay sticky for continuations and retries, or caches and signed reasoning break."
+    ],
+    "how": [
+      {
+        "title": "Register a route",
+        "body": "A plugin returns a real model and effort per request."
+      },
+      {
+        "title": "Pass the context",
+        "body": "The callback sees the reason, previous reply and saved state."
+      },
+      {
+        "title": "Persist the state",
+        "body": "Store it as a session entry that survives compaction."
+      }
+    ],
+    "harnesses": {
+      "pi": "Provides an experimental registration call, routes by retry, user turn and continuation, and skips cache warming."
+    },
+    "gotchas": [
+      {
+        "title": "Cheap routing is the point",
+        "body": "The decision sits on every request and must not become expensive itself."
+      }
+    ],
+    "takeaway": "Let one visible name stand for a policy, and keep its choices visible in the session."
+  }
+]

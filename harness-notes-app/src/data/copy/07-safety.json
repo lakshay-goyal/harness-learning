@@ -1,0 +1,690 @@
+[
+  {
+    "slug": "approval-key-canonicalization",
+    "name": "Approval Key Canonicalization",
+    "oneLiner": "A stable fingerprint for a command, so one approval is reused for the same command and never for a different one.",
+    "plain": "When you approve a command, the harness records it. It cannot store the raw text, because /bin/bash -lc ls and bash -lc ls do the same thing. So it normalizes the command into a stable key, a fixed fingerprint. A single plain command becomes its list of words; a script with several steps keeps its exact text. A rewording then never asks again, and a different script can never ride on an old yes.",
+    "analogy": {
+      "title": "Two spellings, one address",
+      "body": "Main Street 5 and 5 Main Street reach one door; a different street reaches none."
+    },
+    "why": [
+      "Without it, a session approval breaks when the model rewords the command.",
+      "Over normalize and a listing approval could cover a hidden download.",
+      "A per turn key grants too much when commands run in parallel."
+    ],
+    "how": [
+      { "title": "Reduce the shape", "body": "A single command becomes its words." },
+      { "title": "Keep scripts exact", "body": "A multi step script is keyed by full text." },
+      { "title": "File per call", "body": "Codex stores approvals per call." }
+    ],
+    "harnesses": {
+      "codex": "Codex reduces single commands to their words and keeps complex scripts verbatim, filing each approval per call so parallel commands cannot share one."
+    },
+    "gotchas": [
+      { "title": "A broad key hides work", "body": "A listing approval must not cover a listing that also downloads a script." }
+    ],
+    "takeaway": "An approval is only as safe as its fingerprint."
+  },
+  {
+    "slug": "approval-policy-modes",
+    "name": "Approval Policy Modes",
+    "oneLiner": "A setting that decides, per action, whether the agent asks you, goes ahead, or is refused.",
+    "plain": "A policy is a rule about who decides. Approval asks whether a person is consulted. The sandbox asks what the computer may do. Keeping them apart lets the agent run freely in a narrow box and stop you only when it steps outside. Codex has four modes. Untrusted asks unless a saved rule allows. On request, the default, lets the model choose when to ask. Never asks no one, returns failures to the model, and forbids dangerous commands. Granular switches categories on or off; off means auto reject.",
+    "analogy": {
+      "title": "A door policy",
+      "body": "Some sign you in for every room. Others give a lobby key and ask for a signature only at the vault."
+    },
+    "why": [
+      "Without a knob you get allow everything, or ask until you rubber stamp.",
+      "Separating who decides from what the computer allows lets the agent work unsupervised.",
+      "Unattended runs need risky actions denied, not allowed."
+    ],
+    "how": [
+      { "title": "Pick a mode", "body": "Untrusted, on request, never, granular." },
+      { "title": "Combine with the box", "body": "Both answers give the real permission." },
+      { "title": "Choose who answers", "body": "A hook, a reviewer, then you." }
+    ],
+    "harnesses": {
+      "codex": "Codex pairs the modes with the sandbox, and takes decisions from hooks first, then an automatic reviewer, then the user."
+    },
+    "gotchas": [
+      { "title": "Never is not a licence", "body": "Destructive commands must be forbidden, not quietly run." }
+    ],
+    "takeaway": "Ask, allow and deny are three different answers."
+  },
+  {
+    "slug": "command-rule-policy",
+    "name": "Command Rule Policy",
+    "oneLiner": "A rules file naming which shell commands are allowed, which need a question, and which are banned.",
+    "plain": "Saying yes to git pull every morning wears you down. So the harness keeps a rules file. Each rule matches the start of a command and returns allow, ask or forbidden. Rules run before anything executes, and the strictest wins, so a ban beats an allow. Two details matter. A script holding several commands is split first, or a rule for a harmless first step would cover the rest. And a rule for git is tied to the real program, so a fake git elsewhere cannot borrow it.",
+    "analogy": {
+      "title": "The access list",
+      "body": "A guard checks your name. If one line says never and another says welcome, never wins."
+    },
+    "why": [
+      "Daily commands should not prompt forever; rules turn answers into config.",
+      "Admins need a floor nobody overrides, such as never force pushing.",
+      "Raw text matching is unsafe, because a wrapped script hides commands."
+    ],
+    "how": [
+      { "title": "Write a rule", "body": "Name a command prefix and its verdict." },
+      { "title": "Split the script", "body": "Break chains before matching." },
+      { "title": "Learn", "body": "Append approved prefixes as new rules." }
+    ],
+    "harnesses": {
+      "codex": "Codex layers rules with an admin overlay that can ignore user and project rules, and appends approved commands to a locked default file."
+    },
+    "gotchas": [
+      { "title": "Models draft rules too", "body": "A broad rule grants itself power, so about eighty-eight prefixes are banned." }
+    ],
+    "takeaway": "Scattered yes answers become a policy you can audit."
+  },
+  {
+    "slug": "dangerous-command-heuristics",
+    "name": "Dangerous Command Heuristics",
+    "oneLiner": "A short built-in list of destructive command shapes that always asks, or refuses when nobody can be asked.",
+    "plain": "A sandbox that lets the agent edit your project also lets it delete the project, because the kernel protects the machine, not your uncommitted work. So the harness keeps a small denylist of destructive shapes: a forced recursive delete, a command that unwraps sudo or env to hide what it runs, a nested script, and their Windows equivalents. This is a list of dangerous shapes, not of safe commands. A wrapper nested deeper than eight levels counts as dangerous. A hit forces a prompt.",
+    "analogy": {
+      "title": "The smoke alarm",
+      "body": "It does not know every way a fire starts, only the few signals meaning get out."
+    },
+    "why": [
+      "The kernel boundary protects the system, not your project files.",
+      "Wrappers such as sudo hide the dangerous verb from naive matching.",
+      "Never ask must not mean allow destruction."
+    ],
+    "how": [
+      { "title": "Parse it", "body": "Unwrap common wrappers and nested scripts." },
+      { "title": "Match a short list", "body": "Forced deletes on each platform." },
+      { "title": "Decide", "body": "Prompt, and forbid when nobody can answer." }
+    ],
+    "harnesses": {
+      "codex": "Codex keeps this in its core, covers POSIX and Windows shapes, and treats wrappers deeper than eight levels as dangerous."
+    },
+    "gotchas": [
+      { "title": "A net, not a fence", "body": "It catches obvious shapes, not every script; advice and review cover more." }
+    ],
+    "takeaway": "A seatbelt for the obvious crashes, not a guarantee."
+  },
+  {
+    "slug": "delegated-authorization-provenance",
+    "name": "Delegated Authorization Provenance",
+    "oneLiner": "When a helper agent asks for risky work, only your own words count as permission, never a note from its parent.",
+    "plain": "A main agent can spawn helpers, called sub-agents. A helper's conversation begins with a task written by another model, not by you. Suppose a reviewer judges the helper's next action. If it trusts that task as your instruction, any parent, even one tricked by text it read, can claim you approved deleting production. So the reviewer gets only your genuine messages, captured when you typed them, kept small, and tagged by sender. Parent text, tool output and forwarded claims do not count.",
+    "analogy": {
+      "title": "The signature",
+      "body": "A note saying the account holder agreed is not a signature. Only the holder's mark pays."
+    },
+    "why": [
+      "A parent's task text can launder a fake approval into a child.",
+      "Ignoring your words makes the reviewer refuse legitimate delegated work.",
+      "Compaction and handoffs drop evidence, so provenance must survive."
+    ],
+    "how": [
+      { "title": "Capture at the door", "body": "Record your messages as submitted." },
+      { "title": "Project a bounded set", "body": "Only those, labelled by sender, reach review." },
+      { "title": "Stop on repeats", "body": "The helper halts and the parent is warned." }
+    ],
+    "harnesses": {
+      "codex": "Codex projects bounded root user messages into its reviewer and raises a too many denials signal, so a parent cannot quietly route around it."
+    },
+    "gotchas": [
+      { "title": "Trusting the child", "body": "That treats the parent's task text as if you said it." }
+    ],
+    "takeaway": "Delegation borrows your authority; it never creates it."
+  },
+  {
+    "slug": "egress-policy-proxy",
+    "name": "Egress Policy Proxy",
+    "oneLiner": "A checkpoint all outgoing traffic passes, so the harness can allow one website at a time instead of switching the network on or off.",
+    "plain": "Outgoing traffic is called egress. A simple switch fails both ways: off breaks installs, and on lets anything leave, including your files. The fix is a proxy, one gatekeeper program the traffic must pass through. The sandbox permits connections only to it, and it holds a list of allowed and blocked domain names, meaning website addresses. Blocked wins. When the agent asks for something new, the harness shows you the host, asks, and can save your answer as a rule.",
+    "analogy": {
+      "title": "Office reception",
+      "body": "Visitors check in at one desk, and reception calls upstairs before letting anyone through."
+    },
+    "why": [
+      "Network off breaks installs; network on lets your data go anywhere.",
+      "An approval needs a host to name, and only the proxy sees it.",
+      "Every error path must deny, or a failure opens a door."
+    ],
+    "how": [
+      { "title": "Funnel traffic", "body": "The sandbox allows only the local proxy port." },
+      { "title": "Check the host", "body": "Compare the domain to the lists." },
+      { "title": "Ask on a miss", "body": "Prompt, then save a network rule." }
+    ],
+    "harnesses": {
+      "codex": "Codex runs a local proxy with allow and deny lists, a limited mode restricting request methods, and a broker keeping real keys out of child processes."
+    },
+    "gotchas": [
+      { "title": "Fail open paths", "body": "A proxy error that lets traffic through removes the protection." }
+    ],
+    "takeaway": "Turn the network into a guest list."
+  },
+  {
+    "slug": "harness-process-hardening",
+    "name": "Harness Process Hardening",
+    "oneLiner": "Locking down the agent's own program so other processes running as you cannot read the keys it holds.",
+    "plain": "The harness keeps your API keys, the passwords it uses to reach a model provider, in memory while it runs. Any other program under your account can, by default, look inside another program's memory or make it dump its state to a file. Two tricks are attaching a debugger, called ptrace, and injecting a library through environment variables such as LD_PRELOAD on Linux or DYLD_INSERT_LIBRARIES on macOS. Hardening refuses both: the process marks itself undumpable, strips those variables, and turns off core dumps. Codex does this only for small helpers that hold credentials.",
+    "analogy": {
+      "title": "Tinted windows",
+      "body": "You cannot stop people walking past the building, but you can stop them seeing the safe."
+    },
+    "why": [
+      "A tool command that escapes its sandbox runs as you and reads the same memory.",
+      "Loader injection runs attacker code inside the credential holder.",
+      "Hardening changes what children inherit, so it is not free."
+    ],
+    "how": [
+      { "title": "Mark it undumpable", "body": "Refuse core dumps and debugger attachment." },
+      { "title": "Strip the loaders", "body": "Remove variables that inject libraries." },
+      { "title": "Fail loudly", "body": "Refuse to start unprotected." }
+    ],
+    "harnesses": {
+      "codex": "Codex hardens only its small credential holding helpers on Linux and macOS, and exits with an error rather than starting unprotected."
+    },
+    "gotchas": [
+      { "title": "Children inherit it", "body": "Stripping variables can break the tools the agent launches." }
+    ],
+    "takeaway": "Protect the process holding the keys, and accept the cost."
+  },
+  {
+    "slug": "llm-approval-reviewer",
+    "name": "LLM Approval Reviewer",
+    "oneLiner": "A second, sandboxed model that reads the plan and the evidence, then answers allow or deny in your place.",
+    "plain": "Approval prompts either interrupt you constantly or train you to click yes without reading. Unattended runs have nobody to ask. So the harness can send the request to a reviewer. It runs in a read only sandbox with restricted tools. It sees a bounded slice of conversation, each message labelled by author, plus the action, and returns a verdict with a risk level and reason. It stands in only where an approval point exists, and on any error fails closed, meaning it denies.",
+    "analogy": {
+      "title": "The second opinion",
+      "body": "A junior doctor proposes a treatment. A senior colleague reads the notes and signs off, or refuses."
+    },
+    "why": [
+      "A fixed rule cannot judge intent, such as whether you asked to delete.",
+      "A reviewer must know which evidence is trusted, or injected text fools it.",
+      "Judges drift toward over refusal, so limits are needed."
+    ],
+    "how": [
+      { "title": "Receive the request", "body": "An action hits a normal approval point." },
+      { "title": "Gather evidence", "body": "Bounded, labelled conversation plus the action." },
+      { "title": "Return a verdict", "body": "Allow or deny, and deny on failure." }
+    ],
+    "harnesses": {
+      "codex": "Codex asks hooks first, then its reviewer, then you. A cheap background classifier scores actions in advance, so low risk ones skip the blocking review."
+    },
+    "gotchas": [
+      { "title": "Over caution", "body": "A reviewer denying too much blocks legitimate work." }
+    ],
+    "takeaway": "A model can stand in only if it fails safe."
+  },
+  {
+    "slug": "model-requested-permissions",
+    "name": "Model-Requested Permissions",
+    "oneLiner": "A way for the model to ask for one extra capability, such as writing to one folder, instead of dropping all limits.",
+    "plain": "Sometimes the agent needs one thing the sandbox forbids, such as writing in another folder. The blunt option runs without the sandbox, dropping network limits and read restrictions too. Instead, the model can call a tool that requests a narrow widening: these paths readable, these writable, network on. You see concrete capabilities, not an opaque command, so you can judge it, and grant only part. The grant lasts for the turn or the session, so later commands do not ask again.",
+    "analogy": {
+      "title": "A visitor badge",
+      "body": "Instead of unlocking every door, you issue a badge for the lab and the print room, valid until lunch."
+    },
+    "why": [
+      "Escalation over grants: one outside write should not unlock the network.",
+      "People approve named capabilities more confidently than opaque commands.",
+      "A reusable grant stops the same question repeating in a session."
+    ],
+    "how": [
+      { "title": "Ask for specifics", "body": "Paths, plus whether the network is needed." },
+      { "title": "Approve a subset", "body": "You may grant less than requested." },
+      { "title": "Scope the grant", "body": "This turn or the session." }
+    ],
+    "harnesses": {
+      "codex": "Codex offers a dedicated request tool and a per command option, and prefers it over demanding a full escape."
+    },
+    "gotchas": [
+      { "title": "Old shortcuts drop protections", "body": "A full escape can discard read denials only the sandbox enforced." }
+    ],
+    "takeaway": "Ask for the smallest key that opens the door."
+  },
+  {
+    "slug": "os-level-sandbox",
+    "name": "OS-Level Sandbox",
+    "oneLiner": "A box built by the operating system around every command the agent runs, enforcing what can be read, written and reached.",
+    "plain": "Approval prompts and command checks only see text. Then a script, build tool or test runner executes whatever it likes, unseen. Only the kernel sees every file opened and connection made. So the harness wraps each command in a kernel sandbox it cannot step outside. Its rules come from one portable policy: readable paths, writable paths, and whether the network is on. Each system needs its own mechanism: the built in sandbox on macOS, namespaces on Linux, restricted tokens on Windows.",
+    "analogy": {
+      "title": "The playpen",
+      "body": "A child moves freely inside the rails, which stop it reaching the stairs."
+    },
+    "why": [
+      "Command text cannot show what a script does; the kernel sees it.",
+      "Without a box, a tricked model can read your keys or plant a file that runs later.",
+      "A box lets most commands run without prompts."
+    ],
+    "how": [
+      { "title": "Derive the rules", "body": "One policy covers readable, writable and network rights." },
+      { "title": "Wrap the process", "body": "The right mechanism per system applies them." },
+      { "title": "Fail closed", "body": "No mechanism means treating unmatched commands as dangerous." }
+    ],
+    "harnesses": {
+      "codex": "Codex uses a separate backend per platform with the network off by default, and its history is a long list of patched holes."
+    },
+    "gotchas": [
+      { "title": "Path rules have holes", "body": "Renaming a folder or following a link can slip past." }
+    ],
+    "takeaway": "Let the system hold the line."
+  },
+  {
+    "slug": "per-exec-interception",
+    "name": "Per-Exec Interception",
+    "oneLiner": "Watching each program a script starts, so permission is decided per step instead of per script.",
+    "plain": "A shell script is a bag of commands. Approve a build command and you approve everything its build file runs, including a step you never saw. Deny it and you block the one step that needed the network. Reading the text does not help, because a package script or function can hide what it executes. So codex patches the shell itself. Each time a script starts a program, a call named execve, a wrapper asks the harness. The answer is run inside the sandbox, escalate outside with connections passed along, or deny.",
+    "analogy": {
+      "title": "The turnstile",
+      "body": "Instead of one guard checking the whole crowd at the door, every person passes a turnstile one at a time."
+    },
+    "why": [
+      "Approving a script approves everything it runs.",
+      "Text parsing cannot see what a package script executes; the system can.",
+      "Rules should fire even when a command is buried in another script."
+    ],
+    "how": [
+      { "title": "Patch the shell", "body": "Each program start goes through a wrapper." },
+      { "title": "Ask the harness", "body": "The wrapper sends the command and gets a decision." },
+      { "title": "Act", "body": "Run inside, escalate outside, or deny." }
+    ],
+    "harnesses": {
+      "codex": "Codex ships a patched shell and wrapper, reuses its normal approval path, and works on Unix only."
+    },
+    "gotchas": [
+      { "title": "Coverage depends on the shell", "body": "A command that skips the patched shell skips this check." }
+    ],
+    "takeaway": "Judge each step, not the whole recipe."
+  },
+  {
+    "slug": "permission-ruleset",
+    "name": "Permission Ruleset",
+    "oneLiner": "An ordered list of allow, ask and deny rules that decides which tool calls need you.",
+    "plain": "This is the rules engine behind OpenCode's questions. Each rule names a permission, such as reading files, and a pattern: a path, a command prefix, a skill or a subagent name. Rules layer from defaults, then agent, then your config, then environment settings. They are read in order, and the last match wins. A rule can say allow, ask or deny. Ask suspends the call until you reply once, always or reject. Two effects follow: a blanket deny hides a tool, and an ask makes one call wait.",
+    "analogy": {
+      "title": "The rules on the fridge",
+      "body": "Everyone reads the same list, and the last line about a topic is the one that applies."
+    },
+    "why": [
+      "Hard coded refusals cannot be relaxed or tightened; rules can.",
+      "One list decides if a tool is offered and if a call needs you.",
+      "Without rules a harness asks for everything or for nothing."
+    ],
+    "how": [
+      { "title": "Write a rule", "body": "A permission, a pattern, an answer." },
+      { "title": "Layer it", "body": "Defaults, agent, config, environment." },
+      { "title": "Take the last match", "body": "The final matching rule decides." }
+    ],
+    "harnesses": {
+      "opencode": "OpenCode evaluates last match wins, defaulting to ask. Its newer design checks configured denies first, and a saved approval never beats one."
+    },
+    "gotchas": [
+      { "title": "Order matters", "body": "An unordered object loses the sequence and changes the answer." }
+    ],
+    "takeaway": "A rule list manages consent; it is not a wall."
+  },
+  {
+    "slug": "permission-state-prompt",
+    "name": "Permission State Prompt",
+    "oneLiner": "A live message telling the model what it may currently do, and exactly how to ask for more.",
+    "plain": "A model that does not know it is boxed in misreads the box. It sees a failed lookup, decides the network is flaky, and gives up or tries another tool. So codex writes the policy into a message: the sandbox mode, approval mode, whether the network is restricted, writable paths, and approved commands. When the policy changes mid session, the message is resent or a short note appended. It names the channel for asking for more, a specific tool. Without that, the model asks in prose and stalls.",
+    "analogy": {
+      "title": "The pool rules board",
+      "body": "It says where the shallow end is, which lanes are open, and who to ask before diving."
+    },
+    "why": [
+      "A model that misreads a sandbox error as a network glitch gives up.",
+      "Without a named way to escalate, it asks in prose and stalls.",
+      "A static description goes stale when policy changes mid session."
+    ],
+    "how": [
+      { "title": "Render the state", "body": "Templates per sandbox and approval mode." },
+      { "title": "Re-send on change", "body": "A fresh message or a short note." },
+      { "title": "Name the channel", "body": "Point at the exact request tool." }
+    ],
+    "harnesses": {
+      "codex": "Codex assembles it from per mode templates, appends notes when an approval is saved, and says restricted and enabled, not on and off."
+    },
+    "gotchas": [
+      { "title": "Model drafted rules", "body": "Explicit bans keep suggested rules narrow." }
+    ],
+    "takeaway": "Show the model the walls and the door."
+  },
+  {
+    "slug": "process-tree-kill",
+    "name": "Process Tree Kill",
+    "oneLiner": "Killing the whole family of processes a command started, not only the shell at the top.",
+    "plain": "A command starts a shell, which starts more programs: a test runner, a dev server, a sleep then an echo. Press escape; if the harness kills only the shell, children keep running. They hold ports, write files, or finish cancelled work. The fix is to start each command in its own process group, a bundle the system can signal as one unit, and kill the group. On Windows it is a job object or a taskkill call.",
+    "analogy": {
+      "title": "The circuit breaker",
+      "body": "One switch stops the lights and the fan, not only the lamp."
+    },
+    "why": [
+      "Killing only the shell leaves servers running.",
+      "Agents exit mid command, and orphans pile up.",
+      "Unix and Windows differ, so one trick breaks the other."
+    ],
+    "how": [
+      { "title": "Start a group", "body": "Each command gets its own group." },
+      { "title": "Kill the group", "body": "Signal every member on abort." },
+      { "title": "Sweep at shutdown", "body": "Track and clean live children." }
+    ],
+    "harnesses": {
+      "pi": "Pi starts the shell detached on Unix, kills the group, and uses the tree flag on Windows.",
+      "codex": "Codex gives children their own session, adds a parent death signal on Linux, and lets background sessions survive an interrupt.",
+      "opencode": "OpenCode stops politely, forces after a few seconds, and reaps server children on shutdown."
+    },
+    "gotchas": [
+      { "title": "Politeness then force", "body": "A graceful stop then a forced kill covers stubborn programs." }
+    ],
+    "takeaway": "Stop the tree, or the roots keep growing."
+  },
+  {
+    "slug": "project-trust-gate",
+    "name": "Project Trust Gate",
+    "oneLiner": "A remembered decision, per folder, about whether the agent may load that folder's settings and plugins.",
+    "plain": "A coding agent reads configuration from the project: plugins, which are programs it runs, plus settings, prompts and instruction files. Clone a stranger's repository and open the agent: you have run their code with your rights before typing. The trust gate stops that. The first time you open a folder, the harness asks. If no, executable configuration is skipped. If yes, it loads, and the answer is remembered. Codex ties trust to the folder root.",
+    "analogy": {
+      "title": "A stranger's attachment",
+      "body": "You can read the message, but you decide before running the program inside."
+    },
+    "why": [
+      "Without a gate, cloning a repository runs its plugins with your privileges.",
+      "Treating the agent's own config folder as project input opens the same hole.",
+      "Safety plugins that read files outside the gated list reopen it."
+    ],
+    "how": [
+      { "title": "Detect a trigger", "body": "Settings, plugins, rules or instructions." },
+      { "title": "Ask once", "body": "Record it for the folder or its parent." },
+      { "title": "Set defaults", "body": "Trusted, untrusted and undecided differ." }
+    ],
+    "harnesses": {
+      "pi": "Pi gates its own settings, extensions and skills, remembers a per user answer, and leaves instruction files ungated.",
+      "codex": "Codex gates project config, hooks, command rules and instructions, and avoids repository controlled helpers before trust is decided."
+    },
+    "gotchas": [
+      { "title": "Scope mistakes", "body": "Your home folder must not make agent config look like project input." }
+    ],
+    "takeaway": "Opening a folder is a decision, so remember it."
+  },
+  {
+    "slug": "protected-workspace-metadata",
+    "name": "Protected Workspace Metadata",
+    "oneLiner": "A few folders inside the writable project stay locked, because what lands there runs later with more power.",
+    "plain": "The sandbox usually makes your project folder writable so the agent can work. But some paths inside it are not ordinary files. A folder holding git hooks runs scripts on your next commit. The agent's own configuration folder can hold rules that auto approve commands in a future session. A skills folder holds instructions that shape behaviour. A cloud credentials profile can choose which program supplies your keys. Writing any of these is a delayed escape: the write happens inside the box, and the effect happens later, outside it, with no approval.",
+    "analogy": {
+      "title": "The studio lockbox",
+      "body": "The artist may paint every wall, but the key cabinet stays shut."
+    },
+    "why": [
+      "A write inside the box can act later with full rights and no approval.",
+      "Carve outs are bypassed by creating a folder first or renaming its parent.",
+      "The same names outside the project are handled by trust."
+    ],
+    "how": [
+      { "title": "Name the paths", "body": "A short list of delayed authority folders." },
+      { "title": "Protect creation", "body": "Some stay locked even when absent." },
+      { "title": "Resolve links", "body": "A pointer file cannot hide the real folder." }
+    ],
+    "harnesses": {
+      "codex": "Codex enforces the list in each platform's kernel sandbox and also protects the real target a git pointer file names."
+    },
+    "gotchas": [
+      { "title": "Symlink and rename races", "body": "Checking then writing leaves a gap an attacker can use." }
+    ],
+    "takeaway": "Writable does not mean all open."
+  },
+  {
+    "slug": "remote-host-trust",
+    "name": "Remote Host Trust",
+    "oneLiner": "When the agent reaches another machine, it proves who it is and checks the other side.",
+    "plain": "An agent sometimes reaches another machine or a session server. Every crossing is a trust boundary, where identity is no longer obvious. Authenticate at the transport, the layer that opens the connection, so a protocol change cannot weaken it. Compare the far side's key fingerprint out of band, and refuse a changed key. Close implicit channels; normal SSH enables forwarding and remote commands.",
+    "analogy": {
+      "title": "The teller's window",
+      "body": "You show identification, and the teller's badge is checked too. No side doors."
+    },
+    "why": [
+      "A hostile SSH config can hijack credentials through forwarding or sharing.",
+      "Showing a fingerprint is not authentication unless compared.",
+      "In band auth ties safety to protocol versions."
+    ],
+    "how": [
+      { "title": "Pin the far side", "body": "App owned known hosts, changed keys refused." },
+      { "title": "Turn off extras", "body": "No forwarding, sharing or remote commands." },
+      { "title": "Authenticate the channel", "body": "A private socket or a token on upgrade." }
+    ],
+    "harnesses": {
+      "pi": "Pi uses strict host key checking with its own known hosts file, requires an explicit scan, and reports only generic errors.",
+      "codex": "Codex requires a capability or signed token on its upgrade and refuses remote listeners without one.",
+      "opencode": "OpenCode binds to localhost by default, offers basic auth and an origin allowlist, and leaves host pinning to you."
+    },
+    "gotchas": [
+      { "title": "Trust on first use", "body": "Accepting a new key silently defeats the check." }
+    ],
+    "takeaway": "Identify both ends and close every unrequested channel."
+  },
+  {
+    "slug": "sandbox-escalation-retry",
+    "name": "Sandbox Escalation Retry",
+    "oneLiner": "Try the command inside the box first; if the box blocks it, ask you, then retry with more room.",
+    "plain": "Deciding in advance whether a command is safe is a losing game. A curated list of safe commands always needs patches and always has holes. So codex flips the approach. Run the command inside the sandbox first. If it fails because of the sandbox, meaning a write was refused or a connection blocked, ask you, then retry with a wider box or none. The model can also ask up front, attaching a short justification to its tool call, which is the default under the on request mode. Detecting this from outside is only a rule of thumb, so the model is told the failure signatures too.",
+    "analogy": {
+      "title": "The trial run",
+      "body": "Try the door. If it is locked, ask for the key rather than breaking it."
+    },
+    "why": [
+      "Pre classifying command text needs a safe list that leaks.",
+      "Sandboxed by default means real installs fail, so users switch to full access.",
+      "Detection is only a rule of thumb, so the model must also ask up front."
+    ],
+    "how": [
+      { "title": "Approach", "body": "Check the request against policy." },
+      { "title": "Attempt", "body": "Run inside the sandbox." },
+      { "title": "Escalate", "body": "On denial, ask and rerun wider." }
+    ],
+    "harnesses": {
+      "codex": "Codex separates default, additional permissions and required escalation, and recognises denials by exit codes plus keywords."
+    },
+    "gotchas": [
+      { "title": "Approval reuse", "body": "A cached approval may cover the retry, convenient and risky." }
+    ],
+    "takeaway": "Let the box say no, then negotiate an exception."
+  },
+  {
+    "slug": "secret-handling",
+    "name": "Secret Handling",
+    "oneLiner": "Keeping keys and tokens where only you can read them, and out of everything the harness writes.",
+    "plain": "A secret here means an API key or login token, the password the harness uses to reach a model provider. It can be read from storage, and it can leak into a bug report, a log or an exported conversation. So credentials live in an owner only file, and config holds references rather than secrets. Reports scrub fields whose names look secret and strip credentials from web addresses.",
+    "analogy": {
+      "title": "The office safe",
+      "body": "The key is not taped under the desk; photocopies are checked before leaving."
+    },
+    "why": [
+      "The credential file sits next to an agent that can read anything.",
+      "Bug reports and exports leave the machine, so they must not carry keys.",
+      "A repository choosing where a credential goes is an exit path."
+    ],
+    "how": [
+      { "title": "Store tightly", "body": "Owner only permissions or an encrypted store." },
+      { "title": "Refer, do not embed", "body": "Config points at a variable." },
+      { "title": "Scrub outputs", "body": "Redact likely secrets in reports." }
+    ],
+    "harnesses": {
+      "pi": "Pi keeps its credential file readable only by you, supports references, and leaves conversations unredacted.",
+      "codex": "Codex encrypts its store, redacts secrets in displayed commands, and can hold keys in a proxy.",
+      "opencode": "OpenCode keeps auth files owner only and asks before reading env files, though live sharing is unredacted."
+    },
+    "gotchas": [
+      { "title": "Redaction is not universal", "body": "A guard watching one tool is bypassed by another." }
+    ],
+    "takeaway": "Store tightly, reference indirectly, scrub outputs."
+  },
+  {
+    "slug": "shell-command-permission-parsing",
+    "name": "Shell Command Permission Parsing",
+    "oneLiner": "Reading a shell command as a tree of steps, so each step and path can be checked on its own.",
+    "plain": "OpenCode parses a shell command into a syntax tree before deciding whether it needs permission. A syntax tree is a structured map showing that a chain, substitution or redirect is several steps. That matters because one pattern over the whole text is too broad or useless. Approving everything starting with git would approve a listing plus a destructive delete. Approving the exact text would never match again. So each command in the tree is checked separately, and its path arguments are checked against the project boundary.",
+    "analogy": {
+      "title": "Read the recipe",
+      "body": "Make sauce and bake cake is two jobs, each needing its own check."
+    },
+    "why": [
+      "One pattern over the whole string is too broad or never repeats.",
+      "Chains, substitutions and redirects hide extra commands.",
+      "An always allow answer needs a meaningful, human scope."
+    ],
+    "how": [
+      { "title": "Parse it", "body": "Build a tree from the command text." },
+      { "title": "Check each step", "body": "Every command node is its own request." },
+      { "title": "Derive the scope", "body": "Prefix from shape, then check paths." }
+    ],
+    "harnesses": {
+      "opencode": "OpenCode uses real bash and PowerShell grammars, and derives prefixes from a table of command shapes, not character counts."
+    },
+    "gotchas": [
+      { "title": "Commands outside the shell tool", "body": "A command template can run a command that never reaches this check." }
+    ],
+    "takeaway": "Understand the shape before deciding what it may touch."
+  },
+  {
+    "slug": "supply-chain-pinning",
+    "name": "Supply Chain Pinning",
+    "oneLiner": "Treating the agent's own installation and updates as a place an attacker could get in.",
+    "plain": "A coding agent runs with your full rights and updates itself. A compromised dependency can then run a script at install time, before any safety logic exists. So the harness pins exact versions and commits a lockfile, a file recording every dependency, so a new release cannot slip in. Install scripts are off; any needed one needs a written reason. Some projects refuse releases younger than a few days.",
+    "analogy": {
+      "title": "Sealed ingredients",
+      "body": "The kitchen orders from a known supplier, checks the seal, and refuses anything unlabelled."
+    },
+    "why": [
+      "A dependency's install script runs before any safety logic.",
+      "Fresh malicious releases are caught within days, so an age gate helps.",
+      "A helper named only by version gives no integrity guarantee."
+    ],
+    "how": [
+      { "title": "Pin exactly", "body": "Exact versions plus a committed lockfile." },
+      { "title": "Silence scripts", "body": "Disable them, allowlist what is needed." },
+      { "title": "Verify downloads", "body": "Address programs by content hash." }
+    ],
+    "harnesses": {
+      "pi": "Pi saves exact versions, refuses unexplained install scripts, and ignores scripts on every self update path.",
+      "codex": "Codex denies unknown registries, reviews build scripts, refuses downgrades, and pins its toolchain.",
+      "opencode": "OpenCode disables scripts for third party plugins, but its update path can pipe a download into a shell."
+    },
+    "gotchas": [
+      { "title": "Uneven strictness", "body": "Careful plugins but trusting self updates leaves a gap." }
+    ],
+    "takeaway": "Your own plumbing deserves the same suspicion."
+  },
+  {
+    "slug": "tool-call-gate",
+    "name": "Tool Call Gate",
+    "oneLiner": "One checkpoint every tool call passes, where a policy can rewrite it or stop it with a reason.",
+    "plain": "A tool is an action the agent can take. One choke point sits before execution: arguments are validated, nothing has run, and a hook, a piece of policy code, can look. It may rewrite arguments or block the call with a reason. Without a shared seam, policies miss paths. A policy crash must block, called failing closed.",
+    "analogy": {
+      "title": "One gate in the fence",
+      "body": "Fence the field with one gate and you guard one place."
+    },
+    "why": [
+      "Separate wrappers miss custom tools and other entry points.",
+      "A crashing policy that allows is worse than no policy.",
+      "Harnesses without approvals still need opt in gates."
+    ],
+    "how": [
+      { "title": "Validate first", "body": "Arguments are checked before the hook." },
+      { "title": "Consult policy", "body": "Block with a reason, or pass." },
+      { "title": "Fail closed", "body": "A policy error blocks the call." }
+    ],
+    "harnesses": {
+      "pi": "Pi runs an in process hook, first block wins, and blocks on error, though a remote hook once fell back to the local shell.",
+      "codex": "Codex chains external hooks, then approval and sandbox, but hooks fail open, so only an explicit block stops a call.",
+      "opencode": "OpenCode asks its rule engine inside each tool, plus a plugin hook that rewrites arguments and blocks by throwing."
+    },
+    "gotchas": [
+      { "title": "A hook that fails open", "body": "Logging an error and continuing allows the action." }
+    ],
+    "takeaway": "One guarded gate beats a fence with holes."
+  },
+  {
+    "slug": "tool-only-isolation",
+    "name": "Tool-Only Isolation",
+    "oneLiner": "Keep the agent and its keys on your machine, and send only file and shell work into a box.",
+    "plain": "Two broad ways contain an agent. Whole process isolation runs the agent and its credentials inside a container or virtual machine. Tool only isolation keeps the agent on your machine and routes its actions into a box. The first puts credentials inside, readable if the box is breached. The second keeps file credentials outside, but leaks environment variables if routing passes yours along. Neither helps if a plugin works without routing.",
+    "analogy": {
+      "title": "The chef and pantry",
+      "body": "The chef stays in the kitchen while an assistant fetches from the pantry."
+    },
+    "why": [
+      "A harness without a sandbox needs a containment story.",
+      "Whole process isolation exposes credentials inside the box.",
+      "Tool only isolation does not constrain plugins acting alone."
+    ],
+    "how": [
+      { "title": "Split the roles", "body": "Agent on the host, actions elsewhere." },
+      { "title": "Route the work", "body": "File and shell calls cross into the box." },
+      { "title": "Keep keys outside", "body": "Prefer files the box cannot read." }
+    ],
+    "harnesses": {
+      "pi": "Pi relies on swappable backends and patterns: containers, a small virtual machine, SSH, or a shell only sandbox.",
+      "codex": "Codex wraps each command in the platform sandbox with the harness outside, and offers a container script or trusting an outer sandbox."
+    },
+    "gotchas": [
+      { "title": "Environment inheritance", "body": "Inheriting host variables hands over secrets." }
+    ],
+    "takeaway": "What moves in decides what can leak."
+  },
+  {
+    "slug": "tool-safety-annotations",
+    "name": "Tool Safety Annotations",
+    "oneLiner": "Small labels on each tool, such as read only or destructive, that a policy reads instead of guessing from the name.",
+    "plain": "A tool is an action the agent can take. Its name is a weak clue, because a gate looking for delete patterns only knows the built in tools. Once plugins and external servers add tools, a policy cannot tell a lookup from a deletion. Annotations are short declared hints: read only, destructive, safe to repeat, reaches the open internet. They are unverified claims by the author, not guarantees.",
+    "analogy": {
+      "title": "Labels on containers",
+      "body": "The label says flour, but cleaning products still live on a different shelf."
+    },
+    "why": [
+      "Name based gates only know built in tools.",
+      "Shipping metadata without shipping policy keeps decisions with you.",
+      "Unknown hints are risky, because absence is not evidence of safety."
+    ],
+    "how": [
+      { "title": "Declare the hint", "body": "The tool states what it does." },
+      { "title": "Default to caution", "body": "A missing hint needs approval." },
+      { "title": "Let policy read it", "body": "Approval logic or your plugin decides." }
+    ],
+    "harnesses": {
+      "pi": "Pi follows the external tool convention, treats missing hints as possibly destructive, and exposes them to your policy code rather than enforcing them.",
+      "codex": "Codex enforces the hints, treats a missing hint as needing a prompt, and uses read only as a parallel safety signal."
+    },
+    "gotchas": [
+      { "title": "Unsafe defaults", "body": "A missing hint read as permission approves a delete." }
+    ],
+    "takeaway": "Labels help only when the default is suspicion."
+  },
+  {
+    "slug": "workspace-boundary-check",
+    "name": "Workspace Boundary Check",
+    "oneLiner": "A separate question whenever a file path points outside your project.",
+    "plain": "Inside your project, OpenCode can be relaxed: reading and editing there is ordinary work, so the default can be allow. A path resolving outside, such as your ssh keys, another repository or a system file, is different, and gets its own permission called external directory. Some outside folders belong to the harness, such as temporary files, and those are listed so reading them does not prompt. The containment test must resolve links, because a shortcut inside the project can point outside.",
+    "analogy": {
+      "title": "The garden fence",
+      "body": "You may dig anywhere in your own garden. Climbing the fence needs a word with the neighbour."
+    },
+    "why": [
+      "Without it, an approved read reaches your keys or another repository.",
+      "A separate permission keeps the project permissive and asks at the edge.",
+      "The harness's own folders need a list, or every read prompts."
+    ],
+    "how": [
+      { "title": "Resolve the path", "body": "Turn it into a real absolute location." },
+      { "title": "Compare to the boundary", "body": "Inside the project or worktree?" },
+      { "title": "Ask and recheck", "body": "Prompt, then verify again before writing." }
+    ],
+    "harnesses": {
+      "opencode": "OpenCode adds the check to file tools and to path arguments of file changing shell commands, and its newer design resolves real paths before the edit approval."
+    },
+    "gotchas": [
+      { "title": "Links fool a text check", "body": "A shortcut pointing outside counts as inside." }
+    ],
+    "takeaway": "Ask at the fence, not on every step inside."
+  }
+]

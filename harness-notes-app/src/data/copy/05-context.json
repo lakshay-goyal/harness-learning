@@ -1,0 +1,720 @@
+[
+  {
+    "slug": "auto-compaction",
+    "name": "Auto Compaction",
+    "oneLiner": "Swapping old conversation for a short summary when the model runs out of room.",
+    "plain": "A context window is the fixed text a model can hold at once, counted in tokens, the pieces models read. Long sessions fill it and the next request fails. Auto compaction avoids that: when the estimated size passes a reserved margin, the model summarizes older history, the newest stretch stays word for word, and the summary returns as a framed message. You can also trigger it with a focus hint.",
+    "analogy": {
+      "title": "Repacking a backpack",
+      "body": "Tip out spare clothes, keep the jacket, note what you left behind."
+    },
+    "why": [
+      "Long sessions outgrow any window and the next request fails.",
+      "Summaries lose detail and wipe the cache, so timing matters.",
+      "It is a second model call, needing retries and aborts."
+    ],
+    "how": [
+      { "title": "Measure the room", "body": "Compare the request with a reserved margin." },
+      { "title": "Summarize the old part", "body": "The model compresses earlier messages." },
+      { "title": "Keep a recent slice", "body": "The newest stretch stays verbatim." },
+      { "title": "Reinsert and continue", "body": "It returns as a framed message." }
+    ],
+    "harnesses": {
+      "pi": "Pi triggers on a fixed reserve, keeping the last twenty thousand tokens untouched.",
+      "opencode": "OpenCode's older design trusts reported tokens, the newer estimates characters.",
+      "codex": "Codex fires at ninety percent, keeping recent user messages only."
+    },
+    "gotchas": [
+      { "title": "Too early, too late", "body": "Early wastes room; late overflows." },
+      { "title": "Silent loss", "body": "A cut-off summary can be saved as complete." }
+    ],
+    "takeaway": "The model forgets detail so it can keep working."
+  },
+  {
+    "slug": "background-compaction",
+    "name": "Background Compaction",
+    "oneLiner": "Starting a summary early, in the background, so nobody waits at the worst moment.",
+    "plain": "Compaction is when a harness replaces old conversation with a summary. Blocking means the agent stops and waits, which hurts most when the conversation is largest. Background compaction starts earlier, below the point that forces a cut, while the agent works, then splices the result in at a quiet point. Only that limit forces a pause. Because messages keep arriving, the summary is tied to a fixed cut.",
+    "analogy": {
+      "title": "Stock before service",
+      "body": "The cook makes tomorrow's stock during a lull, not while a table waits."
+    },
+    "why": [
+      "Blocking stalls the user at the worst moment.",
+      "Starting early hides the delay, but the summary must attach to a stable cut.",
+      "Messages keep arriving, so a summary can already be stale."
+    ],
+    "how": [
+      { "title": "Soften the threshold", "body": "Start well below the hard limit." },
+      { "title": "Generate aside", "body": "The summary runs without blocking." },
+      { "title": "Place at a boundary", "body": "Splice in when idle, else mark stale." },
+      { "title": "Block at the limit", "body": "Only the hard threshold makes you wait." }
+    ],
+    "harnesses": {
+      "pi": "Pi's durable package blocks above the window minus its reserve and starts a background pass thirty-two thousand tokens earlier. The coding agent has no such mode."
+    },
+    "gotchas": [
+      { "title": "Edits mid-summary", "body": "Work done while it runs can be missing or lost." },
+      { "title": "Two at once", "body": "Concurrent summaries are ordered by where they cut." }
+    ],
+    "takeaway": "Do the expensive part early, then swap it in quietly."
+  },
+  {
+    "slug": "branch-summary",
+    "name": "Branch Summary",
+    "oneLiner": "Keeping a note about the path you abandoned when you jump back in a branching conversation.",
+    "plain": "Pi keeps a session as a tree, so you can jump back and try a different approach. Jumping abandons a branch, and everything learned there drops out of view. A branch summary fixes that: the harness compresses the abandoned branch, from where you left it back to the point the paths share, and attaches that note at your new position. The new branch then knows what was tried and why it failed, without replaying it.",
+    "analogy": {
+      "title": "A note at the fork",
+      "body": "You leave a line on the signpost about the dead end you tried."
+    },
+    "why": [
+      "Re-explaining costs time; replaying the branch defeats branching.",
+      "Tracking the shared ancestor and departure point is easy to get wrong.",
+      "A small output cap can truncate the note."
+    ],
+    "how": [
+      { "title": "Ask each jump", "body": "Skip, summarize, or write a prompt." },
+      { "title": "Walk the range", "body": "Old tip back to the shared ancestor." },
+      { "title": "Compress", "body": "The compaction template minus critical context." },
+      { "title": "Attach", "body": "The note becomes a child of the destination." }
+    ],
+    "harnesses": {
+      "pi": "Pi offers the choice on every jump and refuses while a reply streams or a compaction runs."
+    },
+    "gotchas": [
+      { "title": "Wrong ancestor", "body": "Mis-bookkeeping summarizes the wrong stretch." },
+      { "title": "Double framing", "body": "A stored preamble plus a render prefix." }
+    ],
+    "takeaway": "Branching stays cheap when you carry a note, not the path."
+  },
+  {
+    "slug": "compaction-cut-point",
+    "name": "Compaction Cut Point",
+    "oneLiner": "Choosing where history splits into what gets summarized and what stays.",
+    "plain": "Compaction needs a line: older messages get summarized, newer ones stay intact. The harness walks backward from the newest message until it has enough recent text, then snaps to a legal boundary. Legal means never between a tool call and its result, since providers reject a result whose call is missing. If no legal spot exists, it falls back to the last one.",
+    "analogy": {
+      "title": "Tearing a phone book",
+      "body": "You pick a page break, never the middle of an entry."
+    },
+    "why": [
+      "A cut between a call and its result invalidates every later request.",
+      "A giant newest message can stall compaction, or overflow next time.",
+      "Every message kind must be counted or the window grows."
+    ],
+    "how": [
+      { "title": "Walk back", "body": "Count tokens from the newest message." },
+      { "title": "Snap to a boundary", "body": "Never split a call from its answer." },
+      { "title": "Fall back", "body": "Use the last legal point." },
+      { "title": "Cut or filter", "body": "Keep messages, or drop whole kinds." }
+    ],
+    "harnesses": {
+      "pi": "Pi walks projected history backward and may cut inside a long turn.",
+      "opencode": "OpenCode's older version keeps whole recent user turns; the newer keeps serialized text.",
+      "codex": "Codex drops assistant and tool messages wholesale, keeping recent user messages."
+    },
+    "gotchas": [
+      { "title": "Giant trailing output", "body": "A huge result can stall compaction entirely." },
+      { "title": "Undercount", "body": "Ignored message types make the window larger." }
+    ],
+    "takeaway": "A good cut is legal, near budget and invisible."
+  },
+  {
+    "slug": "context-transform-hook",
+    "name": "Context Transform Hook",
+    "oneLiner": "A request-time edit that changes what the model sees, not what is saved.",
+    "plain": "Plugins often adjust the outgoing request: hide a tool, inject notes, redact a secret, prune old output. A context transform hook is that slot. It runs on every request and returns a rewritten message list while the stored conversation stays untouched. Editing a copy matters, since a change that leaks into saved history cannot be undone. One trap: if the prompt and tool list live inside the message list, a keep-the-last-few transform deletes them.",
+    "analogy": {
+      "title": "A marked-up photocopy",
+      "body": "You annotate the copy and return the original to the drawer."
+    },
+    "why": [
+      "Plugins can prune, inject or redact without forking the loop.",
+      "Edits must stay non-destructive, or history is permanently changed.",
+      "Dropping hidden setup content breaks requests in confusing ways."
+    ],
+    "how": [
+      { "title": "Copy", "body": "The harness clones messages first." },
+      { "title": "Transform", "body": "The plugin returns a new list." },
+      { "title": "Restore", "body": "Prompt and tool state may be re-added." },
+      { "title": "Continue", "body": "The model gets the rewritten request." }
+    ],
+    "harnesses": {
+      "pi": "Pi runs message and transcript hooks in two phases and reports dropped system messages.",
+      "opencode": "OpenCode's older plugins transform stored messages and the system array; the newer runtime has none yet."
+    },
+    "gotchas": [
+      { "title": "Lost setup", "body": "Trimming can delete the prompt or tool list." },
+      { "title": "Skipped in compaction", "body": "The summarizer then sees a different shape." }
+    ],
+    "takeaway": "Let plugins reword the request, never the record."
+  },
+  {
+    "slug": "cross-session-memory",
+    "name": "Cross-Session Memory",
+    "oneLiner": "Turning finished sessions into a small persistent memory that later sessions consult.",
+    "plain": "Without memory, every new session relearns your repositories, preferences and past fixes. Codex runs a background pipeline that distills finished sessions into a memory folder. A short summary, capped at twenty-five hundred tokens, the pieces models count, sits in the developer instructions at the start of each session, and details are read on demand. Citations feed ranking, so used memories stay and unused ones expire. New notes are written only when you ask.",
+    "analogy": {
+      "title": "A bedside notebook",
+      "body": "A page of yesterday's lessons, with the full diary on the shelf."
+    },
+    "why": [
+      "Each session otherwise re-explores your code and repeats old mistakes.",
+      "Injected memory amplifies errors like stale or overgeneralized facts.",
+      "Transcripts hold secrets, so extraction must treat them as data."
+    ],
+    "how": [
+      { "title": "Extract", "body": "A cheap pass reads a few sessions." },
+      { "title": "Consolidate", "body": "A second agent merges the notes." },
+      { "title": "Inject", "body": "A bounded summary enters instructions." },
+      { "title": "Retain", "body": "Citations and expiry decide what stays." }
+    ],
+    "harnesses": {
+      "codex": "Codex extracts eight sessions in parallel with low effort, then consolidates with an agent that has no network or approvals."
+    },
+    "gotchas": [
+      { "title": "Overgeneralized preferences", "body": "A one-off choice becomes a standing rule." },
+      { "title": "Stale facts", "body": "Old notes read as current, and trivia adds noise." }
+    ],
+    "takeaway": "Memory should be a short brief, not a transcript archive."
+  },
+  {
+    "slug": "file-op-tracking",
+    "name": "File Operation Tracking",
+    "oneLiner": "Keeping a reliable list of files read and changed, so a summary cannot lose it.",
+    "plain": "When a summary replaces history, file names tend to vanish, and the model either re-explores the codebase or edits the wrong file. File operation tracking fixes this mechanically: the harness reads the tool calls, notes every path read, written or edited, and appends those lists to the summary. Lists must accumulate, because each compaction only sees new messages. Changes made by shell commands stay invisible, a known gap.",
+    "analogy": {
+      "title": "A packing list",
+      "body": "You tape a handwritten list to the suitcase instead of trusting memory."
+    },
+    "why": [
+      "Summaries drop exact paths; a mechanical list is cheap and accurate.",
+      "Lists must be cumulative or earlier files vanish.",
+      "Re-finding files costs tool calls and risks editing the wrong one."
+    ],
+    "how": [
+      { "title": "Read the calls", "body": "Collect paths from read, write and edit." },
+      { "title": "Classify", "body": "Edited and written count as modified." },
+      { "title": "Carry forward", "body": "Store lists beside the entry." },
+      { "title": "Append", "body": "Tag them onto the summary text." }
+    ],
+    "harnesses": {
+      "pi": "Pi appends read and modified tags, includes nested script calls, and trusts only its own lists.",
+      "codex": "Codex keeps a per-turn diff for the interface but carries no list across compaction."
+    },
+    "gotchas": [
+      { "title": "Shell edits", "body": "Changes made in a shell command are untracked." },
+      { "title": "Plugin lists", "body": "A supplied list can be wrong." }
+    ],
+    "takeaway": "Paths are easy to lose in prose, so track them in code."
+  },
+  {
+    "slug": "image-normalization",
+    "name": "Image Normalization",
+    "oneLiner": "Checking and shrinking every image as it enters history, because one bad image breaks a session.",
+    "plain": "Providers check size per request, not once per turn. A single oversized or corrupt image stays in the conversation, and every later request is rejected, leaving the session unusable. Normalization prevents that. When an image arrives from an attachment, read tool, plugin or script, the harness checks its real format, converts unsupported ones, resizes it under pixel and byte caps, and replaces failures with text.",
+    "analogy": {
+      "title": "A bouncer at the door",
+      "body": "Size and format are checked on the way in."
+    },
+    "why": [
+      "One bad image block makes every later request fail.",
+      "Images arrive through many doors, so one path is not enough.",
+      "Each image costs roughly one to one and a half thousand tokens."
+    ],
+    "how": [
+      { "title": "Identify", "body": "Check the leading bytes, not the extension." },
+      { "title": "Convert and resize", "body": "Fit within dimension and size limits." },
+      { "title": "Replace on failure", "body": "Insert a short text note." },
+      { "title": "Route", "body": "Send images where accepted." }
+    ],
+    "harnesses": {
+      "pi": "Pi caps at two thousand pixels and four and a half megabytes, with a switch that blocks images.",
+      "opencode": "OpenCode normalizes result images at completion and hoists media when needed.",
+      "codex": "Codex prepares every image in one place and strips them for text-only models."
+    },
+    "gotchas": [
+      { "title": "Losing structure", "body": "Compaction can drop images or their layout." },
+      { "title": "Misleading placeholders", "body": "An omitted note misleads the model." }
+    ],
+    "takeaway": "Fix the image at the door, or every request pays."
+  },
+  {
+    "slug": "iterative-summary-update",
+    "name": "Iterative Summary Update",
+    "oneLiner": "Merging a new summary into the old one, instead of summarizing a summary.",
+    "plain": "After a second compaction, summarizing again means summarizing a summary, and loss compounds. The alternative is an update. The harness hands the model the previous summary plus only the messages added since, with merge rules: preserve what is still true, add what is new, move finished items to done, refresh next steps. The new range must start where the last summary stopped keeping messages, or messages kept last time vanish entirely.",
+    "analogy": {
+      "title": "Editing the brief",
+      "body": "You update the brief in place rather than rewriting it from memory."
+    },
+    "why": [
+      "Re-summarizing a summary decays further each round.",
+      "The range must begin at the previous kept boundary, not the marker.",
+      "Merge rules give the model permission to keep, move and drop."
+    ],
+    "how": [
+      { "title": "Load the summary", "body": "Pass it as a separate labeled block." },
+      { "title": "Take only new messages", "body": "Start where coverage ended." },
+      { "title": "Apply rules", "body": "Preserve, add, move, refresh." },
+      { "title": "Warn about loss", "body": "Say anything not carried forward is gone." }
+    ],
+    "harnesses": {
+      "pi": "Pi uses a separate update prompt with six merge rules and allows dropping stale items.",
+      "opencode": "OpenCode says the prior summary is discarded after this call and the conversation wins conflicts."
+    },
+    "gotchas": [
+      { "title": "Wrong start point", "body": "Starting at the marker drops kept messages." },
+      { "title": "Small models", "body": "Weak summarizers ignore merge instructions." }
+    ],
+    "takeaway": "Edit a summary forward; do not regenerate it."
+  },
+  {
+    "slug": "message-conversion-layer",
+    "name": "Message Conversion Layer",
+    "oneLiner": "The translation step between the harness's own message types and what a provider accepts.",
+    "plain": "A harness stores more than a provider understands: shell output you ran, plugin notes, summaries, interface notices. A conversion layer keeps that richer record and translates it into provider messages only when a request goes out. One seam means one place to apply a rule, such as blocking images, to every request without rewriting what is saved. Stored text also stays raw while framing is added at render time.",
+    "analogy": {
+      "title": "A customs desk",
+      "body": "Luggage is repacked into the shape your destination accepts."
+    },
+    "why": [
+      "History must hold content no provider understands without losing it.",
+      "One conversion point applies policy without rewriting storage.",
+      "Raw summaries stay reusable if framing is added at render."
+    ],
+    "how": [
+      { "title": "Store richly", "body": "Shell runs, notes and summaries get their own kinds." },
+      { "title": "Convert per request", "body": "Translate at the request boundary." },
+      { "title": "Filter or replace", "body": "Drop what cannot convert, or swap text." },
+      { "title": "Wrap for policy", "body": "Apply checks on the way out." }
+    ],
+    "harnesses": {
+      "pi": "Pi keeps a union of types and maps every custom role to plain user text.",
+      "opencode": "OpenCode's older path passes through stored parts and interface messages; the newer lowers variants directly."
+    },
+    "gotchas": [
+      { "title": "A note mid-turn", "body": "It breaks the call-and-result pairing." },
+      { "title": "Ending on a summary", "body": "Some providers dislike that shape." }
+    ],
+    "takeaway": "Keep your own vocabulary, and translate at the door."
+  },
+  {
+    "slug": "model-requested-context-reset",
+    "name": "Model-Requested Context Reset",
+    "oneLiner": "Letting the model see its remaining room and choose to start a fresh window.",
+    "plain": "Models count text in tokens, small pieces of words, and summaries cost tokens while losing detail the model cannot help choose. Context is the text a model can see at once, and sometimes a model knows that window is no longer useful. Here the harness reports how much context remains, once under a threshold, and offers tools: one shows tokens left, another starts a fresh window. A reset keeps no summary. Continuity comes from model-written notes and a searchable archive of earlier windows. A last-chance prompt fires at zero.",
+    "analogy": {
+      "title": "Making camp",
+      "body": "A climber checks the daylight and stops before dark."
+    },
+    "why": [
+      "Summaries spend tokens and lose things the model would keep.",
+      "A model never told its budget gets cut off mid task.",
+      "A reset without memory would lose everything."
+    ],
+    "how": [
+      { "title": "Warn", "body": "Inject a reminder under a threshold." },
+      { "title": "Offer tools", "body": "Expose budget and reset." },
+      { "title": "Reset", "body": "Rebuild from initial context only." },
+      { "title": "Reconnect", "body": "Rely on notes and history search." }
+    ],
+    "harnesses": {
+      "codex": "Codex gates this behind an under-development feature on paid plans, and skips ordinary summarizing compaction."
+    },
+    "gotchas": [
+      { "title": "Lost continuity", "body": "Without notes a reset is amnesia." },
+      { "title": "Plan gating", "body": "Only certain subscriptions have it." }
+    ],
+    "takeaway": "Sometimes the cleanest compaction is a reset."
+  },
+  {
+    "slug": "out-of-band-message-deferral",
+    "name": "Out-of-Band Message Deferral",
+    "oneLiner": "Holding side messages until a turn ends, so they never split a tool call from its result.",
+    "plain": "While the agent works, other messages appear: output from a shell command you ran, a note from a plugin. If one lands mid-work, it can sit between a tool call and the result that answers it, and providers reject that shape on every later request. Deferral buffers such messages and appends them only at a turn boundary. Some attach to your next prompt instead. A related command sends output that never reaches the model.",
+    "analogy": {
+      "title": "Waiting for the call to end",
+      "body": "You hand the note over when the call finishes."
+    },
+    "why": [
+      "A note between a call and its result breaks a provider rule.",
+      "Interface events must not describe unsaved messages.",
+      "A no-turn message should not steer the running turn."
+    ],
+    "how": [
+      { "title": "Detect", "body": "Spot messages not aimed at this turn." },
+      { "title": "Buffer", "body": "Hold them in a pending queue." },
+      { "title": "Flush", "body": "Append at turn end or next prompt." },
+      { "title": "Record", "body": "When idle, save without starting work." }
+    ],
+    "harnesses": {
+      "pi": "Pi keeps separate queues for plugin notes, shell output and next-turn messages.",
+      "codex": "Codex queues pending input while a turn runs, and records directly when idle."
+    },
+    "gotchas": [
+      { "title": "Immediate append", "body": "The shortcut splits a call from its result." },
+      { "title": "Silent steering", "body": "Mid-run delivery changes the answer." }
+    ],
+    "takeaway": "Timing is correctness: side messages belong at boundaries."
+  },
+  {
+    "slug": "overflow-recovery",
+    "name": "Overflow Recovery",
+    "oneLiner": "What a harness does when a request exceeds the model's context window despite its estimates.",
+    "plain": "Estimates are guesses, so real overflows happen: the provider errors, reports more tokens than allowed, or stops early. Recovery hides the failed attempt, compacts, and tries once more. A second overflow in the same turn surfaces an error instead of looping. Endless retrying compacts forever, retrying a reply that already succeeded repeats finished work, and judging an old error against a newly chosen larger model compacts for no reason.",
+    "analogy": {
+      "title": "A fuse that resets once",
+      "body": "If it trips again straight away, you call an electrician."
+    },
+    "why": [
+      "Without recovery the run dies with a raw provider error.",
+      "Unbounded compact-and-retry loops forever.",
+      "Misreading throttling or an old limit triggers needless compaction."
+    ],
+    "how": [
+      { "title": "Classify", "body": "Decide if it truly is an overflow." },
+      { "title": "Hide", "body": "Omit the failed attempt." },
+      { "title": "Compact", "body": "Summarize once." },
+      { "title": "Retry", "body": "Resend once, then stop." }
+    ],
+    "harnesses": {
+      "pi": "Pi allows one recovery per turn and judges the error against the model that produced it.",
+      "opencode": "OpenCode's older version replays the held-out user turn; the newer keeps the error unpublished until compacting.",
+      "codex": "Codex fails the turn, pins usage to the full window, and compacts on the next turn."
+    },
+    "gotchas": [
+      { "title": "Summary overflows", "body": "The compaction trims its own oldest item." },
+      { "title": "Compaction disabled", "body": "Surface the error instead of trimming." }
+    ],
+    "takeaway": "Recover once, quietly, then tell the truth."
+  },
+  {
+    "slug": "project-references",
+    "name": "Project References",
+    "oneLiner": "Advertising a few extra folders to the model so it can read them when needed.",
+    "plain": "Real work often needs sibling repositories, vendored SDKs or documentation checkouts outside the project folder. Without a list, the model guesses paths or is blocked, because file tools refuse anything outside the workspace. Project references solve that: each extra directory is advertised with a name, path and description, and contents are read lazily with ordinary tools. Only the listing enters the prompt. A listed folder also needs read permission, so these are whitelisted.",
+    "analogy": {
+      "title": "A library catalogue",
+      "body": "You see what exists, then fetch the one book you need."
+    },
+    "why": [
+      "Tasks often span repositories the model cannot see.",
+      "A short listing keeps the prompt small while contents wait on demand.",
+      "Listing without read access only invites failed attempts."
+    ],
+    "how": [
+      { "title": "Configure", "body": "Name each directory and describe it." },
+      { "title": "Advertise", "body": "Render the list as a prompt block." },
+      { "title": "Read lazily", "body": "The model opens files with normal tools." },
+      { "title": "Refresh", "body": "Cached git sources update in the background." }
+    ],
+    "harnesses": {
+      "opencode": "OpenCode accepts local paths or git repositories cached automatically, hides entries without a description, and allows reads for listed folders. The newer runtime updates the list instead of rewriting it."
+    },
+    "gotchas": [
+      { "title": "Hidden entries", "body": "A reference without a description is never shown." },
+      { "title": "Cache cost", "body": "Rewriting the block every step is expensive." }
+    ],
+    "takeaway": "Point at the shelves; do not photocopy the library."
+  },
+  {
+    "slug": "split-turn-summary",
+    "name": "Split-Turn Summary",
+    "oneLiner": "Summarizing the start of one long turn separately, so a cut can land inside it.",
+    "plain": "In coding work one turn, a request plus a long chain of tool calls, can be enormous. A harness that only cuts between turns either keeps a turn too large for the space available, or summarizes it whole and loses the original request. Split-turn summarization allows a cut inside the turn. The opening, meaning the request and early progress, gets a short turn-focused summary, appended to the main one. Wording matters, because phrasing can trigger refusals.",
+    "analogy": {
+      "title": "A scene break",
+      "body": "A long chapter splits with a short recap of what came before."
+    },
+    "why": [
+      "One turn can hold dozens of tool calls, so cutting between turns does not fit.",
+      "Without a prefix summary the kept stretch loses its purpose.",
+      "Prompt wording once triggered model refusals."
+    ],
+    "how": [
+      { "title": "Detect", "body": "Notice the cut is inside a turn." },
+      { "title": "Summarize the opening", "body": "Use a turn-focused template." },
+      { "title": "Summarize history", "body": "Run the normal summary." },
+      { "title": "Merge", "body": "Join both, one after the other." }
+    ],
+    "harnesses": {
+      "pi": "Pi runs the two summaries sequentially on purpose, because parallel calls broke single-slot local providers."
+    },
+    "gotchas": [
+      { "title": "Refusals", "body": "A safety-tuned model declined the first framing." },
+      { "title": "Parallel calls", "body": "Two at once fail on single-slot providers." }
+    ],
+    "takeaway": "A cut inside a turn needs its own recap."
+  },
+  {
+    "slug": "structured-compaction-summary",
+    "name": "Structured Compaction Summary",
+    "oneLiner": "A summary written to a fixed template, so the next one can build on it.",
+    "plain": "Asking a model to summarize freely gives something different every time. Goals drift, and exact paths, function names and error strings disappear, which the next turn needs. A structured summary fixes the shape. The model fills fixed sections: goal, constraints and preferences, progress split into done, in progress and blocked, key decisions with reasons, ordered next steps, critical context. A stable skeleton lets the next compaction merge into it rather than start over.",
+    "analogy": {
+      "title": "The handover form",
+      "body": "Every shift change fills the same boxes in the same order."
+    },
+    "why": [
+      "Free-form summaries drift and lose the identifiers needed next turn.",
+      "A stable skeleton makes the next compaction mergeable.",
+      "Sections squeezed too tight lose information."
+    ],
+    "how": [
+      { "title": "Fix the sections", "body": "The same headings every time." },
+      { "title": "Preserve exact strings", "body": "Keep paths, names and errors verbatim." },
+      { "title": "Add data outside", "body": "File lists sit separately." },
+      { "title": "Keep empty sections", "body": "Write none instead of omitting." }
+    ],
+    "harnesses": {
+      "pi": "Pi uses six exact sections and gives branch summaries the same skeleton.",
+      "opencode": "OpenCode merged to five sections and keeps each with a placeholder when empty."
+    },
+    "gotchas": [
+      { "title": "Tight limits", "body": "A short goal section loses goals in multi-task work." },
+      { "title": "Domain bias", "body": "Coding wording biases other kinds of agent." }
+    ],
+    "takeaway": "A summary is a form, and the form survives."
+  },
+  {
+    "slug": "summary-validation",
+    "name": "Summary Validation",
+    "oneLiner": "Treating a summary like a file write: check it before it replaces history.",
+    "plain": "A summary replaces history, so a bad one is permanent damage. Validation treats it like a write to disk. The harness rejects summaries that ended in an error, were cut off at the length limit, called a tool instead of writing text, or came back empty. It also refuses to start when nothing needs summarizing. Failures leave history untouched and surface an error, with no retry for deterministic faults.",
+    "analogy": {
+      "title": "Proofread, then shred",
+      "body": "You check the receipt before shredding the originals."
+    },
+    "why": [
+      "A length-stopped summary is partial, and the loss is permanent.",
+      "Summarizers sometimes call tools instead of writing.",
+      "Empty ranges produced compactions that did nothing."
+    ],
+    "how": [
+      { "title": "Check the stop reason", "body": "Accept only a clean finish." },
+      { "title": "Require text", "body": "Reject tool calls and emptiness." },
+      { "title": "Pre-check", "body": "Skip when the range is empty." },
+      { "title": "Preserve on failure", "body": "Keep history and report." }
+    ],
+    "harnesses": {
+      "pi": "Pi rejects errors and length stops and blocks tool calls in three places.",
+      "opencode": "OpenCode's older version removes tools and aborts on a tool call; the newer also checks the prompt fits.",
+      "codex": "Codex accepts an empty summary mid-turn but requires text after the turn."
+    },
+    "gotchas": [
+      { "title": "Phase differences", "body": "What is acceptable varies with when it runs." },
+      { "title": "Server summaries", "body": "An opaque summary is checked only for shape." }
+    ],
+    "takeaway": "Never let an unvalidated summary overwrite a conversation."
+  },
+  {
+    "slug": "synthetic-tool-call-injection",
+    "name": "Synthetic Tool Call Injection",
+    "oneLiner": "Recording work you started yourself in the shape of a tool call the model already reads.",
+    "plain": "You can run a shell command or start a subagent yourself, without the model asking. Pasted as plain text, that output reads as weak evidence, or worse, as an instruction. Synthetic tool call injection records your action as an assistant tool call plus its result, the shape the model already trusts. The transcript stays valid, because a tool call needs a preceding user turn and a matching result. A short user line says who ran it.",
+    "analogy": {
+      "title": "Filed with your name",
+      "body": "Your note joins the official reports, clearly attributed."
+    },
+    "why": [
+      "Tool results are evidence; pasted text looks like an instruction.",
+      "Providers require a user turn before a call and a result after.",
+      "The model must not think it made calls it never made."
+    ],
+    "how": [
+      { "title": "Announce", "body": "Name the real actor in a user line." },
+      { "title": "Shape the call", "body": "Write an assistant tool call." },
+      { "title": "Run it", "body": "Execute and complete the part." },
+      { "title": "Nudge", "body": "Ask the model to use it and continue." }
+    ],
+    "harnesses": {
+      "opencode": "OpenCode's older version does this for shell commands and subtasks, and fakes read calls for file mentions. The newer version uses a plain user message."
+    },
+    "gotchas": [
+      { "title": "Interrupted work", "body": "A stopped user-run tool still needs an answer." },
+      { "title": "Waiting", "body": "Injection waits for a turn boundary." }
+    ],
+    "takeaway": "Same content, familiar shape: the model reads it better."
+  },
+  {
+    "slug": "token-estimation",
+    "name": "Token Estimation",
+    "oneLiner": "How a harness guesses the size of a conversation before the provider tells it.",
+    "plain": "Models count text in tokens, small pieces of words, and tokenizers differ per provider, so a harness estimates. The reliable approach is hybrid: take the last usage the provider reported, then add a rough character count for everything since. The anchor goes stale when the prefix changes, so it is dropped then. Pure guesswork drifts, and provider numbers are missing for the newest messages. Any message kind left out makes the estimate too low.",
+    "analogy": {
+      "title": "Weighing the suitcase",
+      "body": "You weigh it at home, then add the airport souvenirs."
+    },
+    "why": [
+      "Heuristics drift while provider numbers lag behind new messages.",
+      "Usage from before a compaction describes a larger old prefix.",
+      "Requiring fresh usage starves compaction during errors."
+    ],
+    "how": [
+      { "title": "Anchor", "body": "Start from the last reported usage." },
+      { "title": "Estimate the tail", "body": "Count characters added after it." },
+      { "title": "Count everything", "body": "Include images and custom messages." },
+      { "title": "Invalidate", "body": "Drop the anchor after prefix changes." }
+    ],
+    "harnesses": {
+      "pi": "Pi uses four characters per token, and a second estimator disagrees at three and a half.",
+      "opencode": "OpenCode's older version reads provider usage; the newer counts the request's characters.",
+      "codex": "Codex counts visible bytes and adds hidden encrypted reasoning."
+    },
+    "gotchas": [
+      { "title": "Stale usage", "body": "An old number causes immediate re-compaction." },
+      { "title": "Undercounting", "body": "The context is fuller than believed." }
+    ],
+    "takeaway": "An estimate is a smoke alarm, not a measurement."
+  },
+  {
+    "slug": "tool-output-pruning",
+    "name": "Tool Output Pruning",
+    "oneLiner": "Deleting old tool output in place, cheaply, before reaching for a summary.",
+    "plain": "In long coding sessions most of the model's working space, its context, is tool output: file reads, search dumps, build logs. Once acted on, much of it is dead weight. Pruning erases old result bodies beyond a recent window and leaves a placeholder, buying room without any model call. It is lossy only for bulky output that can be fetched again. But every prune rewrites earlier history and breaks the provider's cache from that point, so small savings are not worth it. Results carrying instructions are protected.",
+    "analogy": {
+      "title": "Clearing the packaging",
+      "body": "You bin the boxes but keep the instruction leaflet."
+    },
+    "why": [
+      "Tool output dominates long sessions and old results are dead weight.",
+      "Pruning costs no model call, unlike summarization.",
+      "Rewriting history breaks the cache, so the gain must be large."
+    ],
+    "how": [
+      { "title": "Keep a window", "body": "Protect newest output and recent turns." },
+      { "title": "Measure the gain", "body": "Prune only when enough tokens go." },
+      { "title": "Replace", "body": "Swap the body for a placeholder." },
+      { "title": "Exempt", "body": "Never prune instruction-like results." }
+    ],
+    "harnesses": {
+      "opencode": "OpenCode protects forty thousand tokens and two turns, needs twenty thousand freed, and exempts skill results. It has been off by default since April 2026."
+    },
+    "gotchas": [
+      { "title": "Cache cost", "body": "Each prune breaks caching from that point." },
+      { "title": "Instructions", "body": "Pruning a skill body removes behavior." }
+    ],
+    "takeaway": "Prune the packaging, protect the instructions."
+  },
+  {
+    "slug": "tool-output-spill",
+    "name": "Tool Output Spill",
+    "oneLiner": "Saving the full output to a file when only a slice can reach the model.",
+    "plain": "Tool output often has to be cut before the model sees it. Spilling keeps the whole thing: the harness writes the complete raw output to a private file and names its path in the result. The model can page through it with ordinary tools instead of re-running a long build that may not reproduce. It only works if the spill happens for every kind of truncation, or the notice points nowhere. Output can hold secrets, so files stay private.",
+    "analogy": {
+      "title": "The full binder",
+      "body": "You hand over a page and note where the binder sits."
+    },
+    "why": [
+      "Re-running a long command is slow and may not reproduce.",
+      "A file keeps the information while the budget stays small.",
+      "Missing spill on one truncation kind leaves a dead notice."
+    ],
+    "how": [
+      { "title": "Truncate", "body": "Cut what the model sees." },
+      { "title": "Spill", "body": "Write the raw remainder to a private file." },
+      { "title": "Name it", "body": "Include the path in the result." },
+      { "title": "Read on demand", "body": "The model pages through itself." }
+    ],
+    "harnesses": {
+      "pi": "Pi writes private temporary files from one helper covering shell and plugin tools.",
+      "opencode": "OpenCode uses a shared directory with seven-day retention, searched by a subagent."
+    },
+    "gotchas": [
+      { "title": "Spill failure", "body": "Some harnesses kill the command rather than lie." },
+      { "title": "Unbounded history", "body": "Huge results still sit in the session log." }
+    ],
+    "takeaway": "Move output one step out of sight, do not delete it."
+  },
+  {
+    "slug": "tool-output-truncation",
+    "name": "Tool Output Truncation",
+    "oneLiner": "Cutting every tool result to a sane size, keeping the part that matters.",
+    "plain": "One command that prints a log or a minified bundle can eat the whole window, and every later request pays. Truncation bounds each result by lines or bytes, whichever comes first, since a byte cap fails on many short lines and a line cap on one enormous line. Which end survives depends on the tool: the start for reads, the end for shell output, the middle for remote output. The notice says how to see more.",
+    "analogy": {
+      "title": "The first slice",
+      "body": "You serve a slice and point to the knife."
+    },
+    "why": [
+      "One large output can consume the window.",
+      "Dual limits catch minified files and many short lines.",
+      "A notice without a path makes models stop at the first chunk."
+    ],
+    "how": [
+      { "title": "Bound", "body": "Enforce line and byte limits." },
+      { "title": "Pick the end", "body": "Head, tail or middle by tool." },
+      { "title": "Explain", "body": "Give the offset to continue." },
+      { "title": "Keep the rest", "body": "Spill to a file or the log." }
+    ],
+    "harnesses": {
+      "pi": "Pi uses two thousand lines or fifty kilobytes, picks direction per tool, and gives an offset.",
+      "opencode": "OpenCode truncates through a wrapper, with head and tail previews.",
+      "codex": "Codex applies a per-model token budget when recording, eliding the middle."
+    },
+    "gotchas": [
+      { "title": "Stale numbers", "body": "Prompt text naming old limits misleads." },
+      { "title": "Replay drift", "body": "Another model re-truncates history differently." }
+    ],
+    "takeaway": "Bound the output, keep the useful end, say how to see more."
+  },
+  {
+    "slug": "transcript-serialization-for-summary",
+    "name": "Transcript Serialization",
+    "oneLiner": "Flattening the conversation into plain text before asking for a summary.",
+    "plain": "Models asked to summarize in their normal chat shape tend to continue instead: answering the last question or calling a tool. The fix is to change the shape. The harness flattens history into tagged plain text, marking user, assistant, thinking and tool result, and places it in one user message with a system instruction forbidding continuation. Each tool result is capped, because the summarizer has the same limited window, and full outputs made its request overflow.",
+    "analogy": {
+      "title": "One transcript",
+      "body": "The meeting is typed up once, labeled by speaker."
+    },
+    "why": [
+      "In chat shape, a summarizer answers the last message.",
+      "The summarizer shares the window, so full outputs overflow.",
+      "A text blob removes role rules, so any shape works."
+    ],
+    "how": [
+      { "title": "Serialize", "body": "One tagged block in one message." },
+      { "title": "Forbid continuation", "body": "Say output only the summary." },
+      { "title": "Cap results", "body": "Limit each result's text." },
+      { "title": "Drop images", "body": "Keep text only." }
+    ],
+    "harnesses": {
+      "pi": "Pi tags every role, caps results at two thousand characters, and sends no tools.",
+      "opencode": "OpenCode uses the same single-message shape and serializes the retained tail too."
+    },
+    "gotchas": [
+      { "title": "Shape mismatch", "body": "Replaying the opening as messages broke shapes." },
+      { "title": "Refusals", "body": "Framing once prompted a model to decline." }
+    ],
+    "takeaway": "Change the shape, and it summarizes instead of answering."
+  },
+  {
+    "slug": "world-state-diff-injection",
+    "name": "World State Diff Injection",
+    "oneLiner": "Telling the model only what changed in its environment, instead of repeating everything.",
+    "plain": "Settings change during a session: the working folder, permissions, instruction files, the active model or tools. Rewriting the system prompt breaks caching, and saying nothing leaves the model on stale facts. Codex keeps this state as typed sections with saved snapshots. Before each request it compares them and appends only what changed, saying explicitly that a value is replaced or no longer applies. Snapshots are stored as patches, so resuming or forking knows what the model was told.",
+    "analogy": {
+      "title": "A contract amendment",
+      "body": "You send a short amendment, not the whole document again."
+    },
+    "why": [
+      "Rewriting the prompt breaks caching; silence leaves it stale.",
+      "Re-sending whole blocks on every change bloats context.",
+      "Resume and fork need to know what was last told."
+    ],
+    "how": [
+      { "title": "Type the sections", "body": "Give each a stable identity." },
+      { "title": "Compare", "body": "Diff against the last snapshot." },
+      { "title": "Append deltas", "body": "Add only changed sections." },
+      { "title": "Persist", "body": "Store snapshots as patches." }
+    ],
+    "harnesses": {
+      "codex": "Codex tracks instructions, permissions, mode, environments and tools, and after compaction re-renders everything in full."
+    },
+    "gotchas": [
+      { "title": "Baseline drift", "body": "Startup, turns and mid-turn changes need different baselines." },
+      { "title": "Stale instructions", "body": "A startup snapshot never sees later edits." }
+    ],
+    "takeaway": "Send the change, not the world."
+  }
+]

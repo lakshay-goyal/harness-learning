@@ -1,0 +1,1257 @@
+[
+  {
+    "slug": "ask-user-tool",
+    "name": "Ask User Tool",
+    "oneLiner": "A tool that lets the agent pause and ask you a quick multiple-choice question.",
+    "plain": "Sometimes the agent needs a decision from you before it can go on. Written as ordinary prose, the question ends the turn and the plan in progress is lost. This tool keeps the turn open: the agent sends a few short questions with labelled options, your pick returns as the tool result, and the work carries on. Answers are keyed to each question, so nothing is ambiguous. A free-text option is always added.",
+    "analogy": {
+      "title": "A signpost at a fork",
+      "body": "Three arrows, and a blank one for writing your own direction."
+    },
+    "why": [
+      "A question in prose ends the turn and discards the in-progress plan.",
+      "Clicking one option is faster, and the answer arrives machine-readable."
+    ],
+    "how": [
+      {
+        "title": "Ask",
+        "body": "The agent sends a few short questions with exclusive options."
+      },
+      {
+        "title": "Choose",
+        "body": "Your client adds a box for your own answer."
+      },
+      {
+        "title": "Return",
+        "body": "The pick comes back and the turn resumes."
+      }
+    ],
+    "harnesses": {
+      "opencode": "Its question tool marks a recommended choice and only registers for interactive clients, so scripted runs cannot hang.",
+      "codex": "Its request tool asks at most three questions, only in modes that allow asking, and never from scripts."
+    },
+    "gotchas": [
+      {
+        "title": "One person at a time",
+        "body": "An interactive question must not share a parallel batch, because a human answers one prompt at a time."
+      }
+    ],
+    "takeaway": "Ask in a shape that fits a keystroke, and the agent never restarts."
+  },
+  {
+    "slug": "code-mode",
+    "name": "Code Mode",
+    "oneLiner": "The model writes a short script that calls tools, and only its output enters the conversation.",
+    "plain": "Normally every tool call is a round trip, and its raw output lands in the conversation. Twenty calls later the context is full of noise. In code mode the model writes a small program instead. Inside a sandbox, which is an isolated runtime, tools appear as functions it can loop over or run in parallel. It filters a huge result before returning. Only the printed output is added.",
+    "analogy": {
+      "title": "A prep list",
+      "body": "One note to the kitchen instead of twenty trips to the counter."
+    },
+    "why": [
+      "Many small calls each cost a round trip and dump raw text.",
+      "Filtering inside the script keeps a big catalog out of the prompt."
+    ],
+    "how": [
+      {
+        "title": "Write",
+        "body": "The model writes source against the declared tool functions."
+      },
+      {
+        "title": "Run",
+        "body": "A fresh sandbox runs it with memory and output caps."
+      },
+      {
+        "title": "Return",
+        "body": "Only the printed result is appended."
+      }
+    ],
+    "harnesses": {
+      "pi": "Each call gets a fresh runtime with a 256 MB heap and a token budget, off until enabled.",
+      "opencode": "An experimental execute tool reaches plugin tools only, through the harness's own interpreter.",
+      "codex": "Scripts run in a separate host process with resumable cells, so a long one can yield and be polled."
+    },
+    "gotchas": [
+      {
+        "title": "Sandbox escape",
+        "body": "A script that patches built-ins can reach the host bridge, so the runtime is capped."
+      }
+    ],
+    "takeaway": "Code mode trades a new attack surface for a cleaner conversation."
+  },
+  {
+    "slug": "crash-safe-tool-replay",
+    "name": "Crash-Safe Tool Replay",
+    "oneLiner": "A rule for what to do when the program crashes halfway through a tool that already changed something.",
+    "plain": "An agent that can resume after a restart has an awkward problem. If it crashed while a tool ran, it cannot know whether that tool finished. Re-running may duplicate the effect, and dropping the call leaves a dangling entry. The fix is to write the intent down first, including whether the tool is safe to repeat, then the outcome after. On recovery only safe tools re-run.",
+    "analogy": {
+      "title": "A transfer slip",
+      "body": "You note the amount before sending and stamp the receipt after, so a power cut never makes you send twice."
+    },
+    "why": [
+      "Storage alone cannot tell the agent whether an effect happened.",
+      "Re-running a command that is not repeatable can duplicate work."
+    ],
+    "how": [
+      {
+        "title": "Record intent",
+        "body": "Arguments and a safe-to-repeat flag are saved first."
+      },
+      {
+        "title": "Act",
+        "body": "The tool runs and its outcome is saved."
+      },
+      {
+        "title": "Recover",
+        "body": "Safe tools re-run; the rest are marked interrupted."
+      }
+    ],
+    "harnesses": {
+      "pi": "It saves an intent record and a replay policy per tool, defaulting to unsafe, so only safe tools repeat.",
+      "opencode": "Its newer runtime marks every still-running call as interrupted before continuing, leaving retry policy for later."
+    },
+    "gotchas": [
+      {
+        "title": "Silent drops",
+        "body": "A call with no result breaks the pairing the provider expects, so it still needs an answer."
+      }
+    ],
+    "takeaway": "Write down what you are about to do, and a crash becomes a question you can answer."
+  },
+  {
+    "slug": "deferred-tool-loading",
+    "name": "Deferred Tool Loading",
+    "oneLiner": "Keep a large tool catalog in reserve and let the model fetch the few tools it needs.",
+    "plain": "Every tool the harness offers is described to the model on every request, and those descriptions take room. With a big plugin set the list can be enormous, and it makes choosing harder. Deferred loading registers the tools without describing them up front. The model gets one search tool, asks for what it needs, and matches are described from the next request on.",
+    "analogy": {
+      "title": "A parts counter",
+      "body": "The warehouse is huge, but you only ask the clerk for three parts."
+    },
+    "why": [
+      "Large catalogs cost tokens on every request and blur the choice.",
+      "Tools that appear late churn the prompt and spoil cached prefixes."
+    ],
+    "how": [
+      {
+        "title": "Register",
+        "body": "Tools are known but not described."
+      },
+      {
+        "title": "Search",
+        "body": "The model queries in plain words."
+      },
+      {
+        "title": "Load",
+        "body": "Matches are described from the next call."
+      }
+    ],
+    "harnesses": {
+      "pi": "It ranks with a lexical search, has five exposure levels, and records loads so a resume restores them.",
+      "codex": "Its search is a client-executed protocol item, so the loaded set lives in history.",
+      "opencode": "It defers only under code mode, listing a small plugin catalog behind a search function."
+    },
+    "gotchas": [
+      {
+        "title": "Lost on resume",
+        "body": "If loads are not stored, a resumed session forgets its tools and has to search again."
+      }
+    ],
+    "takeaway": "A small searchable catalog beats a long menu."
+  },
+  {
+    "slug": "file-read-tool",
+    "name": "File Read Tool",
+    "oneLiner": "The agent's file reader, with paging, size caps and a clear end-of-file signal.",
+    "plain": "A source file can be far larger than the model can hold. The read tool returns a window: a starting line and a count, with a plain notice when it stopped early and how to ask for more. Without that notice the model reasons from the first chunk as if it were the whole file. The tool also sniffs images and detects binary content, so bytes never poison the conversation.",
+    "analogy": {
+      "title": "A microfilm reader",
+      "body": "You see one screen at a time, and the machine tells you which frame comes next."
+    },
+    "why": [
+      "A big file overflows the context, so the model acts on a partial view.",
+      "Image bytes can make the provider reject the whole conversation."
+    ],
+    "how": [
+      {
+        "title": "Open a window",
+        "body": "Offset and limit choose which lines come back."
+      },
+      {
+        "title": "Stop honestly",
+        "body": "Truncation reports the limit and how to continue."
+      },
+      {
+        "title": "Check content",
+        "body": "Images attach, binaries are refused."
+      }
+    ],
+    "harnesses": {
+      "pi": "It returns plain text, caps at 2000 lines or 50 KB, and sniffs image types.",
+      "codex": "It has no text reader, so the model reads through the shell, and a separate tool views images.",
+      "opencode": "It numbers lines, prints an explicit end-of-file line with the total, and lists directories."
+    },
+    "gotchas": [
+      {
+        "title": "No end marker",
+        "body": "A silent stop makes the model page forever or assume it saw everything."
+      }
+    ],
+    "takeaway": "A reader is only as good as its honesty about where it stopped."
+  },
+  {
+    "slug": "fuzzy-edit-matching",
+    "name": "Fuzzy Edit Matching",
+    "oneLiner": "A fallback that finds an edit anchor even when invisible characters differ.",
+    "plain": "An edit tool works by quoting the text to replace, so the harness can find it. Models retype text imperfectly: a trailing space vanishes, a straight quote becomes curly, a dash changes width. The quote is right in meaning and wrong byte for byte, so a strict match fails on a correct edit. Fuzzy matching retries on a cleaned-up copy, then writes back only the touched lines.",
+    "analogy": {
+      "title": "A sketch from a description",
+      "body": "You match the face rather than the pixels, but repaint only the part you came to fix."
+    },
+    "why": [
+      "Models reproduce quotes, dashes and spacing with invisible errors.",
+      "A naive fuzzy pass that saves the cleaned copy rewrites the whole file."
+    ],
+    "how": [
+      {
+        "title": "Try exact",
+        "body": "The anchor is located byte for byte first."
+      },
+      {
+        "title": "Normalise",
+        "body": "Spacing, quotes and dashes are ignored on a retry."
+      },
+      {
+        "title": "Write narrowly",
+        "body": "Only touched lines change; the rest is copied as-is."
+      }
+    ],
+    "harnesses": {
+      "pi": "It uses an explicit normalization set and overlays only touched lines, after an early version rewrote whole files.",
+      "codex": "It makes four line-wise passes, ending with a plain ASCII comparison, mirroring the git patch tool.",
+      "opencode": "It tries nine candidate matchers and requires a similarity floor plus a size check."
+    },
+    "gotchas": [
+      {
+        "title": "Similarity without a floor",
+        "body": "A loosely similar block can patch the wrong place."
+      }
+    ],
+    "takeaway": "Be forgiving about finding the text, and strict about what you write back."
+  },
+  {
+    "slug": "lsp-diagnostics-feedback",
+    "name": "Language Server Diagnostics",
+    "oneLiner": "After an edit, a language server reports type and syntax errors into the tool result.",
+    "plain": "A language server is a helper program that understands one programming language. It tracks the code as a project rather than as text, so it can say that a name is undefined or a type does not fit. The harness asks it about a file right after an edit and appends the answer to the result. The agent then learns about a mistake in the same step, instead of several steps later when a build fails. Only real errors are passed on, because warnings send the model chasing noise.",
+    "analogy": {
+      "title": "Spellcheck while typing",
+      "body": "The squiggle appears on the line you wrote, not at the end of the essay."
+    },
+    "why": [
+      "Without it, type and syntax errors surface only when a build runs.",
+      "Unfiltered warnings waste attention and pull the model off task."
+    ],
+    "how": [
+      {
+        "title": "Notify",
+        "body": "After a write the harness tells the server the file changed."
+      },
+      {
+        "title": "Collect",
+        "body": "The server returns its current errors for that file."
+      },
+      {
+        "title": "Attach",
+        "body": "Errors are appended to the result, capped per file."
+      }
+    ],
+    "harnesses": {
+      "opencode": "It pushes error-only diagnostics into edit results, at most twenty per file, and is opt-in rather than always on."
+    },
+    "gotchas": [
+      {
+        "title": "Stale results",
+        "body": "Diagnostics from before the change can mislead, so the server needs time to catch up."
+      }
+    ],
+    "takeaway": "Feedback in the same breath as the edit is worth a dozen later steps."
+  },
+  {
+    "slug": "mcp-integration",
+    "name": "MCP Integration",
+    "oneLiner": "How outside programs plug their tools into the agent through one shared protocol.",
+    "plain": "The Model Context Protocol is a common language for offering tools to an AI program. A server, meaning any program that speaks it, publishes tools with names, descriptions and input shapes. The harness connects, lists them, and lets the model call them. Descriptions can be huge, so many harnesses expose them only on request. Names must be rewritten into safe identifiers without two colliding.",
+    "analogy": {
+      "title": "A universal power socket",
+      "body": "Any appliance with the right plug works, whoever made it."
+    },
+    "why": [
+      "Tool descriptions from servers are often very large.",
+      "Names must map safely and uniquely onto what providers accept."
+    ],
+    "how": [
+      {
+        "title": "Configure",
+        "body": "Servers are declared by command or address, gated by trust."
+      },
+      {
+        "title": "Connect",
+        "body": "The harness starts or reaches them in the background."
+      },
+      {
+        "title": "Expose",
+        "body": "Tools are declared, deferred or script-only."
+      }
+    ],
+    "harnesses": {
+      "pi": "It treats the protocol as a replaceable add-on, connects in the background, and exposes server tools to scripts.",
+      "codex": "It has protocol support in the core, gives optional servers a one-second grace, and defers their tools behind search.",
+      "opencode": "It declares server tools directly with a permission ask per call, and hides them behind code mode."
+    },
+    "gotchas": [
+      {
+        "title": "Name collisions",
+        "body": "Two servers can publish the same tool name, so the harness adds a short hash suffix."
+      }
+    ],
+    "takeaway": "One protocol turns a thousand programs into one toolbelt, if load stays under control."
+  },
+  {
+    "slug": "minimal-default-toolset",
+    "name": "Minimal Default Toolset",
+    "oneLiner": "Start with a few general tools and make every specialist tool opt-in.",
+    "plain": "Each tool a harness offers is described in the prompt on every request, so a long list costs money and attention. A small general set covers most work: read, shell, edit, write. Specialized tools like search or web access are useful but narrow, so they are switched on when needed. The counter-argument is that a rich set saves it from composing awkward shell commands.",
+    "analogy": {
+      "title": "A pocket knife",
+      "body": "A few good blades in your pocket beat a toolbox you have to carry."
+    },
+    "why": [
+      "Every declared tool costs prompt tokens and competes for attention.",
+      "General tools cover many jobs that would otherwise need dedicated ones."
+    ],
+    "how": [
+      {
+        "title": "Ship a core",
+        "body": "Read, shell, edit and write work out of the box."
+      },
+      {
+        "title": "Add on request",
+        "body": "Extra tools are enabled by a list or modifiers."
+      },
+      {
+        "title": "Gate by context",
+        "body": "Some appear only when the model supports them."
+      }
+    ],
+    "harnesses": {
+      "pi": "Four tools are on by default and the rest are opt-in, with syntax that can replace or modify the list.",
+      "codex": "It rebuilds a gated plan each turn: two shell tools plus a patch tool, and others switched by features.",
+      "opencode": "It takes the opposite stance, shipping around fourteen tools by default and removing unused ones."
+    },
+    "gotchas": [
+      {
+        "title": "Blunt allowlists",
+        "body": "A restrictive list can also hide tools that other sources, such as plugins, would have provided."
+      }
+    ],
+    "takeaway": "Choose the default that matches your trust."
+  },
+  {
+    "slug": "model-specific-toolset",
+    "name": "Model-Specific Toolset",
+    "oneLiner": "Swapping whole tools per model family so each model gets the shapes it was trained on.",
+    "plain": "Models are trained on particular tool shapes. One may have seen thousands of patch-style edits, another thousands of search-and-replace edits. Offer the wrong shape and it produces malformed calls or needs retries. This idea says the tool registry should look at which model is running and hand it the matching tools, rather than offering two tools for the same job. Offering both would split behaviour and double the description cost. The prompt must change with the tools, or it will describe calls the request lacks.",
+    "analogy": {
+      "title": "A regional menu",
+      "body": "The same restaurant prints a different menu in each city."
+    },
+    "why": [
+      "Models do best with the tool shapes they were trained on.",
+      "Two tools for one job split behaviour and double the description cost."
+    ],
+    "how": [
+      {
+        "title": "Detect",
+        "body": "The registry reads the model identifier on the request."
+      },
+      {
+        "title": "Filter",
+        "body": "Tools that do not suit that family are removed."
+      },
+      {
+        "title": "Align",
+        "body": "The prompt is written to match the tools that remain."
+      }
+    ],
+    "harnesses": {
+      "opencode": "It filters in the registry by model id, giving patch editing to GPT-family models and edit plus write to everyone else."
+    },
+    "gotchas": [
+      {
+        "title": "Prompt and tool drift",
+        "body": "If routing and prompt disagree, the model is told about tools it cannot call."
+      }
+    ],
+    "takeaway": "Speak each model's native dialect instead of averaging them."
+  },
+  {
+    "slug": "nested-tool-calls",
+    "name": "Nested Tool Calls",
+    "oneLiner": "When a tool calls other tools, and each of those calls still passes the same checks.",
+    "plain": "Once a tool can run a script, that script may want other tools. The tempting shortcut is to call their code directly, which skips validation, permission checks and the hooks an extension uses to police actions. That makes it a side door. Nested calls take the long way: the inner call re-enters the same pipeline as if the model had asked, carrying a parent identifier. The parent result then carries a capped summary of the children.",
+    "analogy": {
+      "title": "A requisition form",
+      "body": "A manager can order parts, but the order still goes through stores."
+    },
+    "why": [
+      "A tool calling another directly bypasses permissions and policy hooks.",
+      "Unbounded child records bloat the conversation and duplicate results."
+    ],
+    "how": [
+      {
+        "title": "Request",
+        "body": "The outer tool asks the harness to run a named tool."
+      },
+      {
+        "title": "Re-enter",
+        "body": "The call passes validation, hooks and permission."
+      },
+      {
+        "title": "Summarise",
+        "body": "A capped child record is attached to the parent."
+      }
+    ],
+    "harnesses": {
+      "pi": "Any tool can call any other through a session helper, with child records capped by count and size.",
+      "codex": "Nesting happens only from code-mode scripts, and those calls re-enter the same router and approval path.",
+      "opencode": "Nested calls are limited to plugin tools from code mode, with permission asked per child call."
+    },
+    "gotchas": [
+      {
+        "title": "Deadlock",
+        "body": "Two sequential tools calling each other can wait on the same queue forever."
+      }
+    ],
+    "takeaway": "A shortcut around your checks is a hole, however convenient."
+  },
+  {
+    "slug": "parallel-tool-execution",
+    "name": "Parallel Tool Execution",
+    "oneLiner": "Running the tool calls of one turn at the same time, while keeping the transcript in order.",
+    "plain": "If the model asks to read three files and search a fourth, doing that one after another wastes time. Running them together fixes that. The design detail is the split between preparing and running. Validation, permission prompts and policy checks happen one at a time first, and then the work runs concurrently. Results are recorded as they finish, but appended in the order the model asked, because providers expect each call followed by its own result.",
+    "analogy": {
+      "title": "A short-order kitchen",
+      "body": "Several dishes cook at once, but plates leave in ticket order."
+    },
+    "why": [
+      "Independent reads and searches otherwise add up to unnecessary waiting.",
+      "Finishing order differs from asking order, which breaks call pairing."
+    ],
+    "how": [
+      {
+        "title": "Prepare",
+        "body": "Calls are validated and approved one by one."
+      },
+      {
+        "title": "Run together",
+        "body": "Approved calls start at the same time."
+      },
+      {
+        "title": "Order",
+        "body": "Results are appended in the original call order."
+      }
+    ],
+    "harnesses": {
+      "pi": "Parallel is the default, and a single tool marked sequential makes the whole batch wait.",
+      "codex": "It uses a reader-writer lock so safe tools share and the rest run alone.",
+      "opencode": "Each call that arrives starts while the reply is still streaming, with no fixed limit."
+    },
+    "gotchas": [
+      {
+        "title": "The same file twice",
+        "body": "Two edits to one file can read the same old text, and the second write erases the first."
+      }
+    ],
+    "takeaway": "Parallel where it helps, ordered where it matters."
+  },
+  {
+    "slug": "patch-envelope-edit",
+    "name": "Patch Envelope Edit",
+    "oneLiner": "An edit tool that takes a bracketed patch describing several file changes at once.",
+    "plain": "Some models were trained in a harness where editing happens through a patch. The model writes a text block that opens with a marker, then lists files to add, delete, update or move. Inside an update, lines with a space are context, a minus removes a line and a plus adds one. The harness reads the block, checks every section against the real files in memory, then applies it. Each section is found by its context, so small drift does not break it.",
+    "analogy": {
+      "title": "A builder's change order",
+      "body": "One sheet listing every wall to move, checked before anyone lifts a hammer."
+    },
+    "why": [
+      "One call can create, delete, rename and edit many files.",
+      "Context lines survive line-number drift better than exact quotes."
+    ],
+    "how": [
+      {
+        "title": "Parse",
+        "body": "The harness reads the envelope and its sections."
+      },
+      {
+        "title": "Verify",
+        "body": "Every section is matched against current content."
+      },
+      {
+        "title": "Apply",
+        "body": "Changes are written and a report lists what succeeded."
+      }
+    ],
+    "harnesses": {
+      "codex": "It takes the patch as raw text shaped by a grammar, tolerates stray wrappers, and checks everything before writing.",
+      "opencode": "It offers this tool only to GPT-family models in place of edit and write, with escalating context matching."
+    },
+    "gotchas": [
+      {
+        "title": "Half-applied patches",
+        "body": "A failure partway through a multi-file patch can leave earlier changes applied with nothing recorded for the rest."
+      }
+    ],
+    "takeaway": "One structured envelope makes a wide change a single reviewed step."
+  },
+  {
+    "slug": "path-normalization",
+    "name": "Path Normalization",
+    "oneLiner": "Cleaning up the odd ways a file path arrives before any tool touches the disk.",
+    "plain": "Paths arrive looking wrong in predictable ways. A person types a tilde for home, or pastes an at sign. A Windows shell offers a drive path written with forward slashes. A macOS screenshot has an invisible narrow space before the time of day. None of these is the name on disk. Normalisation maps the variants onto a real path and resolves it against the session's working directory.",
+    "analogy": {
+      "title": "Address correction",
+      "body": "A missing postcode and a misspelled street still reach the right door."
+    },
+    "why": [
+      "Screenshot names and clipboard habits produce paths that do not exist.",
+      "Resolving against the process directory sends tools to the wrong tree."
+    ],
+    "how": [
+      {
+        "title": "Clean",
+        "body": "Strip decoration, expand home, and fix unicode spaces."
+      },
+      {
+        "title": "Resolve",
+        "body": "Join the result to the session's working directory."
+      },
+      {
+        "title": "Guard",
+        "body": "Some refuse paths outside the workspace after resolving links."
+      }
+    ],
+    "harnesses": {
+      "pi": "It resolves many quirks, tries screenshot variants only after a plain path fails, and takes the directory from the call.",
+      "codex": "It joins paths against the chosen environment rather than the host, and rejects two spellings of one path.",
+      "opencode": "It checks containment inside the workspace and asks before touching an outside path."
+    },
+    "gotchas": [
+      {
+        "title": "Symlinks",
+        "body": "A link inside the workspace can point outside it, so a textual check is not enough."
+      }
+    ],
+    "takeaway": "Fix the path once, centrally, before every file tool repeats the same bug."
+  },
+  {
+    "slug": "per-file-mutation-queue",
+    "name": "Per-File Mutation Queue",
+    "oneLiner": "One queue per file, so two edits of the same file never overwrite each other.",
+    "plain": "Parallel tools are useful until two of them edit the same file. Both read the original text, both compute a change, and the second write erases the first. The fix is narrow: serialise only the read-change-write window, and only for the same file. Work on different files keeps running at once. The key is the canonical path, because two spellings or a symlink can name one file.",
+    "analogy": {
+      "title": "One bathroom key",
+      "body": "Anyone can work in any room, but the bathroom key must be handed back."
+    },
+    "why": [
+      "Two parallel edits of one file read the same text and lose a change.",
+      "Aliases and symlinks of one file must share the same lock."
+    ],
+    "how": [
+      {
+        "title": "Identify",
+        "body": "The file's canonical path becomes the queue key."
+      },
+      {
+        "title": "Queue",
+        "body": "A request waits until no write to that path runs."
+      },
+      {
+        "title": "Release",
+        "body": "The next request sees committed content."
+      }
+    ],
+    "harnesses": {
+      "pi": "It chains writes per canonical path, keeps request order through a registration queue, and exposes the helper to extensions.",
+      "opencode": "Older versions locked only the string-replace tool, while newer ones compare content before committing after approval."
+    },
+    "gotchas": [
+      {
+        "title": "Not a lock on the shell",
+        "body": "A queue inside the harness cannot stop a shell command from writing the same file."
+      }
+    ],
+    "takeaway": "Serialise the smallest unit possible, and make that unit the real file."
+  },
+  {
+    "slug": "pluggable-tool-backends",
+    "name": "Pluggable Tool Backends",
+    "oneLiner": "Tools keep their shape for the model but hand all reading and running to a swappable layer.",
+    "plain": "A read tool, a shell tool and an edit tool all end up touching a filesystem and starting processes. If that contact is hard-wired, the same tools only work on the machine running the agent. Pluggable backends put a seam underneath: the tool keeps its name and inputs, and asks an environment object to read, write, list or execute. That object might talk to local disk, a container, a remote machine or a test double.",
+    "analogy": {
+      "title": "The socket behind the appliance",
+      "body": "The kettle looks the same wherever you plug it in."
+    },
+    "why": [
+      "Sandboxing only the tools needs a seam below the tool.",
+      "Remote runtimes must behave identically or outputs differ subtly."
+    ],
+    "how": [
+      {
+        "title": "Declare",
+        "body": "The tool states what it needs to read, write and run."
+      },
+      {
+        "title": "Delegate",
+        "body": "Each operation goes to the attached environment."
+      },
+      {
+        "title": "Swap",
+        "body": "A different environment changes where work happens."
+      }
+    ],
+    "harnesses": {
+      "pi": "It separates per-tool operation interfaces and, in the durable version, one environment interface with typed errors and local or remote implementations.",
+      "codex": "It selects an environment per call, lets the model name which one to use, and hides environment-bound tools when none is attached."
+    },
+    "gotchas": [
+      {
+        "title": "Silent divergence",
+        "body": "A remote filesystem can differ on encoding or line counts, so parity needs explicit tests."
+      }
+    ],
+    "takeaway": "Draw the seam below the tool, and the tool stops caring where it runs."
+  },
+  {
+    "slug": "post-edit-formatting",
+    "name": "Post-Edit Formatting",
+    "oneLiner": "Run the project's formatter after an edit, then re-read the file so the model sees real bytes.",
+    "plain": "Code has a house style: indentation width, quote marks, wrapping. Models rarely match it exactly, so their edits produce noisy diffs and fail lint checks. The harness can fix that by running the project's formatter after every write. There is a catch worth understanding. Formatting changes bytes beyond the part that was edited, so if the harness does not re-read the file, the model's next edit quotes text that no longer exists. Formatting also rewrites files the user owns, so it is usually opt-in.",
+    "analogy": {
+      "title": "Tidying the bench",
+      "body": "You clear the shavings, then look again before measuring the next piece."
+    },
+    "why": [
+      "Unformatted edits create noisy diffs and failing checks.",
+      "A formatter without a re-read leaves the model quoting stale text."
+    ],
+    "how": [
+      {
+        "title": "Write",
+        "body": "The edit tool commits the model's change."
+      },
+      {
+        "title": "Format",
+        "body": "A formatter chosen for that file type rewrites the file."
+      },
+      {
+        "title": "Re-read",
+        "body": "The tool returns the formatted content and a fresh diff."
+      }
+    ],
+    "harnesses": {
+      "opencode": "It keeps a table of formatters, picks one by file type, and re-reads the file so the returned diff matches disk."
+    },
+    "gotchas": [
+      {
+        "title": "Formatting is a write",
+        "body": "A formatter can change lines outside the edit, so it has to be configurable."
+      }
+    ],
+    "takeaway": "Format, then read again, or the model works from a file that no longer exists."
+  },
+  {
+    "slug": "search-replace-edit",
+    "name": "Search-Replace Edit",
+    "oneLiner": "Editing by quoting the old text and supplying the new text, with a uniqueness rule.",
+    "plain": "Line numbers drift as a file changes, so an edit that targets line twelve becomes wrong the moment anyone inserts a line. Quoting text instead is stable. The model supplies the exact snippet to replace and what should stand in its place. The harness requires that snippet to appear exactly once, because a match in two places would silently change the wrong one. Several replacements in one call are all matched against the original.",
+    "analogy": {
+      "title": "Highlighting a sentence",
+      "body": "You mark the one sentence to rewrite, and the document moves around it safely."
+    },
+    "why": [
+      "Line-number edits drift, and full rewrites waste tokens and clobber changes.",
+      "A non-unique anchor would silently edit the wrong place."
+    ],
+    "how": [
+      {
+        "title": "Quote",
+        "body": "The model gives the exact old text and the replacement."
+      },
+      {
+        "title": "Check",
+        "body": "The harness requires one match, or asks for more context."
+      },
+      {
+        "title": "Apply",
+        "body": "All replacements are computed against the original."
+      }
+    ],
+    "harnesses": {
+      "pi": "It takes a list of edits, counts uniqueness after normalisation, applies them in reverse order, and restores line endings.",
+      "opencode": "It accepts a replace-all flag, falls back to fuzzy matching, and runs formatting and diagnostics after the write."
+    },
+    "gotchas": [
+      {
+        "title": "Invisible differences",
+        "body": "Windows line endings or a byte-order mark make an otherwise correct quote fail to match."
+      }
+    ],
+    "takeaway": "Quote precisely, require uniqueness, and compute the whole change before writing."
+  },
+  {
+    "slug": "search-tools",
+    "name": "Search Tools",
+    "oneLiner": "Dedicated find, grep and list tools built on fast external search programs.",
+    "plain": "Searching a codebase with a raw recursive grep floods the conversation with matches, most of them in folders nobody meant to search. Dedicated search tools run a fast engine, respect the project's ignore rules so build output and dependency folders drop out, and cap how much comes back. They also need care against argument injection: a pattern starting with a dash can be read as a command flag, so an end-of-options marker keeps it a pattern.",
+    "analogy": {
+      "title": "A librarian who knows the shelves",
+      "body": "You ask for one topic and get a short list, not every similar word."
+    },
+    "why": [
+      "Unbounded recursive search floods the context with useless matches.",
+      "Model-written patterns starting with a dash turn into command flags."
+    ],
+    "how": [
+      {
+        "title": "Ask",
+        "body": "The model supplies a pattern, path and optional limit."
+      },
+      {
+        "title": "Search",
+        "body": "A fast engine walks the tree, honouring ignore rules."
+      },
+      {
+        "title": "Cap",
+        "body": "Results are limited, with a hint to narrow the query."
+      }
+    ],
+    "harnesses": {
+      "pi": "It has separate search and list tools that stay off by default, with per-call caps and downloadable binaries.",
+      "opencode": "Its glob and grep tools are on by default over a ripgrep it can install."
+    },
+    "gotchas": [
+      {
+        "title": "Ignore rules cut both ways",
+        "body": "A file excluded by a nested ignore file will not be found, even when the model expects it."
+      }
+    ],
+    "takeaway": "A good search tool returns less, and says how to ask for more."
+  },
+  {
+    "slug": "shell-command-intent-parsing",
+    "name": "Shell Command Intent Parsing",
+    "oneLiner": "Reading a shell command after the fact to work out whether it read, listed or searched.",
+    "plain": "When the agent has no dedicated read or search tools, it does everything through the shell. That is flexible, but a raw command line is unreadable in a transcript, and an approval prompt showing only the arguments is hard to judge. This idea parses each command into an intent: read this file, list that folder, search for this term, or unknown. The parser unwraps shell wrappers, pipelines and chained directory changes. It must also be careful, because a command that writes in place is not a read.",
+    "analogy": {
+      "title": "A translator for bad handwriting",
+      "body": "The scrawl becomes a plain instruction the pharmacist can check."
+    },
+    "why": [
+      "A shell-only surface loses the what-is-it-doing signal dedicated tools give free.",
+      "Approval prompts and progress summaries need intent, not arguments."
+    ],
+    "how": [
+      {
+        "title": "Capture",
+        "body": "The command line is recorded with the call."
+      },
+      {
+        "title": "Parse",
+        "body": "Wrappers and pipelines are unwrapped into simple intents."
+      },
+      {
+        "title": "Use",
+        "body": "The intent feeds the transcript, approvals and telemetry."
+      }
+    ],
+    "harnesses": {
+      "codex": "Its parser returns read, list and search intents, attaches them to execution events and approval requests, and flags in-place edits as not a read."
+    },
+    "gotchas": [
+      {
+        "title": "Best effort only",
+        "body": "An arbitrary command can be parsed wrongly, so the result is a summary rather than a guarantee."
+      }
+    ],
+    "takeaway": "If the model only has a shell, read its commands to recover the meaning."
+  },
+  {
+    "slug": "shell-environment-snapshot",
+    "name": "Shell Environment Snapshot",
+    "oneLiner": "Capture the user's login shell once, then reuse it for every command the agent runs.",
+    "plain": "Tools installed through a version manager live on a path that only the user's login shell knows about. Run a bare non-login shell and the agent sees a different world: the command is not found, or the wrong version answers. Starting a full login shell for every call fixes that but pays startup cost each time and can print noise. The snapshot approach captures the shell's functions, aliases and exported variables once, writes them to a script, and loads that script before each command.",
+    "analogy": {
+      "title": "A pre-packed toolbag",
+      "body": "You pack the workshop once at dawn instead of reopening every drawer."
+    },
+    "why": [
+      "A bare shell misses paths and aliases the user relies on.",
+      "A full login shell per call repeats startup cost and adds noise."
+    ],
+    "how": [
+      {
+        "title": "Capture",
+        "body": "The user's shell runs a script that dumps its state to a file."
+      },
+      {
+        "title": "Store",
+        "body": "The file is kept per session with a short retention window."
+      },
+      {
+        "title": "Load",
+        "body": "Each command starts a cheap shell that reads the snapshot first."
+      }
+    ],
+    "harnesses": {
+      "codex": "It rewrites login-shell calls to load a stored snapshot, keeps files for a few days, and substitutes dummies when a credential broker is active."
+    },
+    "gotchas": [
+      {
+        "title": "Secrets return",
+        "body": "Startup files can restore credentials that were scrubbed, so the snapshot must be filtered."
+      }
+    ],
+    "takeaway": "Pay the startup cost once, then run every command in the user's real world."
+  },
+  {
+    "slug": "shell-execution",
+    "name": "Shell Execution",
+    "oneLiner": "The mechanics of running shell commands for the model: output, timeouts, exit codes and cleanup.",
+    "plain": "A shell tool hides many decisions. A process exiting does not mean its output has finished arriving, and its children may still be writing. Waiting on the wrong signal hangs or truncates. Output must be collected into bounded memory without re-copying each chunk, then cut so the interesting part survives, which for commands is usually the end. A killed command is not a success.",
+    "analogy": {
+      "title": "A call on a bad line",
+      "body": "You wait for the other person, record the end, and check whether the call dropped."
+    },
+    "why": [
+      "A process exiting is not the same as its output or children finishing.",
+      "A signal-killed command reported as success misleads the model."
+    ],
+    "how": [
+      {
+        "title": "Spawn",
+        "body": "The harness starts the command in its own process group."
+      },
+      {
+        "title": "Collect",
+        "body": "Output streams into a bounded buffer with exact counts."
+      },
+      {
+        "title": "Finish",
+        "body": "Exit status and a truncation notice are returned."
+      }
+    ],
+    "harnesses": {
+      "pi": "It runs a fresh shell per call, keeps the output tail in a spill file, and reports signals as exit codes above 128.",
+      "codex": "A call returns after a short yield with a session id, and later polls the same process.",
+      "opencode": "It starts a fresh process per call with a two-minute default timeout."
+    },
+    "gotchas": [
+      {
+        "title": "Inherited input",
+        "body": "A command waiting on inherited input can hang forever, so the tool supplies none."
+      }
+    ],
+    "takeaway": "A clean abstraction meets the mess of real processes."
+  },
+  {
+    "slug": "structured-tool-output",
+    "name": "Structured Tool Output",
+    "oneLiner": "Keeping the short text the model reads separate from the typed data programs can use.",
+    "plain": "A tool result serves more than one reader. The model wants a few readable lines. A script or interface wants typed fields it can act on. Mixing both into one text blob forces everyone to parse prose. The split is: a short text part for the model, a structured part described by a schema, which is a formal list of fields and types, for programs, and a details channel for the interface.",
+    "analogy": {
+      "title": "A receipt and a spreadsheet row",
+      "body": "You read the paper, and the bookkeeping reads the numbers."
+    },
+    "why": [
+      "Programmatic callers need typed values, while the model needs short text.",
+      "A failure carrying data must reach scripts and read as an error to the model."
+    ],
+    "how": [
+      {
+        "title": "Return text",
+        "body": "A capped, readable summary goes to the model."
+      },
+      {
+        "title": "Add data",
+        "body": "A schema'd value carries the full result for programs."
+      },
+      {
+        "title": "Signal",
+        "body": "Optional hints can end the run."
+      }
+    ],
+    "harnesses": {
+      "pi": "Tools declare an output schema, and limits differ by reader: fifty kilobytes to the model, a megabyte to scripts.",
+      "codex": "One output object is projected as a model item, a script value, and a log line.",
+      "opencode": "A structured-output request adds a tool, forces its use, and stops once a value is captured."
+    },
+    "gotchas": [
+      {
+        "title": "Desynchronised views",
+        "body": "Rewriting the text but keeping an old structured value makes readers disagree."
+      }
+    ],
+    "takeaway": "One result, several audiences, no one parsing prose."
+  },
+  {
+    "slug": "task-list-tool",
+    "name": "Task List Tool",
+    "oneLiner": "A tool that lets the agent keep a visible checklist of the steps in a long task.",
+    "plain": "Long tasks drift. Without an explicit list the agent forgets a step, repeats one, or announces success early. A task list tool gives it somewhere to write the plan as a set of steps with a status each: waiting, in progress, done or dropped. Because it is a tool call rather than prose, the list survives when earlier conversation is summarised away, and the interface can show progress directly.",
+    "analogy": {
+      "title": "A checklist by the door",
+      "body": "You do not re-read the manual, you tick what is done and see what is left."
+    },
+    "why": [
+      "Multi-step work drifts without an explicit, visible list.",
+      "A tool call survives summarisation, while a prose plan may not."
+    ],
+    "how": [
+      {
+        "title": "Write",
+        "body": "The model sends the full list or a step update."
+      },
+      {
+        "title": "Persist",
+        "body": "The harness stores it and renders progress."
+      },
+      {
+        "title": "Resume",
+        "body": "The list remains available after compaction."
+      }
+    ],
+    "harnesses": {
+      "opencode": "Its todo tool replaces the whole list each time, allows exactly one step in progress, and denies it to child sessions.",
+      "codex": "Its plan tool only publishes an event; the state lives in the transcript, and it is opt-in and refused in planning mode."
+    },
+    "gotchas": [
+      {
+        "title": "Ceremony on small jobs",
+        "body": "Over-eager use turns a one-line task into a planning exercise, which is why guidance and gating get tuned."
+      }
+    ],
+    "takeaway": "A checklist is scaffolding for long work and clutter for short work."
+  },
+  {
+    "slug": "tool-argument-repair",
+    "name": "Tool Argument Repair",
+    "oneLiner": "A forgiving layer that reshapes slightly malformed tool arguments before strict validation.",
+    "plain": "Models produce arguments that are almost right. A list arrives as a JSON string, a single object arrives where a list was expected, an old field name lingers, or a number comes as text. Strict validation rejects each of those, and every rejection costs a full round trip. Worse, it may give up and reach for a shell command. Argument repair runs before validation and coerces the common shapes into what the schema expects.",
+    "analogy": {
+      "title": "An officer who fixes a form",
+      "body": "A missing middle initial gets corrected at the desk instead of sending you home."
+    },
+    "why": [
+      "Each rejected call costs a turn and can push the model to a worse tool.",
+      "Schema changes leave old-shape calls in resumed sessions."
+    ],
+    "how": [
+      {
+        "title": "Intercept",
+        "body": "Arguments pass through a per-tool shim before validation."
+      },
+      {
+        "title": "Coerce",
+        "body": "Strings holding JSON, single items and legacy names are reshaped."
+      },
+      {
+        "title": "Explain",
+        "body": "Unrepairable input returns a message showing what arrived."
+      }
+    ],
+    "harnesses": {
+      "pi": "It runs a preparation hook per tool and schema-driven coercion, so old edit shapes keep working.",
+      "codex": "It repairs the patch envelope instead: strips wrappers, accepts misspellings, and clamps out-of-range waits.",
+      "opencode": "It repairs names only, sending an unknown name to a hidden sink, and loosens schemas instead of coercing."
+    },
+    "gotchas": [
+      {
+        "title": "Over-eager coercion",
+        "body": "Turning values into something plausible can break a field that legitimately accepts two types."
+      }
+    ],
+    "takeaway": "Be liberal about shape and strict about meaning."
+  },
+  {
+    "slug": "tool-description-design",
+    "name": "Tool Description Design",
+    "oneLiner": "The words that teach the model what a tool does, its limits and how to recover.",
+    "plain": "A tool description is the only manual the model reads. If it does not mention that output is cut off, the model treats a partial file as complete. If it claims a call is instant when it is not, the model reads an empty result as failure. Good ones state limits with the code's own numbers and show the way back from a cut-off result.",
+    "analogy": {
+      "title": "A label on a machine",
+      "body": "It lists the capacity, the correct grip and what to do when it jams."
+    },
+    "why": [
+      "Models act on what the description says, including its omissions.",
+      "Two alternative input shapes cause repeated invalid calls."
+    ],
+    "how": [
+      {
+        "title": "State limits",
+        "body": "Caps are inserted from the constants the code enforces."
+      },
+      {
+        "title": "Show recovery",
+        "body": "Notices and descriptions both say how to continue."
+      },
+      {
+        "title": "Offload",
+        "body": "Deep reference moves to documents the model can request."
+      }
+    ],
+    "harnesses": {
+      "pi": "Descriptions are short, limits are interpolated, and long references sit behind a pointer.",
+      "codex": "It favours terse one-liners with exact defaults and ranges, keeps text per model catalog, and renames tools that misfire.",
+      "opencode": "It templates descriptions per shell, interpolates limits, and keeps volatile facts out so text stays byte-stable."
+    },
+    "gotchas": [
+      {
+        "title": "Description drift",
+        "body": "Text that promises behaviour the code does not implement teaches the model a false picture of the tool."
+      }
+    ],
+    "takeaway": "A description is an interface: every vague sentence becomes a wasted turn."
+  },
+  {
+    "slug": "tool-error-as-result",
+    "name": "Tool Error as Result",
+    "oneLiner": "Every tool failure comes back as a result the model can read, never as a crash.",
+    "plain": "A tool can fail because it does not exist, its arguments are wrong, permission is refused, or the code throws. If any of those escapes as an exception, the whole session can die, and a parallel batch can lose its siblings. The rule is that every failure becomes a result marked as an error and fed back like any other output. That keeps the conversation paired and gives the model a clue.",
+    "analogy": {
+      "title": "A form that comes back stamped",
+      "body": "Rejected applications return with a reason, so you can fix and resubmit."
+    },
+    "why": [
+      "An uncaught error inside a tool can take down the session.",
+      "A provider expects a result for every call, so a missing one breaks replay."
+    ],
+    "how": [
+      {
+        "title": "Catch",
+        "body": "Unknown tools, bad arguments and throws are captured."
+      },
+      {
+        "title": "Shape",
+        "body": "The failure becomes an error result, keeping any payload."
+      },
+      {
+        "title": "Feed back",
+        "body": "The model sees it and the loop continues."
+      }
+    ],
+    "harnesses": {
+      "pi": "Tools throw and the loop turns the message into an error result; a failing shell command still returns its output.",
+      "codex": "It separates model-visible errors from fatal ones that end the turn.",
+      "opencode": "A failing tool becomes an error part, and unknown names go to a hidden sink."
+    },
+    "gotchas": [
+      {
+        "title": "Misleading success",
+        "body": "An error reported as success teaches the model a broken command worked."
+      }
+    ],
+    "takeaway": "Errors are data. Hand them back in the caller's shape."
+  },
+  {
+    "slug": "tool-result-rewriting",
+    "name": "Tool Result Rewriting",
+    "oneLiner": "Hooks that adjust a tool's result after it runs and before the model sees it.",
+    "plain": "Some work belongs after every tool, not inside each one: removing secrets from output, shrinking an oversized image, adding a note, normalising line endings. Doing that per tool duplicates logic and misses plugin tools. A post-execution hook gives one choke point. The result passes through handlers that can patch individual fields, and the patches chain, so one handler's change is not silently overwritten by the last.",
+    "analogy": {
+      "title": "A proofreader before publication",
+      "body": "The draft passes one desk that fixes and redacts before readers see it."
+    },
+    "why": [
+      "Redaction needs one place that covers every tool, including plugins.",
+      "With several handlers, last-writer-wins silently drops earlier patches."
+    ],
+    "how": [
+      {
+        "title": "Run",
+        "body": "The tool produces content, data and status."
+      },
+      {
+        "title": "Patch",
+        "body": "Handlers change individual fields in sequence."
+      },
+      {
+        "title": "Append",
+        "body": "The final result enters the conversation."
+      }
+    ],
+    "harnesses": {
+      "pi": "A loop-level hook merges changes field by field and chains extension handlers, and it sees errors as well.",
+      "codex": "External hooks run after successful calls and can block, replace the model-visible text, or add context.",
+      "opencode": "Plugins receive one shared output object around every tool call and mutate it in place."
+    },
+    "gotchas": [
+      {
+        "title": "Salt the well",
+        "body": "Replacing the text while keeping an old structured value desynchronises the model from programs reading the same result."
+      }
+    ],
+    "takeaway": "One exit door for results, and every policy can stand at it."
+  },
+  {
+    "slug": "tool-wire-kinds",
+    "name": "Tool Wire Kinds",
+    "oneLiner": "The different shapes a tool can take on the wire, from JSON functions to raw text.",
+    "plain": "Not every tool is a function taking JSON. Patch text, source code and search results carry their own syntax, and squeezing them through JSON adds an escaping layer where malformed calls breed. A harness can therefore declare several kinds of tool: a normal function with a JSON schema, a raw-text tool constrained by a grammar, a namespace grouping related tools under one name, and provider-hosted tools that run on the far side. Each call must then be routed to a handler that accepts that kind.",
+    "analogy": {
+      "title": "Different envelopes",
+      "body": "A parcel, a letter and a postcard each need the right slot."
+    },
+    "why": [
+      "Free text with its own syntax gets mangled by JSON string escaping.",
+      "Big families of tools need grouping without flattening their names."
+    ],
+    "how": [
+      {
+        "title": "Declare",
+        "body": "Each tool is emitted with the kind the provider understands."
+      },
+      {
+        "title": "Route",
+        "body": "An incoming call is matched to a handler for that kind."
+      },
+      {
+        "title": "Fail clean",
+        "body": "A handler given the wrong kind refuses deterministically."
+      }
+    ],
+    "harnesses": {
+      "codex": "It declares function, namespace, search, hosted search and raw-text tools, keeps output schemas harness-side, and falls back where a provider rejects a kind."
+    },
+    "gotchas": [
+      {
+        "title": "Provider gaps",
+        "body": "A backend may reject a kind outright, so a fallback declaration is needed for portability."
+      }
+    ],
+    "takeaway": "Match the envelope to the content, and route by kind rather than by hope."
+  },
+  {
+    "slug": "user-shell-escape",
+    "name": "User Shell Escape",
+    "oneLiner": "A way for you, not the model, to run a command from the prompt and show the result.",
+    "plain": "Sometimes you want the agent to see real state, such as a failing test or the current branch, without spending a turn asking it to look. Typing a command with a leading exclamation mark runs it yourself. The harness executes it outside the model's tool path and records the command, its exit status and a shortened output into the conversation, where the model reads it on its next request. Because the command is yours, approval rules are the wrong gate, but its output still needs size limits.",
+    "analogy": {
+      "title": "Showing a colleague your screen",
+      "body": "You run the thing yourself, and they see the result."
+    },
+    "why": [
+      "Users want to show real state without spending a model turn.",
+      "The command is the user's, but its output still needs bounding."
+    ],
+    "how": [
+      {
+        "title": "Type",
+        "body": "A command prefixed with an exclamation mark is yours."
+      },
+      {
+        "title": "Run",
+        "body": "The harness executes it outside the model tool path."
+      },
+      {
+        "title": "Record",
+        "body": "Command, status and trimmed output join the conversation."
+      }
+    ],
+    "harnesses": {
+      "codex": "It runs the command unsandboxed with a one-hour timeout, either as its own turn or alongside a running one, and records a tagged fragment."
+    },
+    "gotchas": [
+      {
+        "title": "Mid-turn timing",
+        "body": "Output arriving while a tool call is open must wait, or it splits a call from its result."
+      }
+    ],
+    "takeaway": "A small door for the human keeps the agent honest about reality."
+  },
+  {
+    "slug": "wall-clock-tools",
+    "name": "Wall-Clock Tools",
+    "oneLiner": "Clock tools that read the time and sleep in a way that wakes when you speak.",
+    "plain": "An agent waiting on a deploy tends to busy-poll: run a shell sleep, check, repeat. That burns calls, and the sleep cannot be interrupted. A clock tool set does two small things. One returns the current time, because a model has no reliable sense of it and a date pasted into the system prompt spoils caching. The other sleeps for a bounded duration and ends early if new input arrives, so the agent is never deaf while waiting.",
+    "analogy": {
+      "title": "A snooze with an interrupt",
+      "body": "The alarm rings on time, but it stops the moment someone knocks."
+    },
+    "why": [
+      "Waiting agents busy-poll with shell sleeps that cannot be interrupted.",
+      "Models have no reliable sense of time, and a date in the prompt breaks caching."
+    ],
+    "how": [
+      {
+        "title": "Ask the time",
+        "body": "A tool call returns the current wall-clock time."
+      },
+      {
+        "title": "Sleep",
+        "body": "A bounded sleep pauses the agent with a maximum duration."
+      },
+      {
+        "title": "Wake",
+        "body": "New input ends the sleep early and the agent continues."
+      }
+    ],
+    "harnesses": {
+      "codex": "Its clock namespace offers the current time and sleeps up to twelve hours, waking on new input, with guidance against long blocking waits."
+    },
+    "gotchas": [
+      {
+        "title": "Long blocking",
+        "body": "A very long sleep looks like a hang, so guidance pushes toward short waits and other wait primitives."
+      }
+    ],
+    "takeaway": "Waiting should be a state the agent can be woken from, not a hole in its attention."
+  },
+  {
+    "slug": "web-tools",
+    "name": "Web Tools",
+    "oneLiner": "Built-in tools that fetch pages and run searches, with limits on what comes back.",
+    "plain": "Without a way to reach the web, an agent either guesses from training data or shells out to a fetch command and dumps raw page markup into the conversation. Built-in tools do better. A fetch tool retrieves a URL, converts the page into readable text, caps its size and times out cleanly. A search tool turns a question into results, through a provider that runs the search itself, or a backend the harness calls.",
+    "analogy": {
+      "title": "A researcher with a library card",
+      "body": "They bring back the pages you need, not the whole building."
+    },
+    "why": [
+      "Otherwise the agent dumps raw markup into context or guesses from stale training.",
+      "Live access is also a channel for data leaks and injected instructions."
+    ],
+    "how": [
+      {
+        "title": "Ask",
+        "body": "The model supplies a URL or a query."
+      },
+      {
+        "title": "Fetch or search",
+        "body": "The harness retrieves and converts the result."
+      },
+      {
+        "title": "Trim",
+        "body": "Size, time and format limits keep the context usable."
+      }
+    ],
+    "harnesses": {
+      "opencode": "It converts pages to markdown with size and time caps, and searches through external services, gated to its own provider or flags.",
+      "codex": "It prefers the provider's hosted search, with an access mode defaulting to a cached index, or a client-run extension, never both."
+    },
+    "gotchas": [
+      {
+        "title": "Bot detection",
+        "body": "Sites block non-browser clients, so a fetch can fail and need an honest user-agent retry."
+      }
+    ],
+    "takeaway": "Bring back the answer, not the whole internet."
+  }
+]

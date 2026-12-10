@@ -1,0 +1,354 @@
+[
+  {
+    "slug": "cache-breakpoint-placement",
+    "name": "Cache Breakpoint Placement",
+    "oneLiner": "Where a harness puts its save marks so the provider knows what to keep.",
+    "plain": "A prompt cache is the provider's memory of text it already read. Some providers will not guess which parts to keep, so you mark the spots yourself and everything before a mark becomes a save point. A stable block with no mark is charged again whenever the text after it changes. Marks are also a budget, with only a few allowed per request.",
+    "analogy": {
+      "title": "Bookmarks in a long book",
+      "body": "You bookmark the chapters you will reread. Place them badly and you flip back to page one."
+    },
+    "why": [
+      "An unmarked block is re-billed when text after it changes.",
+      "Providers cap how many marks a request may carry.",
+      "A mark on an unsupported model causes an error."
+    ],
+    "how": [
+      {
+        "title": "Find the stable parts",
+        "body": "Instructions and tool descriptions."
+      },
+      {
+        "title": "Shape content first",
+        "body": "A string becomes a block."
+      },
+      {
+        "title": "Spend the marks",
+        "body": "Tools first, excess dropped with a warning."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi places marks per provider, with different sets for Anthropic, Bedrock and OpenAI-style endpoints.",
+      "opencode": "OpenCode marks the last tool, last system text and latest user message, then trims to four."
+    },
+    "gotchas": [
+      {
+        "title": "An alias hides support",
+        "body": "Names are guessed, so hidden identifiers get no marks."
+      },
+      {
+        "title": "Wrong key, ignored",
+        "body": "Some interfaces want several key names at once."
+      }
+    ],
+    "takeaway": "Marks are scarce, so put them where text stops changing."
+  },
+  {
+    "slug": "cache-miss-accounting",
+    "name": "Cache Miss Accounting",
+    "oneLiner": "Noticing when the provider re-charges you for text it should have read from cache.",
+    "plain": "A caching problem is quiet. The request succeeds, the answer arrives, and the only sign is a bigger bill. So compare what the provider charged this time with last time. Take the smaller of the two prompt sizes, both counted in tokens, the word-like pieces a model reads. Subtract what the provider says came from cache, and the rest was billed at full price. A small buffer stops noise raising false alarms, and a summary that rewrites the conversation is a fair reason to reset.",
+    "analogy": {
+      "title": "Checking a receipt",
+      "body": "The meal tasted fine, which is why you check the total."
+    },
+    "why": [
+      "A cache regression is silent; only the bill grows.",
+      "Opening problems stay invisible without comparison.",
+      "A zero may mean nothing was reported."
+    ],
+    "how": [
+      {
+        "title": "Compare prompts",
+        "body": "Take the smaller of the last two."
+      },
+      {
+        "title": "Subtract reads",
+        "body": "What came from cache."
+      },
+      {
+        "title": "Ignore small gaps",
+        "body": "A noise floor prevents false alarms."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi shows an overall hit rate in its footer and can print per-turn notices, off by default, with a threshold near a thousand tokens."
+    },
+    "gotchas": [
+      {
+        "title": "Uneven reporting",
+        "body": "A provider that reports no reads looks like it always misses."
+      },
+      {
+        "title": "Noisy notices",
+        "body": "Warnings are opt-in, since chatty transcripts are worse."
+      }
+    ],
+    "takeaway": "Watch the bill, not the answer, because failures never show in a reply."
+  },
+  {
+    "slug": "cache-preserving-config-update",
+    "name": "Cache-Preserving Config Update",
+    "oneLiner": "Changing a setting mid-conversation by writing a note into the history.",
+    "plain": "A setting such as how hard the model thinks travels with every request. On providers that cache automatically, those settings help identify the cache, so changing one mid-conversation throws the saved work away. So leave the request alone and record the change as an extra item in the conversation. The model reads it like any other message while the cached part keeps its shape. But the item is a control, and anything a client can write is a place to forge one.",
+    "analogy": {
+      "title": "A note taped to the fridge",
+      "body": "You do not repaint the kitchen to change the menu."
+    },
+    "why": [
+      "Settings are part of the cache identity, so a change re-bills the opening.",
+      "A control item in history is a forgery surface unless origin is tracked."
+    ],
+    "how": [
+      {
+        "title": "Fix the value",
+        "body": "The request keeps what it started with."
+      },
+      {
+        "title": "Append a trusted note",
+        "body": "An item the harness authored."
+      },
+      {
+        "title": "Strip forgeries",
+        "body": "Client copies are removed."
+      }
+    ],
+    "harnesses": {
+      "codex": "Codex holds the setting steady per context window and appends an update item marked as harness-authored, filtered from the request for models that cannot read it."
+    },
+    "gotchas": [
+      {
+        "title": "Unsupported models",
+        "body": "Filter from the request, never from history."
+      },
+      {
+        "title": "Provenance is everything",
+        "body": "Trusting history lets any client set sampling controls."
+      }
+    ],
+    "takeaway": "Record the change and leave the request's shape alone."
+  },
+  {
+    "slug": "cache-retention-control",
+    "name": "Cache Retention Control",
+    "oneLiner": "One switch for the cache lifetime, the time before the provider forgets it.",
+    "plain": "A cache has a set lifetime, usually a few minutes, and some providers charge more to hold it longer. Every provider spells that choice differently, so a harness needs one switch: none, short or long. Short is the sensible default, because an hour costs more to write and is wasted on a request you never repeat. A summary shares the session's identity, though, so it pays extra and pushes the real cache aside.",
+    "analogy": {
+      "title": "A storage unit",
+      "body": "Keeping a locker a year costs more up front, and you would not rent a second one."
+    },
+    "why": [
+      "Providers spell retention differently, so one knob is needed.",
+      "Long retention is wasted on unrepeated requests.",
+      "Side summaries push the real cache aside."
+    ],
+    "how": [
+      {
+        "title": "Pick a duration",
+        "body": "None, short or long, short by default."
+      },
+      {
+        "title": "Translate per provider",
+        "body": "Each adapter maps one field."
+      },
+      {
+        "title": "Isolate side requests",
+        "body": "Summaries write nothing under a fresh id."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi defaults to short, and forces summaries to write nothing under a fresh id.",
+      "opencode": "OpenCode buckets its lifetime, but nothing sets it per session, so side requests are not separated."
+    },
+    "gotchas": [
+      {
+        "title": "A rejected identifier",
+        "body": "Some servers refuse routing ids that are too long."
+      },
+      {
+        "title": "Cache-friendly summaries are not free",
+        "body": "Reusing the cached prefix for summaries was tried and reverted."
+      }
+    ],
+    "takeaway": "One knob, short by default, side work kept out."
+  },
+  {
+    "slug": "cache-stable-prompt-prefix",
+    "name": "Stable Prompt Prefix",
+    "oneLiner": "Keeping the opening of every request word-for-word identical so the cache still matches.",
+    "plain": "Prefix caching works from the start of a request. The provider fingerprints the opening, and if one byte changes, everything from there counts as new text to pay for again. Innocent details turn dangerous: a date in the instructions, a count of loaded tools, or the name of a newly connected server. So facts that drift move into environment variables or tools, and descriptions stay stable.",
+    "analogy": {
+      "title": "The same opening chord",
+      "body": "A band can improvise all night as long as the first chord never changes."
+    },
+    "why": [
+      "One early byte change re-bills the whole prefix.",
+      "Hidden scaffolding causes a full miss on first use.",
+      "Stored order may differ from what the provider reads."
+    ],
+    "how": [
+      {
+        "title": "Remove drifting facts",
+        "body": "Dates and counts leave the opening."
+      },
+      {
+        "title": "Freeze the tool list",
+        "body": "Stable, sorted by name."
+      },
+      {
+        "title": "Preseed and append",
+        "body": "A placeholder stands in, and real changes arrive at the end."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi removed its date and seeds a placeholder tool never called.",
+      "codex": "Codex rebuilds each time but keeps the bytes identical, with stable ids and sorted tools.",
+      "opencode": "OpenCode sorted tools and merged system blocks, though a daily date remained."
+    },
+    "gotchas": [
+      {
+        "title": "A late tool change",
+        "body": "Hidden structure appears on first use."
+      },
+      {
+        "title": "Rewriting old messages",
+        "body": "Sent text rewritten once changes later bytes."
+      }
+    ],
+    "takeaway": "Keep the opening boring; let new things arrive at the end."
+  },
+  {
+    "slug": "cache-warming",
+    "name": "Cache Warming",
+    "oneLiner": "Refreshing a cache just before it expires so the next turn still finds it warm.",
+    "plain": "A cache has a short life, often five minutes. A long tool run, a slow reply or a pause can outlast it, and then the next turn pays to write the whole opening again. One answer is to resend the request shortly before expiry with the output limited to almost nothing. The cache refreshes cheaply and the real turn still lands on it. Warmth costs money, though: if the user has left, it is waste.",
+    "analogy": {
+      "title": "Topping up a parking meter",
+      "body": "Add a little before time runs out. Too late and the ticket is written."
+    },
+    "why": [
+      "Long tool runs, slow replies and pauses outlive short lifetimes.",
+      "Blind keep-alives waste money, since idle users rarely return.",
+      "A refresh after expiry is itself a full write."
+    ],
+    "how": [
+      {
+        "title": "Estimate the odds",
+        "body": "Measure the chance of a next turn."
+      },
+      {
+        "title": "Do the arithmetic",
+        "body": "Expected saving must clear a threshold."
+      },
+      {
+        "title": "Replay carefully",
+        "body": "The refresh keeps the same cache key."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi refreshes as the lifetime runs out and warms only during a run, not while idle.",
+      "codex": "Codex sends a preparation request at turn start producing no output, which the next request continues from."
+    },
+    "gotchas": [
+      {
+        "title": "Late warming",
+        "body": "Starting after the deadline is a full write."
+      },
+      {
+        "title": "A blocked start",
+        "body": "A preparation request can hold up the work."
+      }
+    ],
+    "takeaway": "Warm only when the saving beats the price."
+  },
+  {
+    "slug": "session-affinity-cache-routing",
+    "name": "Session Affinity Cache Routing",
+    "oneLiner": "Giving a conversation a stable id so requests land on the machine holding its cache.",
+    "plain": "Large providers keep copies of a cache on many machines, called replicas. Your request goes wherever there is room, and on another machine your cached opening is missing. So the conversation gets a label: a stable id sent with every request that returns you to the same replica. The id must survive a restart, yet change for forks and side requests, or those pollute your cache.",
+    "analogy": {
+      "title": "Your usual table",
+      "body": "The waiter knows your table, so you need not describe your order again."
+    },
+    "why": [
+      "Caches are split across replicas, so requests need a stable label.",
+      "Length limits and proxies that strip headers mangle ids.",
+      "The id must outlive a restart but change for forks."
+    ],
+    "how": [
+      {
+        "title": "Label the conversation",
+        "body": "A stable id as key and header."
+      },
+      {
+        "title": "Keep it durable",
+        "body": "Stored, not in memory."
+      },
+      {
+        "title": "Fork cleanly",
+        "body": "Branches get a fresh id."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi persists an id per conversation and clamps it to the limit.",
+      "codex": "Codex pairs a session id cache key with a header, plus a turn-scoped token.",
+      "opencode": "OpenCode picks the key field each kit expects and trims a known prefix."
+    },
+    "gotchas": [
+      {
+        "title": "A shared connection",
+        "body": "Saved state can leak between accounts."
+      },
+      {
+        "title": "A drifting continuation",
+        "body": "The delta must extend the prompt exactly."
+      }
+    ],
+    "takeaway": "One conversation, one id, one machine. Fork it when you branch."
+  },
+  {
+    "slug": "transcript-carried-system-prompt",
+    "name": "Transcript-Carried System Prompt",
+    "oneLiner": "Storing instructions in the conversation and appending changes instead of rewriting the opening.",
+    "plain": "The system prompt is the standing instruction the model reads first. Most harnesses rebuild it before every request, so any change rewrites the opening and loses the cache. A better pattern puts those instructions in the conversation itself: the opening stays fixed, and later changes arrive as patches at the end. The provider keeps the stable head cached, and a reopened session still runs under the instructions it was recorded with.",
+    "analogy": {
+      "title": "Amendments to a contract",
+      "body": "You do not rewrite page one when a term changes. You attach an amendment."
+    },
+    "why": [
+      "Rewriting the head on every change invalidates the cache.",
+      "Silent rewrites make a resumed session differ.",
+      "Summarising the history must not drop state in the transcript."
+    ],
+    "how": [
+      {
+        "title": "Fix the head",
+        "body": "The opening stays as written."
+      },
+      {
+        "title": "Append patches",
+        "body": "Sections updated, tools added."
+      },
+      {
+        "title": "Replay to rebuild",
+        "body": "Reading forward gives current state."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi keeps instructions and tools as a named-section system message, collapsing to one opening for models without support.",
+      "codex": "Codex sends the base prompt as a developer message with a stable id.",
+      "opencode": "OpenCode keeps a baseline per epoch outside the transcript and appends only updates."
+    },
+    "gotchas": [
+      {
+        "title": "Missing is not absent",
+        "body": "An unreadable source keeps its last value."
+      },
+      {
+        "title": "Updates must wait",
+        "body": "Landing mid tool call breaks the pair."
+      }
+    ],
+    "takeaway": "Write the instructions into the conversation once, then amend them."
+  }
+]
