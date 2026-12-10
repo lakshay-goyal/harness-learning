@@ -1,0 +1,1809 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Agent Memory Atlas</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Interactive, isometric explainer of how AI agents and coding harnesses (pi, opencode, codex) handle memory, with mem0, supermemory and 2023-2026 research.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Layout: one 1180px column of "floors"; every section is a lab bench with an isometric instrument on one side and the reading on the other. */
+:root {
+  color-scheme: light;
+  --bg: #edf0f4;
+  --surface: #ffffff;
+  --surface-2: #f5f7fa;
+  --ink: #131821;
+  --muted: #566070;
+  --line: #d4dae3;
+  --harness: #d1242f;   /* vault rule: red = a harness */
+  --concept: #0969da;   /* vault rule: blue = a concept */
+  --l-ctx: #2f6fe0;     /* context window */
+  --l-kv: #0f8b8d;      /* prompt / KV cache */
+  --l-ses: #c27c0e;     /* session log */
+  --l-ins: #8250df;     /* instruction files & skills */
+  --l-lt: #1f883d;      /* long-term store */
+  --l-wt: #b3407e;      /* model weights */
+  --ok: #1f883d;
+  --warn: #9a6700;
+  --bad: #cf222e;
+  --shadow: 0 1px 2px rgba(19,24,33,.05), 0 6px 24px rgba(19,24,33,.06);
+  --f-display: "Bricolage Grotesque", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0e1219; --surface: #161b24; --surface-2: #1c2230; --ink: #e7ebf0; --muted: #98a3b3; --line: #2a3241;
+    --harness: #f47067; --concept: #58a6ff;
+    --l-ctx: #5b93ff; --l-kv: #33b8b0; --l-ses: #e0a83a; --l-ins: #a98bff; --l-lt: #4fc76a; --l-wt: #f07ab8;
+    --ok: #4fc76a; --warn: #e0b341; --bad: #ff7b72; --shadow: none;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0e1219; --surface: #161b24; --surface-2: #1c2230; --ink: #e7ebf0; --muted: #98a3b3; --line: #2a3241;
+  --harness: #f47067; --concept: #58a6ff;
+  --l-ctx: #5b93ff; --l-kv: #33b8b0; --l-ses: #e0a83a; --l-ins: #a98bff; --l-lt: #4fc76a; --l-wt: #f07ab8;
+  --ok: #4fc76a; --warn: #e0b341; --bad: #ff7b72; --shadow: none;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { animation: none !important; transition: none !important; } }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 16px/1.6 var(--f-body); -webkit-font-smoothing: antialiased;
+}
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--surface); }
+a { color: var(--concept); text-underline-offset: 2px; text-decoration-thickness: 1px; }
+code, .mono { font-family: var(--f-mono); font-size: .86em; }
+code { background: var(--surface-2); border: 1px solid var(--line); border-radius: 4px; padding: .05em .35em; overflow-wrap: anywhere; }
+h1, h2, h3, h4 { font-family: var(--f-display); line-height: 1.12; text-wrap: balance; margin: 0; letter-spacing: -0.01em; }
+h2 { font-size: clamp(1.7rem, 3.4vw, 2.5rem); font-weight: 800; }
+h3 { font-size: 1.25rem; font-weight: 700; }
+h4 { font-size: 1.02rem; font-weight: 700; }
+p { margin: 0; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--concept); outline-offset: 2px; border-radius: 4px; }
+
+.wrap { max-width: 1180px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+
+/* top bar */
+.topbar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; background: color-mix(in oklab, var(--surface) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+.topbar .wrap { display: flex; align-items: center; gap: 18px; padding-block: 10px; }
+.brand { font-family: var(--f-display); font-weight: 800; font-size: 1.05rem; white-space: nowrap; display: flex; align-items: center; gap: 8px; }
+.brand svg { width: 22px; height: 22px; }
+.toc { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; flex: 1; min-width: 0; }
+.toc::-webkit-scrollbar { display: none; }
+.toc a { color: var(--muted); text-decoration: none; font-size: .84rem; padding: 5px 10px; border-radius: 999px; white-space: nowrap; }
+.toc a:hover, .toc a.on { color: var(--ink); background: var(--surface-2); }
+.theme-btn { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 4px 10px; font-size: .8rem; cursor: pointer; white-space: nowrap; }
+
+/* sections */
+section.floor { padding-block: 64px 24px; scroll-margin-top: 60px; }
+.eyebrow { font-family: var(--f-mono); font-size: .74rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
+.eyebrow b { color: var(--ink); font-weight: 500; }
+.lead { font-size: 1.08rem; color: var(--muted); max-width: 68ch; margin-top: 12px; }
+.sec-head { margin-bottom: 28px; }
+.grid-2 { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+.grid-2 > * { min-width: 0; }
+@media (max-width: 880px) { .grid-2 { grid-template-columns: minmax(0, 1fr); } }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 20px; min-width: 0; }
+.stage { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 12px; min-width: 0; overflow: hidden; position: relative; }
+.stage svg { display: block; width: 100%; height: auto; }
+.muted { color: var(--muted); }
+.small { font-size: .86rem; }
+.tiny { font-size: .76rem; }
+.stack { display: flex; flex-direction: column; gap: 12px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+/* chips */
+.chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 3px 10px; font-size: .8rem; cursor: pointer; transition: background .15s, border-color .15s; }
+.chip:hover { border-color: var(--muted); }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.dot { width: 9px; height: 9px; border-radius: 3px; display: inline-block; flex: none; }
+.tag { display: inline-block; font-family: var(--f-mono); font-size: .7rem; padding: 1px 7px; border-radius: 4px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.tag.h { color: var(--harness); border-color: color-mix(in oklab, var(--harness) 40%, var(--line)); }
+.tag.c { color: var(--concept); border-color: color-mix(in oklab, var(--concept) 40%, var(--line)); }
+.tag.ok { color: var(--ok); } .tag.warn { color: var(--warn); } .tag.bad { color: var(--bad); }
+.hn { color: var(--harness); font-weight: 600; }
+.cn { color: var(--concept); font-weight: 600; }
+.ev { font-family: var(--f-mono); font-size: .72rem; color: var(--muted); overflow-wrap: anywhere; }
+.ev a { color: inherit; }
+
+/* isometric faces: color comes from --c set on the group, so both themes work */
+.iso .t { fill: color-mix(in oklab, var(--c) 72%, white); }
+.iso .l { fill: var(--c); }
+.iso .r { fill: color-mix(in oklab, var(--c) 70%, black); }
+.iso polygon { stroke: color-mix(in oklab, var(--c) 55%, black); stroke-width: .6; stroke-linejoin: round; }
+.iso.ghost polygon { fill: transparent; stroke: var(--muted); stroke-dasharray: 3 3; opacity: .7; }
+.iso.dim { opacity: .28; }
+.iso.half .t, .iso.half .l, .iso.half .r { fill-opacity: .45; }
+.iso.half polygon { stroke-dasharray: 4 2; }
+.hit { cursor: pointer; }
+.hit:hover .t { fill: color-mix(in oklab, var(--c) 50%, white); }
+.svg-label { font-family: var(--f-body); font-size: 12px; fill: var(--ink); }
+.svg-label.b { font-weight: 600; }
+.svg-label.m { fill: var(--muted); font-size: 11px; }
+.svg-mono { font-family: var(--f-mono); font-size: 10px; fill: var(--muted); }
+.lift { transition: transform .25s cubic-bezier(.2,.8,.2,1); }
+
+/* hero */
+.hero { padding-block: 44px 8px; }
+.hero h1 { font-size: clamp(2.3rem, 6vw, 4.4rem); font-weight: 800; letter-spacing: -0.03em; max-width: 14ch; }
+.hero h1 em { font-style: normal; color: var(--concept); }
+.hero .lead { font-size: 1.15rem; }
+.hero-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 32px; align-items: center; margin-top: 8px; }
+.hero-grid > * { min-width: 0; }
+@media (max-width: 880px) { .hero-grid { grid-template-columns: minmax(0, 1fr); } }
+.layer-card h3 { display: flex; align-items: center; gap: 10px; }
+.kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; font-size: .9rem; margin-top: 12px; }
+.kv dt { color: var(--muted); font-family: var(--f-mono); font-size: .74rem; letter-spacing: .06em; text-transform: uppercase; padding-top: 3px; }
+.kv dd { margin: 0; min-width: 0; }
+.hrow { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 10px; padding: 8px 0; border-top: 1px dashed var(--line); font-size: .9rem; }
+.hrow:first-child { border-top: 0; }
+.hrow > * { min-width: 0; }
+
+/* types cards */
+.types { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 980px) { .types { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .types { grid-template-columns: minmax(0, 1fr); } }
+.type { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.type svg { width: 100%; height: 92px; }
+.type .ex { font-size: .84rem; color: var(--muted); border-top: 1px dashed var(--line); padding-top: 8px; margin-top: auto; }
+.trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+@media (max-width: 820px) { .trio { grid-template-columns: minmax(0, 1fr); } }
+.toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 3px; background: var(--surface-2); gap: 2px; flex-wrap: wrap; }
+.toggle button { border: 0; background: transparent; padding: 5px 12px; border-radius: 999px; cursor: pointer; font-size: .84rem; color: var(--muted); }
+.toggle button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+
+/* simulator */
+.controls { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin-bottom: 12px; }
+.ctl-label { font-family: var(--f-mono); font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.btn { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 7px 12px; cursor: pointer; font-size: .86rem; display: inline-flex; gap: 6px; align-items: center; }
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.meter { margin-top: 10px; }
+.meter-bar { position: relative; height: 14px; border-radius: 7px; background: var(--surface-2); border: 1px solid var(--line); overflow: hidden; }
+.meter-fill { position: absolute; inset: 0 auto 0 0; background: var(--l-ctx); transition: width .35s; }
+.meter-fill.prefix { background: var(--l-ins); }
+.meter-th { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--bad); }
+.meter-nums { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-family: var(--f-mono); font-size: .74rem; color: var(--muted); margin-top: 6px; font-variant-numeric: tabular-nums; }
+.log { max-height: 330px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; font-size: .86rem; }
+.log .ent { border-left: 3px solid var(--line); padding: 4px 0 4px 10px; }
+.log .ent.compact { border-color: var(--l-lt); }
+.log .ent.trunc { border-color: var(--l-ses); }
+.log .ent.cache { border-color: var(--l-kv); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .78rem; color: var(--muted); margin-top: 8px; }
+.legend span { display: inline-flex; gap: 6px; align-items: center; }
+.rules { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+@media (max-width: 820px) { .rules { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.rule { background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-width: 0; }
+.rule .k { font-family: var(--f-mono); font-size: .68rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.rule .v { font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+/* tables */
+.tbl-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: .86rem; min-width: 720px; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--f-mono); font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: var(--surface-2); position: sticky; top: 0; }
+tbody tr:hover td { background: var(--surface-2); }
+tbody tr:last-child td { border-bottom: 0; }
+td.mech { font-weight: 600; white-space: nowrap; }
+td.mech .dot { margin-right: 6px; }
+tr[hidden] { display: none; }
+
+/* accordions */
+details.acc { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 0; }
+details.acc + details.acc { margin-top: 8px; }
+details.acc summary { cursor: pointer; padding: 12px 16px; font-weight: 600; list-style: none; display: flex; gap: 10px; align-items: baseline; }
+details.acc summary::-webkit-details-marker { display: none; }
+details.acc summary::before { content: "+"; font-family: var(--f-mono); color: var(--muted); width: 1ch; }
+details.acc[open] summary::before { content: "−"; }
+details.acc .body { padding: 0 16px 14px 40px; font-size: .92rem; color: var(--ink); }
+
+/* pipeline stepper */
+.steps { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.steps button { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 5px 10px; cursor: pointer; font-size: .8rem; }
+.steps button[aria-current="true"] { border-color: var(--ink); background: var(--ink); color: var(--bg); }
+.step-body { margin-top: 12px; min-height: 120px; }
+.packet { animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 0%,100% { opacity: 1 } 50% { opacity: .35 } }
+
+/* playground */
+.chat { display: flex; flex-direction: column; gap: 8px; }
+.bubble { padding: 9px 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); font-size: .9rem; max-width: 92%; }
+.bubble.user { align-self: flex-end; background: color-mix(in oklab, var(--concept) 12%, var(--surface)); }
+.ops { display: flex; flex-direction: column; gap: 6px; }
+.op { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 10px; align-items: baseline; font-size: .86rem; padding: 6px 10px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--line); animation: rise .35s ease-out; }
+.op b { font-family: var(--f-mono); font-size: .74rem; letter-spacing: .06em; }
+.op.ADD b { color: var(--ok); } .op.UPDATE b { color: var(--warn); } .op.DELETE b { color: var(--bad); } .op.NOOP b { color: var(--muted); }
+@keyframes rise { from { transform: translateY(6px); opacity: .2 } to { transform: none; opacity: 1 } }
+.mem-list { display: flex; flex-direction: column; gap: 6px; }
+.mem { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 8px; align-items: baseline; font-size: .88rem; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.mem .id { font-family: var(--f-mono); font-size: .72rem; color: var(--muted); }
+.mem.gone { text-decoration: line-through; color: var(--muted); background: transparent; }
+.mem.new { border-color: var(--ok); }
+.mem.chg { border-color: var(--warn); }
+
+/* city + timeline */
+.city-card { min-height: 220px; }
+.filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.tl { overflow-x: auto; padding-bottom: 8px; }
+.tl-track { display: flex; gap: 0; min-width: max-content; position: relative; padding-top: 18px; }
+.tl-track::before { content: ""; position: absolute; left: 0; right: 0; top: 33px; height: 2px; background: var(--line); }
+.tl-item { width: 128px; flex: none; padding: 0 8px; cursor: pointer; position: relative; background: none; border: 0; text-align: left; }
+.tl-item .pip { width: 14px; height: 14px; border-radius: 4px; transform: rotate(45deg); border: 2px solid var(--surface); margin: 8px 0 10px 2px; box-shadow: 0 0 0 1px var(--line); }
+.tl-item .d { font-family: var(--f-mono); font-size: .7rem; color: var(--muted); display: block; }
+.tl-item .n { font-size: .82rem; font-weight: 600; line-height: 1.25; display: block; }
+.tl-item[aria-pressed="true"] .n { color: var(--concept); }
+.tl-item[hidden] { display: none; }
+
+.cards-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 900px) { .cards-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .cards-3 { grid-template-columns: minmax(0, 1fr); } }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.card .meta { margin-top: auto; }
+.callout { border: 1px solid color-mix(in oklab, var(--warn) 45%, var(--line)); background: color-mix(in oklab, var(--warn) 8%, var(--surface)); border-radius: 12px; padding: 14px 16px; font-size: .92rem; }
+.callout.blue { border-color: color-mix(in oklab, var(--concept) 40%, var(--line)); background: color-mix(in oklab, var(--concept) 7%, var(--surface)); }
+ul.clean { margin: 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: 6px; }
+.glossary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 28px; }
+@media (max-width: 720px) { .glossary { grid-template-columns: minmax(0, 1fr); } }
+.glossary div { padding: 8px 0; border-bottom: 1px dashed var(--line); font-size: .9rem; }
+.glossary b { font-family: var(--f-display); }
+footer { padding-block: 40px 60px; color: var(--muted); font-size: .84rem; }
+.bigq { font-family: var(--f-display); font-size: 1.3rem; font-weight: 700; }
+:root { --ch-a: #0969da; --ch-b: #1f883d; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --ch-a: #4790f5; --ch-b: #3bb25a; } }
+:root[data-theme="dark"] { --ch-a: #4790f5; --ch-b: #3bb25a; }
+.iso.drop { animation: drop .45s cubic-bezier(.2,.8,.2,1); }
+@keyframes drop { from { transform: translateY(-22px); opacity: 0 } to { transform: none; opacity: 1 } }
+.iso.squash { animation: squash .5s ease-in forwards; }
+@keyframes squash { to { transform: translateY(10px); opacity: 0 } }
+.log .ent.bad { border-color: var(--bad); }
+.num { font-family: var(--f-display); font-weight: 800; font-size: 2rem; line-height: 1; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="wrap">
+    <div class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="12,2 22,7 12,12 2,7" fill="var(--l-ctx)"/><polygon points="2,7 12,12 12,22 2,17" fill="var(--l-ins)"/><polygon points="22,7 12,12 12,22 22,17" fill="var(--l-lt)"/></svg>Agent Memory Atlas</div>
+    <nav class="toc" id="toc" aria-label="Sections">
+      <a href="#tower">Tower</a>
+      <a href="#types">Memory 101</a>
+      <a href="#window">Context window</a>
+      <a href="#harnesses">Harnesses</a>
+      <a href="#codexmem">Codex memories</a>
+      <a href="#mem0">mem0</a>
+      <a href="#supermemory">supermemory</a>
+      <a href="#landscape">Landscape</a>
+      <a href="#timeline">Timeline</a>
+      <a href="#bench">Benchmarks</a>
+      <a href="#frontier">Open problems</a>
+      <a href="#glossary">Glossary</a>
+    </nav>
+    <button class="theme-btn" id="themeBtn" type="button" aria-label="Switch color theme">Theme: auto</button>
+  </div>
+</header>
+
+<main>
+<!-- ============ HERO / TOWER ============ -->
+<section class="hero floor" id="tower">
+  <div class="wrap">
+    <div class="eyebrow"><b>pi · opencode · codex</b> · mem0 · supermemory · research to Nov 2026</div>
+    <div class="hero-grid">
+      <div class="stack" style="gap:18px">
+        <h1>An LLM forgets everything. <em>Memory</em> is what the harness builds around it.</h1>
+        <p class="lead">The model itself is stateless: each request starts from zero. Everything that feels like "memory" is something the harness stores, trims, caches, or re-injects into the prompt. This tower shows the six places that memory can live. Lifetime grows as you go down. Click a floor.</p>
+        <div class="panel layer-card" id="layerCard" aria-live="polite"></div>
+      </div>
+      <div class="stage" style="padding:6px">
+        <svg id="towerSvg" viewBox="0 0 590 520" role="img" aria-label="Isometric tower of six memory layers"></svg>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ MEMORY 101 ============ -->
+<section class="floor" id="types">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="eyebrow">01 · <b>vocabulary</b></div>
+      <h2>Four kinds of memory, borrowed from psychology</h2>
+      <p class="lead">Researchers describe agent memory with the CoALA split (<a href="https://arxiv.org/abs/2309.02427" target="_blank" rel="noopener">Sumers et al., 2023</a>). Every system on this page is some mix of these four.</p>
+    </div>
+    <div class="types" id="typeCards"></div>
+
+    <div class="trio">
+      <div class="panel stack">
+        <h3>Where the bits physically live</h3>
+        <div class="toggle" role="group" aria-label="Storage location" id="whereToggle">
+          <button type="button" data-k="param" aria-pressed="true">In the weights</button>
+          <button type="button" data-k="ext" aria-pressed="false">Outside the model</button>
+          <button type="button" data-k="kv" aria-pressed="false">In the KV cache</button>
+        </div>
+        <p class="small" id="whereText"></p>
+      </div>
+      <div class="panel stack">
+        <h3>When memory gets written</h3>
+        <div class="toggle" role="group" aria-label="Write timing" id="whenToggle">
+          <button type="button" data-k="hot" aria-pressed="true">Hot path</button>
+          <button type="button" data-k="bg" aria-pressed="false">Background ("dreaming")</button>
+        </div>
+        <p class="small" id="whenText"></p>
+      </div>
+      <div class="panel stack">
+        <h3>The one rule behind all of it</h3>
+        <p class="small">A model only "remembers" what is inside the tokens of the current request. Long-term memory is therefore a <b>retrieval problem</b> (what to put back in) and a <b>writing problem</b> (what to save, merge, or forget). Short-term memory is a <b>budget problem</b> (what to drop when the window fills).</p>
+        <p class="small muted">Anthropic calls the window a finite "attention budget": the goal is the smallest set of high-signal tokens (<a href="https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents" target="_blank" rel="noopener">Effective context engineering, Sep 2025</a>).</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ CONTEXT WINDOW SIMULATOR ============ -->
+<section class="floor" id="window">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="eyebrow">02 · <b>working memory</b> · from the vault</div>
+      <h2>Watch a context window fill up and get compacted</h2>
+      <p class="lead">This is where coding harnesses spend most of their memory engineering. Pick a harness, add turns, and watch its real rules fire: tool-output caps, the compaction trigger, and what survives the cut. Numbers come from the vault notes on pi, opencode and codex. Message sizes are simulated.</p>
+    </div>
+    <div class="panel">
+      <div class="controls">
+        <span class="ctl-label">Harness</span>
+        <div class="toggle" role="group" aria-label="Harness" id="simHarness">
+          <button type="button" data-h="pi" aria-pressed="true">pi</button>
+          <button type="button" data-h="ocl" aria-pressed="false">opencode (legacy)</button>
+          <button type="button" data-h="oc2" aria-pressed="false">opencode v2</button>
+          <button type="button" data-h="codex" aria-pressed="false">codex</button>
+        </div>
+        <span class="ctl-label">Window</span>
+        <div class="toggle" role="group" aria-label="Context window size" id="simWin">
+          <button type="button" data-w="64000" aria-pressed="true">64k (demo)</button>
+          <button type="button" data-w="200000" aria-pressed="false">200k</button>
+          <button type="button" data-w="272000" aria-pressed="false">272k</button>
+          <button type="button" data-w="1000000" aria-pressed="false">1M</button>
+        </div>
+      </div>
+      <div class="rules" id="simRules"></div>
+      <div class="grid-2" style="margin-top:16px">
+        <div>
+          <div class="stage" style="padding:4px"><svg id="simSvg" viewBox="0 0 640 400" role="img" aria-label="Isometric context window tray"></svg></div>
+          <div class="meter">
+            <div class="meter-bar"><div class="meter-fill" id="mFill"></div><div class="meter-fill prefix" id="mPrefix"></div><div class="meter-th" id="mTh"></div></div>
+            <div class="meter-nums"><span id="mUsed"></span><span id="mThTxt"></span><span id="mWin"></span></div>
+          </div>
+          <div class="legend" id="simLegend"></div>
+        </div>
+        <div class="stack">
+          <div class="row">
+            <button class="btn" type="button" id="bUser">+ User asks</button>
+            <button class="btn" type="button" id="bTool">+ Tool call (big output)</button>
+            <button class="btn primary" type="button" id="bAuto">Run 10 turns</button>
+            <button class="btn" type="button" id="bReset">Reset</button>
+          </div>
+          <div class="panel" style="padding:14px; box-shadow:none">
+            <h4 style="margin-bottom:8px">What the harness just did</h4>
+            <div class="log" id="simLog" aria-live="polite"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="callout blue" style="margin-top:14px">
+      <b>Why compaction is hard.</b> The summary is written by the model itself, from a transcript that may be too big for the model. Get the cut wrong and you split a tool call from its result (pi forbids cutting at a <code>toolResult</code>). Summarize twice and you can lose what the first pass kept (pi fix <code>eeace7971</code>). Present the summary as a chat message and the model may answer it instead of using it (codex added a third-person prefix, <code>0b28e72b66</code>).
+    </div>
+  </div>
+</section>
+
+<!-- ============ HARNESSES ============ -->
+<section class="floor" id="harnesses">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="eyebrow">03 · <b>three harnesses, six floors</b> · from the vault</div>
+      <h2>Same tower, different buildings</h2>
+      <p class="lead">Each harness builds the floors it cares about. Solid floors are fully built. Hatched floors exist but are off by default or only a convention. Dashed outlines are absent. Weights belong to the model provider, so no harness touches them. Click any floor.</p>
+    </div>
+    <div class="grid-2">
+      <div class="stage"><svg id="bldSvg" viewBox="0 0 640 460" role="img" aria-label="Three isometric buildings for pi, opencode and codex"></svg></div>
+      <div class="panel" id="bldCard" aria-live="polite"></div>
+    </div>
+
+    <h3 style="margin:34px 0 10px">Side by side</h3>
+    <div class="filters" id="tblFilter" role="group" aria-label="Filter comparison rows"></div>
+    <div class="tbl-wrap">
+      <table id="cmpTable">
+        <thead><tr><th>Mechanism</th><th><span class="hn">pi</span></th><th><span class="hn">opencode</span></th><th><span class="hn">codex</span></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p class="ev" style="margin-top:8px">Vault commits studied: pi b30a6dd77 · opencode ecc4916b5a · codex 622e9e3696. Every row is backed by an implementation note in Implementations/&lt;harness&gt;/.</p>
+
+    <h3 style="margin:34px 0 4px">Session stores: the shape of episodic memory</h3>
+    <p class="muted small" style="margin-bottom:12px">How each harness keeps the full history on disk, and how it rebuilds the prompt from it.</p>
+    <div class="cards-3" id="storeCards"></div>
+
+    <h3 style="margin:34px 0 4px">Eight lessons the harnesses paid for</h3>
+    <p class="muted small" style="margin-bottom:12px">Failure notes mined from git history. Each is a bug someone shipped and then fixed.</p>
+    <div id="lessons"></div>
+  </div>
+</section>
+
+<!-- ============ CODEX MEMORIES ============ -->
+<section class="floor" id="codexmem">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="eyebrow">04 · <b>long-term memory inside a harness</b> · codex only</div>
+      <h2>Codex memories: a two-phase "dreaming" pipeline</h2>
+      <p class="lead">Of the three harnesses, only <span class="hn">codex</span> remembers across sessions. It does not save memories while you work. A background job distils finished sessions into a folder of notes, and a short summary of that folder is injected into every new session. It is off by default (<code>codex-rs/features/src/lib.rs:1239-1242</code>).</p>
+    </div>
+    <div class="grid-2">
+      <div class="stage"><svg id="codexSvg" viewBox="0 0 640 360" role="img" aria-label="Codex memory pipeline"></svg></div>
+      <div class="panel">
+        <div class="steps" id="codexSteps" role="group" aria-label="Pipeline stages"></div>
+        <div class="step-body" id="codexStep" aria-live="polite"></div>
+      </div>
+    </div>
+    <div class="cards-3" style="margin-top:14px">
+      <div class="card"><h4>Failure: memory got noisy</h4><p class="small">Trivial sessions produced memories. Fixed by letting extraction return nothing: "No-op is allowed and preferred" (<code>ac66252f50</code>).</p></div>
+      <div class="card"><h4>Failure: one request became a rule</h4><p class="small">A one-off ask was saved as a permanent user preference. v2 prompt: "Write task history, not a user profile" (<code>74d3a5bf10</code>).</p></div>
+      <div class="card"><h4>Failure: stale facts sounded current</h4><p class="small">Old memories were presented as present-tense truth (<code>5f7c38baa9</code>). Every injected memory amplifies its own mistakes.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ MEM0 ============ -->
+<section class="floor" id="mem0">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="eyebrow">05 · <b>memory as a service</b> · mem0 paper + code</div>
+      <h2>mem0: pull facts out of chats, look them up later</h2>
+      <p class="lead">mem0 sits beside your agent. After each turn it extracts short standalone facts ("User is vegetarian") and stores them under a user, agent or run id. Before the agent answers, mem0 searches those facts and returns the few that matter. You resend a handful of facts instead of the whole history.</p>
+    </div>
+
+    <div class="callout" style="margin-bottom:16px"><b>The design changed after the paper.</b> The paper (<a href="https://arxiv.org/abs/2504.19413" target="_blank" rel="noopener">arXiv 2504.19413</a>, Apr 2025) edits memory at write time with ADD / UPDATE / DELETE / NOOP. In April 2026 (Python SDK v2.0.0), open-source mem0 switched to one LLM call that can only ADD, and moved conflict clean-up into a paid background "Dream" job. Graph memory was removed from open source in the same release (<code>docs/migration/oss-v2-to-v3.mdx:12-19, 332-345</code>). Toggle between the two.</div>
+
+    <div class="grid-2">
+      <div class="stage"><svg id="m0Svg" viewBox="0 0 640 380" role="img" aria-label="mem0 write pipeline"></svg></div>
+      <div class="panel stack">
+        <div class="toggle" role="group" aria-label="mem0 design version" id="m0Ver">
+          <button type="button" data-v="paper" aria-pressed="true">Paper / v1.0 (2025)</button>
+          <button type="button" data-v="v3" aria-pressed="false">Open source today (2026)</button>
+        </div>
+        <div class="steps" id="m0Steps" role="group" aria-label="Pipeline stages"></div>
+        <div class="step-body" id="m0Step" aria-live="polite"></div>
+      </div>
+    </div>
+
+    <h3 style="margin:34px 0 4px">Playground: feed it a conversation</h3>
+    <p class="muted small" style="margin-bottom:12px">Scripted example that follows mem0's decision rules. Send each message and watch what each design does to the memory store.</p>
+    <div class="grid-2">
+      <div class="panel stack">
+        <div class="row" style="justify-content:space-between">
+          <div class="toggle" role="group" aria-label="Playground mode" id="pgMode">
+            <button type="button" data-m="classic" aria-pressed="true">Classic (edit on write)</button>
+            <button type="button" data-m="add" aria-pressed="false">ADD-only (rank on read)</button>
+          </div>
+          <div class="row"><button class="btn primary" type="button" id="pgNext">Send next message</button><button class="btn" type="button" id="pgReset">Reset</button></div>
+        </div>
+        <div class="chat" id="pgChat"></div>
+        <h4>Operations</h4>
+        <div class="ops" id="pgOps"><p class="small muted">Press "Send next message".</p></div>
+      </div>
+      <div class="panel stack">
+        <h4>Memory store <span class="tag">user_id = asha</span></h4>
+        <div class="mem-list" id="pgStore"><p class="small muted">Empty.</p></div>
+        <div class="callout blue small" id="pgNote">Classic mode keeps one current fact per topic. ADD-only keeps every version and relies on search ranking (and, on the paid platform, background Dream) to prefer the newest.</div>
+      </div>
+    </div>
+
+    <div class="cards-3" style="margin-top:16px">
+      <div class="card">
+        <h4>The UUID → integer trick</h4>
+        <p class="small">LLMs mangle 36-character ids. Before the update call, mem0 swaps real ids for <code>0</code>, <code>1</code>, <code>2</code> and maps the answer back. An invented id can't hit a real memory.</p>
+        <svg viewBox="0 0 300 96" role="img" aria-label="UUID mapping diagram" style="width:100%;height:auto">
+          <g font-family="var(--f-mono)" font-size="10">
+            <text x="0" y="16" fill="var(--muted)">a1b2c3d4-9f0e-…</text><text x="0" y="46" fill="var(--muted)">77e0bd21-4c1a-…</text><text x="0" y="76" fill="var(--muted)">f03c9e88-0b2d-…</text>
+            <text x="230" y="16" fill="var(--ink)">"0"</text><text x="230" y="46" fill="var(--ink)">"1"</text><text x="230" y="76" fill="var(--ink)">"2"</text>
+          </g>
+          <g stroke="var(--l-lt)" stroke-width="1.5" fill="none"><path d="M118 12 H220"/><path d="M118 42 H220"/><path d="M118 72 H220"/></g>
+          <text x="150" y="92" font-size="9" fill="var(--muted)" font-family="var(--f-body)">what the LLM sees →</text>
+        </svg>
+        <p class="ev">[v1] mem0/memory/main.py:490-494</p>
+      </div>
+      <div class="card">
+        <h4>Where it stores things</h4>
+        <ul class="clean small">
+          <li><b>Vector store</b> for facts. 25 backends, Qdrant by default (<span class="ev">mem0/utils/factory.py:181-206</span>).</li>
+          <li><b>Entity collection</b> mapping each entity to the memories that mention it.</li>
+          <li><b>SQLite history</b> (<code>~/.mem0/history.db</code>): an audit log of every ADD/UPDATE/DELETE plus the recent message window.</li>
+          <li>Every call is scoped by <code>user_id</code>, <code>agent_id</code> or <code>run_id</code>.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h4>What a write costs</h4>
+        <p class="small">Classic vector path: <b>2 LLM calls</b> per <code>add()</code> (extract + decide). With graph memory on: <b>5</b>. Today's open source: <b>1</b> call plus spaCy entity extraction and embeddings.</p>
+        <p class="ev">[v1] main.py:434, 502 · graph_memory.py:200, 257, 340</p>
+      </div>
+    </div>
+
+    <h3 style="margin:34px 0 4px">How search ranks a memory today</h3>
+    <p class="muted small" style="margin-bottom:12px">Hybrid score from <code>mem0/utils/scoring.py:60-130</code>. A memory below the semantic threshold is dropped first. Keyword and entity signals can only re-rank, never add candidates. Move the sliders.</p>
+    <div class="grid-2">
+      <div class="panel stack" id="fuse">
+        <label class="small" for="fSem">Semantic similarity (embedding) <b id="fSemV"></b></label>
+        <input type="range" id="fSem" min="0" max="1" step="0.01" value="0.62">
+        <label class="small" for="fBm">BM25 keyword score, after sigmoid <b id="fBmV"></b></label>
+        <input type="range" id="fBm" min="0" max="1" step="0.01" value="0.4">
+        <label class="small" for="fEnt">Entity boost (max 0.5) <b id="fEntV"></b></label>
+        <input type="range" id="fEnt" min="0" max="0.5" step="0.01" value="0.2">
+        <label class="small" for="fTh">Threshold <b id="fThV"></b></label>
+        <input type="range" id="fTh" min="0" max="0.9" step="0.01" value="0.1">
+      </div>
+      <div class="panel stack">
+        <svg id="fuseSvg" viewBox="0 0 420 170" role="img" aria-label="Score fusion bars"></svg>
+        <p class="small" id="fuseTxt"></p>
+      </div>
+    </div>
+
+    <h3 style="margin:34px 0 4px">What the paper measured</h3>
+    <p class="muted small" style="margin-bottom:12px">LOCOMO, GPT-4o-mini, LLM-judge score J (paper Table 2). Each dot is one system: higher is more accurate, further left is faster at p95. Hover a dot.</p>
+    <div class="grid-2">
+      <div class="stage" style="padding:8px">
+        <div class="row" style="justify-content:flex-end;margin-bottom:4px"><div class="toggle" role="group" aria-label="Chart or table" id="m0View"><button type="button" data-v="chart" aria-pressed="true">Chart</button><button type="button" data-v="table" aria-pressed="false">Table</button></div></div>
+        <svg id="m0Chart" viewBox="0 0 560 330" role="img" aria-label="Accuracy versus p95 latency for memory systems on LOCOMO"></svg>
+        <div id="m0Table" hidden></div>
+        <div id="m0Tip" class="small" style="position:absolute;pointer-events:none;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:6px 9px;box-shadow:var(--shadow)" hidden></div>
+      </div>
+      <div class="stack">
+        <div class="callout"><b>Read these numbers with care.</b>
+          <ul class="clean small" style="margin-top:8px">
+            <li>Full context (send everything) scored highest: <b>72.9</b>. Memory wins on speed and tokens (1.4 s vs 17.1 s p95; ~1.8k vs 26k tokens), not accuracy.</li>
+            <li>Zep re-ran its own system and reported <b>75.14 ± 0.17</b>, citing setup errors in mem0's comparison (<a href="https://blog.getzep.com/lies-damn-lies-statistics-is-mem0-really-sota-in-agent-memory/" target="_blank" rel="noopener">Zep, May 2025</a>).</li>
+            <li>Letta's plain agent with file tools scored <b>74.0</b> (<a href="https://www.letta.com/blog/benchmarking-ai-agent-memory" target="_blank" rel="noopener">Letta, Aug 2025</a>).</li>
+            <li>mem0's 2026 claims (LoCoMo 92.5, LongMemEval 94.4) are measured on its paid platform, "which includes proprietary optimizations not available in the open-source SDK" (<span class="ev">README.md:55</span>).</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ SUPERMEMORY ============ -->
+<section class="floor" id="supermemory">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="eyebrow">06 · <b>memory as a service</b> · supermemory code + docs</div>
+      <h2>supermemory: a fact graph that keeps old versions</h2>
+      <p class="lead">You send it documents: chat turns, PDFs, URLs, Notion pages. It chunks and embeds them like normal RAG, and separately extracts small atomic memories into a graph. When a fact changes, the old version is marked out of date instead of deleted. A per-user profile of stable and recent facts can be loaded in one call.</p>
+    </div>
+    <div class="callout" style="margin-bottom:16px"><b>Most of the engine is closed.</b> The public repo holds SDKs, the MCP server, AI SDK middleware, a graph visualizer and the docs. The memory engine itself runs on "proprietary models" and the self-hosted server binary "is not open source" (<code>apps/docs/self-hosting/overview.mdx:20,31,65</code>, commit <code>4fdfbe4</code>). What follows is from the schemas, client code and docs, not from engine source.</div>
+
+    <div class="grid-2">
+      <div class="stage"><svg id="smSvg" viewBox="0 0 640 380" role="img" aria-label="supermemory ingestion fan-out"></svg></div>
+      <div class="panel stack">
+        <div class="steps" id="smSteps" role="group" aria-label="Ingestion stages"></div>
+        <div class="step-body" id="smStep" aria-live="polite"></div>
+      </div>
+    </div>
+
+    <h3 style="margin:34px 0 4px">The memory graph: updates, extends, derives</h3>
+    <p class="muted small" style="margin-bottom:12px">Example from supermemory's own docs (<code>apps/docs/concepts/graph-memory.mdx:65-99</code>). Add facts one at a time and click any node to see its flags.</p>
+    <div class="grid-2">
+      <div class="stage"><svg id="smGraph" viewBox="0 0 600 380" role="img" aria-label="Isometric memory graph"></svg></div>
+      <div class="panel stack">
+        <div class="row"><button class="btn primary" type="button" id="sgNext">Add next fact</button><button class="btn" type="button" id="sgReset">Reset</button></div>
+        <div id="sgEvent" class="small" aria-live="polite"></div>
+        <div id="sgNode" class="small"></div>
+        <div class="legend">
+          <span><svg width="26" height="8" aria-hidden="true"><line x1="0" y1="4" x2="26" y2="4" stroke="var(--warn)" stroke-width="2"/></svg>updates (new wins)</span>
+          <span><svg width="26" height="8" aria-hidden="true"><line x1="0" y1="4" x2="26" y2="4" stroke="var(--l-lt)" stroke-width="2"/></svg>extends (both valid)</span>
+          <span><svg width="26" height="8" aria-hidden="true"><line x1="0" y1="4" x2="26" y2="4" stroke="var(--l-ins)" stroke-width="2" stroke-dasharray="4 3"/></svg>derives (inferred)</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="cards-3" style="margin-top:16px">
+      <div class="card">
+        <h4>Profile: static vs dynamic</h4>
+        <p class="small"><b>Static</b>: long-lived facts ("senior engineer at TechCorp"). <b>Dynamic</b>: current state ("debugging a memory leak"). One call, claimed 50-100 ms, instead of 3-5 searches. Facts like a preferred name never match a query semantically, so they belong in the profile.</p>
+        <p class="ev">apps/docs/concepts/user-profiles.mdx:27-89</p>
+      </div>
+      <div class="card">
+        <h4>Frozen per conversation, for the cache</h4>
+        <p class="small">The AI SDK wrapper fetches the profile once per conversation and never refreshes it, so the cached prompt prefix survives every turn. Per-message search carries anything newer. Recall times out at 3 s and the model runs without memories.</p>
+        <p class="ev">packages/tools/src/shared/turn-memory.ts:18,115 · commit aad4a06</p>
+      </div>
+      <div class="card">
+        <h4>Search knobs (v5 API)</h4>
+        <ul class="clean small">
+          <li>Modes: <code>hybrid</code> (memories + source chunks), <code>memories</code>, <code>chunks</code></li>
+          <li><code>threshold</code> 0.3 (was 0.6 in v4), <code>limit</code> 10</li>
+          <li><code>rerank</code> cross-encoder (+~100 ms), <code>rewriteQuery</code> fan-out</li>
+          <li><code>include.related</code>: parents, children, siblings</li>
+        </ul>
+        <p class="ev">apps/docs/recall/search.mdx:102-115</p>
+      </div>
+    </div>
+    <div class="callout" style="margin-top:14px"><b>Benchmarks are self-reported.</b> supermemory's research page lists LongMemEval-S 94.0% and LoCoMo 93.0%, and says competitor bars are those vendors' own published numbers, not same-harness reruns. The README's "95% Recall@15 with ~720 tokens" measures retrieval recall, not answer accuracy. A March 2026 "~99%" result was criticized for counting a question correct if any of 8 parallel prompts got it right (<a href="https://buttondown.com/nicoloboschi/archive/thats-not-how-you-do-business/" target="_blank" rel="noopener">critique</a>, written by a competitor).</div>
+  </div>
+</section>
+
+<!-- ============ LANDSCAPE ============ -->
+<section class="floor" id="landscape">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="eyebrow">07 · <b>the wider field</b> · research + products to Nov 2026</div>
+      <h2>Memory city: who builds which kind</h2>
+      <p class="lead">Each block is a district of approaches. Height is how many notable systems sit there. Filter by memory type or by when the memory gets written, then click a district.</p>
+    </div>
+    <div class="filters" id="cityFilter" role="group" aria-label="Filter districts"></div>
+    <div class="grid-2">
+      <div class="stack"><div class="stage"><svg id="citySvg" viewBox="0 0 640 430" role="img" aria-label="Isometric city of memory approaches"></svg></div><div class="row" id="cityList" role="group" aria-label="Districts"></div></div>
+      <div class="panel city-card" id="cityCard" aria-live="polite"></div>
+    </div>
+    <div class="callout blue" style="margin-top:14px"><b>The 2026 convergence.</b> Products are landing on the same shape: plain text files plus an index, a small slice always injected, the rest read on demand with ordinary file tools, user-written rules kept apart from agent-written memory, and consolidation done in the background ("dreaming"). Claude Code's <code>MEMORY.md</code>, Codex memories, Letta's git-backed context repositories and Anthropic's memory tool all follow it.</div>
+  </div>
+</section>
+
+<!-- ============ TIMELINE ============ -->
+<section class="floor" id="timeline">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="eyebrow">08 · <b>2023 → 2026</b></div>
+      <h2>How we got here</h2>
+      <p class="lead">Twenty-five milestones. Scroll sideways and click one.</p>
+    </div>
+    <div class="filters" id="tlFilter" role="group" aria-label="Filter timeline"></div>
+    <div class="panel" style="padding:14px 6px 10px">
+      <div class="tl"><div class="tl-track" id="tlTrack"></div></div>
+    </div>
+    <div class="panel" id="tlCard" style="margin-top:12px" aria-live="polite"></div>
+  </div>
+</section>
+
+<!-- ============ BENCHMARKS ============ -->
+<section class="floor" id="bench">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="eyebrow">09 · <b>measuring memory</b></div>
+      <h2>Benchmarks, and why the numbers fight</h2>
+      <p class="lead">Memory scores swing with the answer model, the judge prompt, top-k, and whether hard categories are counted. Treat any cross-vendor comparison as a claim, not a measurement.</p>
+    </div>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>Benchmark</th><th>What it tests</th><th>What we learned</th></tr></thead>
+        <tbody id="benchBody"></tbody>
+      </table>
+    </div>
+    <div class="cards-3" style="margin-top:16px">
+      <div class="card"><h4>Simple baselines hold up</h4><p class="small">A plain agent with file tools and grep scored 74.0% on LoCoMo, above several dedicated memory systems. On GroupMemBench, BM25 keyword search matched or beat most of them.</p></div>
+      <div class="card"><h4>The answer key has errors</h4><p class="small">An audit found 99 of 1,540 LoCoMo gold answers wrong (6.4%), and the usual LLM judge accepted 62.8% of deliberately wrong but on-topic answers (vendor audit, scripts public).</p></div>
+      <div class="card"><h4>Long context is not memory</h4><p class="small">BEAM (up to 10M tokens) shows 1M-context models degrade as conversations grow, with or without RAG. Updates and contradictions are the weakest skill everywhere.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ FRONTIER ============ -->
+<section class="floor" id="frontier">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="eyebrow">10 · <b>open problems</b> · and what a harness could take</div>
+      <h2>What is still unsolved</h2>
+    </div>
+    <div class="cards-3" id="probCards"></div>
+
+    <h3 style="margin:34px 0 4px">If you were building the next harness</h3>
+    <p class="muted small" style="margin-bottom:12px">A synthesis across everything above. These are recommendations, not findings.</p>
+    <div id="recs"></div>
+  </div>
+</section>
+
+<!-- ============ GLOSSARY ============ -->
+<section class="floor" id="glossary">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="eyebrow">11 · <b>glossary</b></div>
+      <h2>Words you will keep meeting</h2>
+    </div>
+    <div class="glossary" id="gloss"></div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap stack">
+    <p><b>Sources.</b> Harness claims come from this vault (Concepts/, Implementations/, Failures/, Tradeoffs/, Absences/, Constants.md) at pi b30a6dd77, opencode ecc4916b5a, codex 622e9e3696. mem0 code read at b151adc (and tag v1.0.0, 394203d). supermemory code read at 4fdfbe4. Research survey compiled 2026-11-27 from papers, vendor docs and engineering blogs linked inline. Vendor benchmark numbers are self-reported unless stated.</p>
+    <p>Simulator message sizes are invented. Thresholds, caps and keep rules are the harnesses' real defaults with max output assumed at 32k tokens.</p>
+  </div>
+</footer>
+<script>
+/* ================= DATA ================= */
+const LAYERS = [
+  { id: "ctx", name: "Context window", coala: "Working memory", c: "var(--l-ctx)", life: "One request",
+    writer: "The harness, rebuilt before every model call", reader: "The model, directly",
+    what: "Everything the model can see right now: system prompt, tool definitions, instruction files, the conversation and tool results. It has a hard size limit (200k to 1M tokens today). When it fills up, the harness has to drop or summarize something.",
+    analogy: "The papers open on your desk.",
+    h: { pi: "Compacts at window − 16,384 tokens. Keeps the newest 20k tokens word for word and summarizes the rest into 6 fixed sections.",
+         opencode: "Legacy: compacts at input limit − min(20k, max output). v2: window − max(max output, 20k). 5-section \"anchored\" summary.",
+         codex: "Compacts at 90% full (hard cap 95%). Keeps only your messages. On OpenAI the default is a server-side, encrypted compaction item." },
+    field: "Anthropic's context editing (Sep 2025) clears stale tool results automatically as the window fills.", jump: "#window" },
+  { id: "kv", name: "Prompt / KV cache", coala: "Reused computation", c: "var(--l-kv)", life: "5 min to 1 h",
+    writer: "The model provider, steered by the harness", reader: "The provider's servers",
+    what: "Providers keep the model's internal attention state (keys and values) for a prompt prefix they have already processed. If the next request starts with exactly the same text, that part is cheaper and faster. Changing anything near the top throws away everything after it.",
+    analogy: "A bookmark that only works if nobody edits the earlier pages.",
+    h: { pi: "Sets cache breakpoints itself, picks a 5-minute or 1-hour lifetime, and keeps the cache warm with a 1-token request when the expected saving is worth at least $0.05.",
+         opencode: "Up to 4 breakpoints. Uses the session id as the cache key. v2 appends context changes instead of rebuilding the system prompt.",
+         codex: "Sends no cache hints. Relies on OpenAI's automatic caching and keeps the prefix byte-identical: sorted tools, content-hashed ids, date kept out of the system prompt." },
+    field: "Anthropic launched prompt caching in Aug 2024 with up to 90% lower cost on cached input.", jump: "#harnesses" },
+  { id: "ses", name: "Session log", coala: "Episodic memory", c: "var(--l-ses)", life: "Days, on disk",
+    writer: "The harness, append-only", reader: "The harness; the model sees a projection",
+    what: "The full record of what happened: every message, tool call and result. It is not sent to the model as is. The harness projects a prompt from it (latest summary plus what came after) and uses it to resume, fork and rewind.",
+    analogy: "A diary you can reopen at any page.",
+    h: { pi: "One JSONL file per session, shaped as a tree. /tree moves the current leaf and can summarize the branch you left. The prompt is rebuilt from the log before every request.",
+         opencode: "One SQLite database for everything. v2 is event-sourced with per-session sequence numbers. A shadow git directory snapshots files so you can undo.",
+         codex: "One linear rollout JSONL per thread, compressed after 7 days, with a SQLite index that can be rebuilt from the files." },
+    field: "Anthropic's Nov 2026 memory hierarchy puts a searchable transcript log at the bottom of everything else.", jump: "#harnesses" },
+  { id: "ins", name: "Instruction files & skills", coala: "Procedural memory", c: "var(--l-ins)", life: "Life of the project",
+    writer: "Mostly you", reader: "The model, every session",
+    what: "Rules and how-tos written down in plain files: AGENTS.md or CLAUDE.md, skills whose full text loads only when needed, and reminders. A person curates them, which makes them the most reliable memory a harness has.",
+    analogy: "The team's recipe book.",
+    h: { pi: "Loads AGENTS.md, AGENTS.override.md or CLAUDE.md from the filesystem root down to the working folder, most specific last. Loads them even in untrusted projects.",
+         opencode: "One global file plus the first matching project file walking upward. Re-read every step. Nested AGENTS.md files are attached to file-read results.",
+         codex: "Root down to the working folder, skipped for untrusted projects, all files share one 32 KiB budget. Edits made mid-session arrive as diffs." },
+    field: "ACE (Oct 2025) lets the agent maintain its own playbook with small, incremental edits.", jump: "#harnesses" },
+  { id: "lt", name: "Long-term memory store", coala: "Semantic memory", c: "var(--l-lt)", life: "Weeks to months",
+    writer: "The agent, or a background job", reader: "The model, via injection or search",
+    what: "Facts and lessons distilled from past sessions and stored outside the model: plain files, a vector database or a graph. A small part is injected into new sessions; the rest is searched or read on demand.",
+    analogy: "Your contact cards and notebook of lessons.",
+    h: { pi: "None in the core harness. The only thing that persists is the instruction files you write.",
+         opencode: "None. One model-specific prompt asks the model to keep a memory file by convention, with no harness support.",
+         codex: "A two-phase background pipeline turns finished sessions into a memory folder. A summary of up to 2,500 tokens is injected into every new session. Off by default." },
+    field: "mem0, supermemory, Zep, Letta, ChatGPT memory, Claude Code auto memory, Copilot memory.", jump: "#codexmem" },
+  { id: "wt", name: "Model weights", coala: "Parametric memory", c: "var(--l-wt)", life: "Life of the model",
+    writer: "Training and fine-tuning", reader: "Every token, for free",
+    what: "Everything the model learned in training. It costs nothing to read but is expensive and risky to change, because new training can erase old skills. None of these harnesses touch it: they choose a model, they can't teach it.",
+    analogy: "Muscle memory and schooling.",
+    h: { pi: "Not touched.", opencode: "Not touched.", codex: "Not touched." },
+    field: "Titans (Dec 2024) and Nested Learning (Nov 2025) add memory modules that update at test time. Still research.", jump: "#landscape" },
+];
+
+const TYPES = [
+  { k: "Working", c: "var(--l-ctx)", glyph: "desk", one: "What is in the context window right now.", analogy: "Papers open on your desk.",
+    ex: "In a harness: the prompt for this turn, recent tool results, the latest compaction summary." },
+  { k: "Episodic", c: "var(--l-ses)", glyph: "diary", one: "Records of specific past events.", analogy: "A diary.",
+    ex: "In a harness: the session log (pi JSONL tree, opencode SQLite, codex rollouts)." },
+  { k: "Semantic", c: "var(--l-lt)", glyph: "cards", one: "Distilled facts about the user or the world.", analogy: "Contact cards, an encyclopedia.",
+    ex: "\"User prefers pnpm.\" codex memory_summary.md, a mem0 fact, a supermemory profile entry." },
+  { k: "Procedural", c: "var(--l-ins)", glyph: "book", one: "How to do things.", analogy: "A recipe book, muscle memory.",
+    ex: "AGENTS.md, skills, playbooks (ACE), and in the deepest sense the model weights." },
+];
+const WHERE = {
+  param: "<b>Parametric.</b> Baked into the weights during training. Free to read on every token, slow and risky to update. Research like Titans and Nested Learning lets a small part update while the model runs.",
+  ext: "<b>External.</b> Text, vectors, graphs or files outside the model, put back into the prompt when needed. Almost every product and every harness on this page works this way.",
+  kv: "<b>KV cache.</b> The model's cached attention state for text it already processed. It is the \"RAM\" of a long prompt. Prompt caching reuses it between requests; compression methods (StreamingLLM, SnapKV) evict parts of it.",
+};
+const WHEN = {
+  hot: "<b>Hot path.</b> The agent saves a memory while it works, usually with a tool call (\"remember that…\"). Available immediately, but it costs latency and distracts from the task. Examples: ChatGPT saved memories, Claude Code auto memory, Copilot's memory tool, MemGPT core-memory edits.",
+  bg: "<b>Background.</b> A separate job re-reads finished transcripts and merges, dedupes and corrects memory. Industry name since 2026: \"dreaming\". Slower to appear, cleaner result. Examples: Codex memories, ChatGPT dreaming (Jun 2026), Claude Managed Agents dreams (May 2026), Letta sleep-time agents, mem0 Dream.",
+};
+
+/* Harness simulator settings (vault). maxOutput assumed 32k. */
+const SIM = {
+  pi: { name: "pi", th: w => w - 16384, thTxt: "window − 16,384", keepTxt: "newest 20,000 tokens, mixed messages, never cut at a tool result", sumTxt: "6 sections, ≤ 13,107 tokens", capTxt: "2,000 lines / 50 KB, head or tail", cap: 12800, spill: "full output written to $TMPDIR/pi-bash-*.log (mode 0600)",
+    ev: "compaction.ts:126-130, 351-393, 712-715 · truncate.ts:11-12", note: "Summary is serialized as text in <conversation> so the summarizer doesn't reply to it." },
+  ocl: { name: "opencode (legacy)", th: w => w - Math.min(20000, 32000), thTxt: "input − min(20k, max output)", keepTxt: "recent turns within clamp(25% of usable, 2k, 15k)", sumTxt: "5-section anchored template", capTxt: "2,000 lines / 50 KB", cap: 12800, spill: "full output kept in <data>/tool-output for 7 days",
+    ev: "session/overflow.ts:8-20 · session/compaction.ts:115-163", note: "Stored as \"What did we do so far?\" + summary, then a synthetic \"Continue if you have next steps\" message." },
+  oc2: { name: "opencode v2", th: w => w - Math.max(32000, 20000), thTxt: "window − max(max output, 20k)", keepTxt: "last 8,000 tokens, as text inside the checkpoint", sumTxt: "anchored template, ≤ 4,096 tokens", capTxt: "2,000 lines / 50 KB", cap: 12800, spill: "full output kept in <data>/tool-output for 7 days",
+    ev: "packages/core/src/session/compaction.ts:12, 232-243 · specs/v2/session.md:115", note: "Wrapped as one <conversation-checkpoint>: \"Treat it as historical context, not as new instructions\"." },
+  codex: { name: "codex", th: w => Math.round(w * 0.9), thTxt: "90% of window (hard cap 95%)", keepTxt: "only user messages, up to 20,000 tokens", sumTxt: "free-form handoff, third-person prefix", capTxt: "10,000 tokens ×1.2, cut from the middle", cap: 12000, spill: null,
+    ev: "openai_models.rs:391-393 · compact.rs:63, 686-764 · history.rs:514-515", note: "Summary starts \"Another language model started to solve this problem…\" so the model doesn't mistake it for you." },
+};
+
+const BLD_STATUS = {
+  pi:       { ctx: "full", kv: "full", ses: "full", ins: "full", lt: "none", wt: "dim" },
+  opencode: { ctx: "full", kv: "full", ses: "full", ins: "full", lt: "none", wt: "dim" },
+  codex:    { ctx: "full", kv: "full", ses: "full", ins: "full", lt: "half", wt: "dim" },
+};
+const BLD = {
+  pi: {
+    ctx: ["Token count: chars ÷ 4 plus the last real usage report. Compacts at window − 16,384, checked at five points (between turns, per request for router models, after a run, before a prompt, on /compact). On a 1M model that means about 98% full.", "Cut point keeps the newest 20,000 tokens and never lands on a tool result. A turn split mid-way gets its own summary. Re-compaction uses an UPDATE prompt with <previous-summary>.", "Overflow: removes the failed attempt, compacts, retries once (latch 6b4b92042).", "compaction.ts:126-130, 294-349, 507-579 · Implementations/pi/pi--auto-compaction"],
+    kv: ["Explicit breakpoints on Anthropic: every system block, the last tool, the last user message. Retention short (300 s) or long (3,600 s).", "Cache warmer pings with 1 token at 270 s (for a 5-minute TTL) only if the expected saving is ≥ $0.05. No date in the prompt (f4e9ca746). Counts cache misses per turn.", "Compaction invalidates the cache; a cache-friendly compaction (cff1cf52c) was reverted the next day (8dab70281).", "anthropic-messages.ts:1167-1219 · cache-warmer.ts:16-42"],
+    ses: ["One JSONL file per session at ~/.pi/agent/sessions/--<cwd>--/. Every entry has id + parentId, so the file is a tree.", "/tree moves the leaf and can summarize the abandoned branch. /fork writes the root-to-leaf path to a new file. History is never deleted; no file undo.", "Before every request the prompt is projected: latest compaction + entries from firstKeptEntryId + context_edit overlays.", "session-manager.ts:41, 390-583, 589-594"],
+    ins: ["AGENTS.override.md → AGENTS.md → CLAUDE.md per directory, from filesystem root to cwd, most specific last, wrapped in <project_instructions>.", "Not gated by project trust. Skills: descriptions up to 1,024 chars, body loaded on demand.", "", "resource-loader.ts:184-267 · docs/security.md:57"],
+    lt: ["No cross-session memory in core. The only persistent guidance is instruction files the user writes.", "This is a deliberate absence, not a gap: nothing is injected that a person did not write.", "", "Concepts/05-context/cross-session-memory.md (Design space)"],
+    wt: ["The harness chooses a provider and model; it never updates weights.", "", "", ""],
+  },
+  opencode: {
+    ctx: ["Legacy: compares the last response's reported usage against input − min(20k, max output) on every finish-step. Custom models default to context 0, which silently disables compaction (provider.ts:1610).", "v2: estimates the request it is about to send and compacts above window − max(max output, 20k). Keeps 8k as text inside one <conversation-checkpoint>.", "Pruning old tool output ([Old tool result content cleared]) exists in legacy but has been off by default since Apr 2026 (9819eb0461).", "session/overflow.ts:8-33 · core/src/session/compaction.ts:12-55"],
+    kv: ["Legacy: first 2 system messages + last 2 messages get cache marks. v2: last tool, last system part, latest user message, max 4.", "promptCacheKey = session id, plus session-affinity headers. 5-minute retention by default, 1 hour if ttlSeconds ≥ 3600.", "v2's Context Epoch stores a baseline and appends one system message per change instead of rewriting the prefix.", "provider/transform.ts:358-403 · llm/src/cache-policy.ts:18-37 · context-epoch.ts:59-70"],
+    ses: ["One global SQLite file (opencode.db) in WAL mode for all sessions. v2 writes versioned events with a per-session seq.", "History is linear; a fork copies messages into a new session.", "Shadow-git snapshots per step power revert/undo. Pruned after 7 days; files over 2 MiB skipped.", "core/src/event.ts:205-360 · Implementations/opencode/opencode--workspace-snapshots"],
+    ins: ["One global file (~/.config/opencode/AGENTS.md or ~/.claude/CLAUDE.md), then the first matching project file walking up to the worktree root, plus config globs and URLs.", "Re-read from disk every step. Nested AGENTS.md files are attached to read-tool results inside a reminder tag.", "Skills listed as <available_skills>, loaded through a skill tool, never pruned.", "instruction.ts:60-221"],
+    lt: ["No memory subsystem. The beast.txt prompt (used for some GPT model ids) tells the model to keep .github/instructions/memory.instruction.md, a convention with no harness support.", "", "", "session/system.ts:33-34 · beast.txt:113-123 (checked in source)"],
+    wt: ["The harness chooses a provider and model; it never updates weights.", "", "", ""],
+  },
+  codex: {
+    ctx: ["Estimates with the last total_tokens plus 4 bytes per token since, plus an estimate for encrypted reasoning. Compacts at min(config, 90%); 95% is a hard cap.", "Triggers before a turn, mid-turn when the model must continue, optionally after a turn, and when switching to a smaller model. Local compaction keeps only user messages (20k); remote v2 keeps up to 64k and returns one encrypted item.", "Overflow fails the turn and marks usage full so the next turn compacts (no in-turn retry).", "openai_models.rs:391-393, 527-539 · compact.rs:63, 686-764 · turn.rs:607-619"],
+    kv: ["No cache_control at all: relies on OpenAI's implicit prefix caching.", "Keeps the prefix byte-identical: item ids are UUIDv5 content hashes, tools sorted (unsorted MCP tools once broke caching, ee2ccb5cb6), date in a user-role environment message.", "One prompt_cache_key shared by root session, sub-agents and forks. Changes arrive as typed world-state diffs.", "client.rs:581-593, 908-940 · Implementations/codex/codex--world-state-diff-injection"],
+    ses: ["One rollout JSONL per thread under $CODEX_HOME/sessions/YYYY/MM/DD/, compressed to .zst after 7 days.", "A SQLite index (state_5.sqlite and friends) mirrors rollouts and can be rebuilt from them. Fork and revert write new files.", "Resume scans back to the newest compaction with replacement_history, then replays forward.", "codex-rs/state/src/sqlite.rs:34-39 · rollout_reconstruction.rs"],
+    ins: ["Walks from cwd up to the .git root. Untrusted projects get AGENTS.md skipped.", "All files share a 32 KiB budget; the file that crosses it is cut silently. Rendered as a user message \"# AGENTS.md instructions for <cwd>\".", "Mid-session edits arrive as a world-state diff that replaces the previous instructions. Skills catalog capped at ≤10k tokens or 2% of the window.", "agents_md.rs · world_state/agents_md.rs:11-13"],
+    lt: ["Two-phase background pipeline (see next section). Feature \"memories\", stable but default off.", "memory_summary.md (≤2,500 tokens) injected into developer instructions every session; deeper files read on demand.", "Citations drive usage-ranked retention: top 256, unused 30 days drops out.", "codex-rs/features/src/lib.rs:1239-1242 · Implementations/codex/codex--cross-session-memory"],
+    wt: ["The harness chooses a provider and model; it never updates weights.", "", "", ""],
+  },
+};
+
+const CMP = [
+  ["ctx", "Token count", "chars ÷ 4 + last usage", "chars ÷ 4; legacy uses last usage, v2 estimates the request", "4 bytes/token + last usage + reasoning estimate"],
+  ["ctx", "Compaction trigger", "window − 16,384", "legacy input − min(20k, max out); v2 window − max(max out, 20k)", "90% (hard 95%); before, during and after turns; on model switch"],
+  ["ctx", "Kept word for word", "newest 20k tokens, legal cut", "legacy clamp(25%, 2k, 15k) of turns; v2 8k as text", "user messages only: 20k local, 64k remote"],
+  ["ctx", "Summary", "6-section template, ≤ 13,107 tokens", "5-section anchored template, v2 ≤ 4,096", "free-form handoff, or opaque server item"],
+  ["ctx", "Summarizing again", "<previous-summary> update prompt", "<prior-summary> update rules", "old summaries filtered out, no merge"],
+  ["ctx", "Tool output cap", "2,000 lines / 50 KB, head or tail", "2,000 lines / 50 KB", "10k tokens, middle cut, at record time"],
+  ["ctx", "Spill to file", "tmp file, mode 0600", "data dir, kept 7 days", "none (full output only in rollout)"],
+  ["ctx", "Pruning old tool output", "none", "legacy 40k / 20k, off by default", "none"],
+  ["ctx", "Overflow recovery", "edit out, compact, retry once", "replay last user message / retry once", "fail turn, compact next turn"],
+  ["kv", "Cache control", "explicit breakpoints, 5 min / 1 h, cost-based warming", "≤ 4 breakpoints, 5 min / 1 h", "implicit; byte-stable prefix, shared cache key"],
+  ["ses", "Session store", "JSONL tree per session", "SQLite (WAL), events in v2", "linear rollout JSONL + SQLite index"],
+  ["ses", "Branching", "in-file tree, branch summaries", "copy-fork", "new file per fork or revert"],
+  ["ses", "File undo", "none", "shadow-git snapshots", "removed"],
+  ["lt", "Cross-session memory", "none", "none (prompt convention only)", "2-phase pipeline, 2.5k-token summary, off by default"],
+  ["ins", "Context files", "root → cwd, not trust-gated", "first match walking up, re-read every step", "root → cwd, trust-gated, 32 KiB budget"],
+  ["ins", "Skills", "description ≤ 1,024 chars, body on demand", "<available_skills> + skill tool, never pruned", "catalog ≤ 10k tokens or 2% of window"],
+];
+
+const STORES = [
+  { h: "pi", title: "A tree in one file", kind: "tree", body: "Each line of the JSONL has an <code>id</code> and <code>parentId</code>. Going back with <code>/tree</code> just moves the current leaf, so old branches stay in the same file. The branch you leave can be summarized and carried along.", ev: "session-manager.ts:57-62, 589-594" },
+  { h: "opencode", title: "One database for everything", kind: "db", body: "All sessions live in one SQLite file in WAL mode. v2 writes events with a per-session sequence number; the prompt is a single query: everything from the latest compaction on.", ev: "core/src/session/history.ts:24-53" },
+  { h: "codex", title: "A file per thread, by date", kind: "files", body: "Rollouts land in <code>sessions/YYYY/MM/DD/</code>, get compressed after 7 days, and a SQLite index can always be rebuilt from them. Resume replays from the last compaction.", ev: "codex-rs/state/src/sqlite.rs:34-39" },
+];
+
+const LESSONS = [
+  ["A threshold that hit zero caused an endless summarize loop", "opencode computed (context − output) × 0.9, which came out ≤ 0 for some models, so it compacted every turn.", "57b3051024, f4c0d2d2fd · Failures/05-context/compaction-threshold-underflow"],
+  ["The summarizer kept chatting instead of summarizing", "Handing the model a chat-shaped transcript invites a reply. pi now serializes the transcript as text inside <conversation>; opencode did the same for small models.", "pi 2add465fb · opencode dab2637217"],
+  ["A second compaction lost messages the first one kept", "In an append-only log the kept region sits before the marker, so the next summary must start at firstKept.", "pi eeace7971"],
+  ["The model confused an injected summary with you", "codex added a recognizable third-person prefix and filters prefixed summaries out when it compacts again.", "codex 0b28e72b66"],
+  ["Compact-and-retry looped forever", "pi added a once-per-turn latch. codex reverted its own in-turn fix and now fails the turn instead.", "pi 6b4b92042 · codex 15e79f3c26 → 69f3183a8e"],
+  ["The transcript was also the harness's state, and compaction erased it", "codex shipped about 15 \"preserve X across compaction\" commits in Aug-Oct 2026.", "codex a397079287 · Failures/05-context/compaction-drops-harness-state"],
+  ["Replaying history changed what the model saw", "codex truncated replayed outputs with the current model's budget, so resume or fork altered the transcript. Fixed by storing the budget with each output.", "codex aa88a0333c"],
+  ["Memory injected into every session amplifies its own mistakes", "Noise until extraction could return nothing; stale facts presented as current; one-off requests turned into profile rules.", "codex ac66252f50, 5f7c38baa9, 74d3a5bf10"],
+];
+
+const CODEX_STAGES = [
+  { t: "Rollouts", s: "finished sessions", c: "var(--l-ses)", body: "Every codex thread is already saved as a rollout JSONL. Those finished sessions are the raw material. Nothing is extracted while you are working." },
+  { t: "Gate", s: "is it worth it?", c: "var(--muted)", body: "At startup, at most <b>2</b> rollouts are picked: at most <b>10 days</b> old, idle at least <b>6 hours</b>, and only if at least <b>25%</b> of the rate limit is left. Threads that used external context are marked <code>polluted</code> and skipped." },
+  { t: "Phase 1", s: "extract", c: "var(--l-kv)", body: "A cheap model call (Low reasoning, 8 in parallel) turns each rollout into <code>{rollout_summary, rollout_slug}</code>, with secrets redacted. The prompt says \"No-op is allowed and preferred\" and \"Write task history, not a user profile\"." },
+  { t: "Phase 2", s: "consolidate", c: "var(--l-ins)", body: "A consolidation sub-agent with no approvals and no network edits a git-baselined folder, <code>~/.codex/memories</code>, and rewrites <code>memory_summary.md</code> (under 10 KB)." },
+  { t: "Inject", s: "every new session", c: "var(--l-ctx)", body: "<code>memory_summary.md</code>, capped at <b>2,500 tokens</b>, goes into the developer instructions of every new session. Deeper memory files are read on demand with the shell or memory tools." },
+  { t: "Cite & rank", s: "use it or lose it", c: "var(--l-lt)", body: "Answers that use a memory end with <code>&lt;oai-mem-citation&gt;</code>. Citations raise <code>usage_count</code>; the top <b>256</b> entries are kept and anything unused for <b>30 days</b> drops out." },
+];
+
+const M0 = {
+  paper: [
+    { t: "Input", s: "new turn + context", c: "var(--l-ctx)", body: "Each new message pair (m<sub>t−1</sub>, m<sub>t</sub>) plus a rolling conversation summary and the last 10 messages. The open-source code never wired up the rolling summary (main.py:950-955)." },
+    { t: "Extract", s: "LLM call 1", c: "var(--l-kv)", body: "<code>FACT_RETRIEVAL_PROMPT</code>, a \"Personal Information Organizer\" with 7 fact categories, returns <code>{\"facts\": [...]}</code> in JSON mode.<br><span class=\"ev\">[v1] mem0/configs/prompts.py:14 · main.py:432-439</span>" },
+    { t: "Retrieve", s: "similar memories", c: "var(--l-ses)", body: "For each fact, embed it and fetch the most similar existing memories: top 10 in the paper, 5 in the v1 code. Real UUIDs are swapped for 0, 1, 2…<br><span class=\"ev\">[v1] main.py:470-494</span>" },
+    { t: "Decide", s: "LLM call 2", c: "var(--l-ins)", body: "The update prompt picks one operation per fact: <b style=\"color:var(--ok)\">ADD</b> new, <b style=\"color:var(--warn)\">UPDATE</b> an existing memory, <b style=\"color:var(--bad)\">DELETE</b> a contradicted one, or <b>NOOP</b>.<br><span class=\"ev\">[v1] prompts.py:175 · main.py:497-567</span>" },
+    { t: "Write", s: "vector + history", c: "var(--l-lt)", body: "Results go to the vector store and an SQLite audit log. With graph memory (Mem0<sup>g</sup>) on, three more LLM calls extract entities and relations into Neo4j in parallel.<br><span class=\"ev\">[v1] main.py:369-373 · graph_memory.py:75-93</span>" },
+  ],
+  v3: [
+    { t: "Load", s: "last 10 messages", c: "var(--l-ses)", body: "Reads the recent message window for this session from SQLite (main.py:922)." },
+    { t: "Retrieve", s: "top-10 related", c: "var(--l-kv)", body: "Embeds the new messages and fetches the 10 most related memories, so the model can avoid repeating them (main.py:925-940)." },
+    { t: "Extract", s: "one LLM call", c: "var(--l-ins)", body: "<code>ADDITIVE_EXTRACTION_PROMPT</code> returns new memories of 15-80 words each. It can only <b style=\"color:var(--ok)\">ADD</b>. \"The model spends its capacity on understanding the input rather than diffing against existing state.\"<br><span class=\"ev\">prompts.py:468-945 · oss-v2-to-v3.mdx:365</span>" },
+    { t: "Dedupe", s: "MD5 + batch embed", c: "var(--muted)", body: "All new memories are embedded in one batch. Exact duplicates are dropped by MD5 hash; paraphrases survive (main.py:1022)." },
+    { t: "Store", s: "vector + entities", c: "var(--l-lt)", body: "Batch insert, ADD rows in history, then spaCy extracts entities and links them (merged at cosine ≥ 0.95). \"When information changes, the new fact is stored alongside the old one. Retrieval handles ranking.\"<br><span class=\"ev\">main.py:1047-1166 · oss-v2-to-v3.mdx:309</span>" },
+    { t: "Clean up", s: "platform only", c: "var(--l-wt)", body: "Superseding contradicted facts, merging duplicates and synthesizing patterns moved to <b>Dream</b>, a background job on the paid platform. Nothing is erased; flags like <code>latest_only</code> choose what is returned." },
+  ],
+};
+
+const PG = [
+  { u: "Hi! I'm Asha, a backend engineer. I mostly write Go.",
+    classic: [["ADD", "Name is Asha"], ["ADD", "Is a backend engineer"], ["ADD", "Mostly writes Go"]],
+    add: [["ADD", "Name is Asha"], ["ADD", "Is a backend engineer"], ["ADD", "Mostly writes Go"]] },
+  { u: "Our team runs the test suite against Postgres.",
+    classic: [["ADD", "Team runs tests against Postgres"]],
+    add: [["ADD", "Team runs tests against Postgres"]] },
+  { u: "Lately I've switched to writing mostly Rust.",
+    classic: [["UPDATE", "Mostly writes Go", "Mostly writes Rust (switched from Go)"]],
+    add: [["ADD", "Mostly writes Rust"]] },
+  { u: "What's a good name for a cat?",
+    classic: [["NOOP", "No personal facts in this message"]],
+    add: [["NOOP", "Nothing extracted"]] },
+  { u: "We dropped Postgres from tests. They run on SQLite now.",
+    classic: [["DELETE", "Team runs tests against Postgres"], ["ADD", "Team runs tests against SQLite"]],
+    add: [["ADD", "Team runs tests against SQLite"]] },
+  { u: "By the way, I'm a backend engineer.",
+    classic: [["NOOP", "Already known: Is a backend engineer"]],
+    add: [["NOOP", "\"Is a backend engineer\" dropped as an exact duplicate (MD5)"]] },
+];
+
+const M0_RESULTS = [
+  { n: "Full context", j: 72.90, p95: 17.117, tok: "26,031", fam: 0 },
+  { n: "Mem0ᵍ", j: 68.44, p95: 2.590, tok: "3,616", fam: 1 },
+  { n: "Mem0", j: 66.88, p95: 1.440, tok: "1,764", fam: 1 },
+  { n: "Zep", j: 65.99, p95: 2.926, tok: "3,911", fam: 0 },
+  { n: "RAG (best)", j: 60.97, p95: 1.907, tok: "–", fam: 0 },
+  { n: "LangMem", j: 58.10, p95: 60.40, tok: "–", fam: 0 },
+  { n: "OpenAI", j: 52.90, p95: 0.889, tok: "–", fam: 0 },
+  { n: "A-Mem", j: 48.38, p95: 4.374, tok: "–", fam: 0 },
+];
+
+const SM_STAGES = [
+  { t: "Document", s: "any content", c: "var(--l-ses)", body: "Chat turns, text, PDFs, images, audio, URLs, or items from connectors (Drive, Gmail, Notion, GitHub…). Give it a stable <code>id</code> and re-ingesting is billed only on the diff. Order matters inside a namespace: it decides what counts as an update." },
+  { t: "Extract", s: "OCR, transcribe, fetch", c: "var(--muted)", body: "Status goes <code>queued → extracting</code>: text is pulled out with OCR, transcription or a page fetch.<br><span class=\"ev\">packages/validation/schemas.ts:26-35</span>" },
+  { t: "Chunk", s: "structure-aware", c: "var(--l-kv)", body: "PDFs split by section, Markdown by heading, fenced code kept whole when it fits. Raw source code uses plain-text chunking, despite \"AST-aware\" marketing elsewhere (super-rag.mdx:84-113 vs :190)." },
+  { t: "Embed + index", s: "per namespace", c: "var(--l-ctx)", body: "Chunks are embedded and indexed. Each namespace has its own vector index. At this point <code>status: done</code> and plain search works, but memories may not exist yet." },
+  { t: "Dream", s: "extract memories", c: "var(--l-ins)", body: "A separate <code>dreamingStatus</code> tracks memory extraction by proprietary models. In <code>dynamic</code> mode related documents are grouped first so memories form from coherent units; <code>instant</code> processes one document right away." },
+  { t: "Graph + profile", s: "facts that evolve", c: "var(--l-lt)", body: "Atomic memories are linked with <b>updates</b>, <b>extends</b> or <b>derives</b> edges, versioned with <code>isLatest</code>, and summarized into a static + dynamic profile per namespace." },
+];
+
+const SG = [
+  { id: "a", text: "Works at Google as an SWE", x: 1, y: 1, ev: "Added. version 1, isLatest = true.", flags: { version: 1, isLatest: true, isStatic: true } },
+  { id: "b", text: "Just started at Stripe as a PM", x: 5, y: 1, rel: ["a", "updates"], ev: "<b>updates</b> edge: the Stripe fact replaces the Google fact for search. The Google memory is kept with isLatest = false, so \"where did Asha work before?\" still works.", flags: { version: 2, isLatest: true, parentMemoryId: "a", rootMemoryId: "a" }, retire: "a" },
+  { id: "c", text: "Leads a team of 5", x: 5, y: 5, rel: ["b", "extends"], ev: "<b>extends</b> edge: adds detail to the Stripe fact. Both stay valid.", flags: { version: 1, isLatest: true } },
+  { id: "d", text: "Likely works on core payments", x: 9, y: 3, rel: ["b", "derives"], ev: "<b>derives</b> edge: an inferred fact. Marked isInference = true and can be reviewed before you trust it.", flags: { version: 1, isLatest: true, isInference: true } },
+  { id: "e", text: "Has a certification exam tomorrow", x: 1, y: 6, ev: "Temporary fact: forgetAfter is set to the day after the exam. After that it becomes isForgotten and search hides it unless you ask for forgotten items.", flags: { version: 1, isLatest: true, isStatic: false, forgetAfter: "exam date + 1 day" }, forget: true },
+];
+
+const CITY = [
+  { n: "OS-style paging", sys: "MemGPT → Letta", c: "var(--l-ctx)", n2: 3, types: ["Working", "Episodic", "Semantic"], when: ["Hot path", "Background"],
+    body: "MemGPT (Oct 2023) treats the context window like RAM: editable core memory blocks in the prompt, searchable recall memory, and an archival vector store, with the model paging between them by function calls. Letta added sleep-time agents (Apr 2025), git-backed context repositories (Feb 2026), and in Mar 2026 moved toward plain bash and file tools over git-projected memory.",
+    links: [["MemGPT", "https://arxiv.org/abs/2310.08560"], ["Sleep-time compute", "https://arxiv.org/abs/2504.13171"], ["Context repositories", "https://letta.com/blog/context-repositories"]] },
+  { n: "Temporal knowledge graphs", sys: "Zep / Graphiti, supermemory", c: "var(--l-lt)", n2: 2, types: ["Semantic", "Episodic"], when: ["Background"],
+    body: "Facts become graph edges that carry time. Zep's bi-temporal edges record when a fact was true and when the system learned it; contradicted facts are invalidated, not deleted. supermemory versions facts with updates / extends / derives and isLatest.",
+    links: [["Zep paper", "https://arxiv.org/abs/2501.13956"]] },
+  { n: "Extract-and-update stores", sys: "mem0, Memory-R1, LangMem", c: "var(--l-lt)", n2: 3, types: ["Semantic"], when: ["Hot path"],
+    body: "An LLM pulls facts from each turn and decides ADD / UPDATE / DELETE / NOOP against similar memories. Memory-R1 (Aug 2025) trains that decision with reinforcement learning from just 152 QA pairs. LangMem (Feb 2025) ships hot-path tools plus a background manager.",
+    links: [["mem0 paper", "https://arxiv.org/abs/2504.19413"], ["Memory-R1", "https://arxiv.org/abs/2508.19828"], ["LangMem", "https://langchain-ai.github.io/langmem/"]] },
+  { n: "Linked notes & graph RAG", sys: "A-MEM, HippoRAG, Cognee", c: "var(--l-lt)", n2: 3, types: ["Semantic"], when: ["Hot path"],
+    body: "A-MEM (Feb 2025) writes Zettelkasten-style atomic notes that link to related notes and can rewrite older ones. HippoRAG (May 2024) builds a knowledge graph and retrieves with Personalized PageRank for multi-hop questions. Cognee runs an extract-cognify-load pipeline into graph + vectors.",
+    links: [["A-MEM", "https://arxiv.org/abs/2502.12110"], ["HippoRAG", "https://arxiv.org/abs/2405.14831"]] },
+  { n: "Files + bash", sys: "Claude Code, Codex, Anthropic memory tool", c: "var(--l-ins)", n2: 5, types: ["Semantic", "Procedural"], when: ["Hot path", "Background"],
+    body: "Memory is plain files the agent reads and edits with ordinary tools. Claude Code auto memory keeps a MEMORY.md index (first 200 lines / 25 KB loaded) plus topic files read on demand. Anthropic's memory tool (Sep 2025) is a client-side /memories directory. Codex, Letta and Windsurf store local files too.",
+    links: [["Claude Code memory", "https://code.claude.com/docs/en/memory"], ["Memory tool", "https://platform.claude.com/docs/en/agents-and-tools/tool-use/memory-tool"]] },
+  { n: "Background \"dreaming\"", sys: "ChatGPT, Claude Managed Agents, Codex, mem0 Dream", c: "var(--l-ses)", n2: 5, types: ["Episodic", "Semantic"], when: ["Background"],
+    body: "An offline job rereads transcripts and consolidates memory. Generative Agents' reflection (2023) was the ancestor. In 2026 it became the industry term: Claude Managed Agents dreams (May), ChatGPT dreaming (Jun 4), mem0 Dream, Codex phase-2 consolidation. Anthropic saw one dream-built wiki grow to 1.77× its corpus, so consolidation does not automatically compress.",
+    links: [["ChatGPT dreaming", "https://openai.com/index/chatgpt-memory-dreaming"], ["Components of agent memory", "https://anthropic.com/engineering/components-of-agent-memory"]] },
+  { n: "Playbooks & strategies", sys: "ACE, ReasoningBank", c: "var(--l-ins)", n2: 2, types: ["Procedural"], when: ["Background"],
+    body: "Procedural memory without touching weights. ACE (Oct 2025) evolves the system prompt as a playbook through small delta edits to avoid \"context collapse\". ReasoningBank (Sep 2025) distills reusable strategies from both successes and failures: up to +8.3 points on WebArena.",
+    links: [["ACE", "https://arxiv.org/abs/2510.04618"], ["ReasoningBank", "https://arxiv.org/abs/2509.25140"]] },
+  { n: "Verified, cited memory", sys: "GitHub Copilot", c: "var(--l-lt)", n2: 1, types: ["Semantic"], when: ["Hot path"],
+    body: "Each memory stores a fact plus a citation to code locations. Before using one, the agent checks the cited code and corrects or refreshes the memory. Unused memories expire after 28 days. A/B test: PR merge rate 83% → 90%.",
+    links: [["Copilot memory blog", "https://github.blog/ai-and-ml/github-copilot/building-an-agentic-memory-system-for-github-copilot/"]] },
+  { n: "Context engineering", sys: "pi, opencode, codex, Claude Code", c: "var(--l-ctx)", n2: 4, types: ["Working"], when: ["Hot path"],
+    body: "Managing the window itself: compaction, tool-result clearing, spilling big outputs to files, sub-agents that explore in a clean window and return a short summary, and just-in-time retrieval with grep instead of pre-loading.",
+    links: [["Effective context engineering", "https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents"]] },
+  { n: "KV-cache memory", sys: "Prompt caching, StreamingLLM, SnapKV", c: "var(--l-kv)", n2: 3, types: ["Working"], when: ["Hot path"],
+    body: "Memory at the level of the model's activations. Prompt caching reuses a stable prefix across requests. StreamingLLM (Sep 2023) keeps \"attention sink\" tokens so a model can stream forever; H2O and SnapKV evict less useful cache entries.",
+    links: [["StreamingLLM", "https://arxiv.org/abs/2309.17453"]] },
+  { n: "In-weight memory", sys: "Titans, Nested Learning", c: "var(--l-wt)", n2: 2, types: ["Parametric"], when: ["Hot path"],
+    body: "A small neural memory module whose weights update while the model runs, driven by \"surprise\". Titans (Dec 2024) scales past 2M tokens; Nested Learning / Hope (Nov 2025) stacks modules that update at different speeds. Research frontier, not in products.",
+    links: [["Titans", "https://arxiv.org/abs/2501.00663"], ["Nested Learning", "https://research.google/blog/introducing-nested-learning-a-new-ml-paradigm-for-continual-learning/"]] },
+  { n: "Assistant memory", sys: "ChatGPT, Gemini, Claude apps", c: "var(--l-ses)", n2: 3, types: ["Semantic", "Episodic"], when: ["Hot path", "Background"],
+    body: "Saved memories written on strong cues (\"remember that…\") plus reference to past chats. 2026 added portability: Claude (Mar 2) and Gemini (Mar 26) import memories from other assistants. Temporary chats neither read nor write memory.",
+    links: [["ChatGPT memory FAQ", "https://help.openai.com/en/articles/8590148"], ["Gemini import", "https://blog.google/innovation-and-ai/products/gemini-app/switch-to-gemini-app/"]] },
+];
+
+const TL = [
+  ["2023-04", "Generative Agents", "paper", "Memory stream scored by recency, importance and relevance, plus periodic reflection. The template for consolidation.", "https://arxiv.org/abs/2304.03442"],
+  ["2023-09", "CoALA", "paper", "Gives agents the working / episodic / semantic / procedural vocabulary.", "https://arxiv.org/abs/2309.02427"],
+  ["2023-09", "StreamingLLM", "paper", "Attention sinks: memory at the KV-cache level.", "https://arxiv.org/abs/2309.17453"],
+  ["2023-10", "MemGPT", "paper", "OS-style paging between the context window and external memory.", "https://arxiv.org/abs/2310.08560"],
+  ["2024-02", "ChatGPT memory", "product", "First mass-market assistant memory (tested Feb, rolled out Apr 2024).", "https://help.openai.com/en/articles/8590148"],
+  ["2024-02", "LoCoMo", "benchmark", "First widely used long-conversation memory benchmark.", "https://arxiv.org/abs/2402.17753"],
+  ["2024-05", "HippoRAG", "paper", "Hippocampus-inspired graph memory for multi-hop retrieval.", "https://arxiv.org/abs/2405.14831"],
+  ["2024-08", "Anthropic prompt caching", "product", "KV reuse makes long, stable prompt prefixes cheap.", ""],
+  ["2024-10", "LongMemEval + LangGraph Store", "benchmark", "Harder benchmark (500 questions); framework-level long-term store.", "https://arxiv.org/abs/2410.10813"],
+  ["2024-12", "Titans", "paper", "A neural memory that learns at test time.", "https://arxiv.org/abs/2501.00663"],
+  ["2025-01", "Zep / Graphiti", "paper", "Bi-temporal knowledge-graph memory.", "https://arxiv.org/abs/2501.13956"],
+  ["2025-02", "A-MEM, LangMem SDK", "paper", "Self-linking notes; hot-path plus background memory tooling.", "https://arxiv.org/abs/2502.12110"],
+  ["2025-04", "mem0 paper, sleep-time compute", "paper", "Extract-then-update memory layer; background memory formation formalized. ChatGPT starts referencing all past chats.", "https://arxiv.org/abs/2504.19413"],
+  ["2025-05", "OpenMemory MCP", "product", "mem0's local memory server over MCP (later removed from the repo).", "https://mem0.ai/blog/introducing-openmemory-mcp"],
+  ["2025-07", "MemoryAgentBench, MIRIX", "benchmark", "Tests selective forgetting; six-store multi-agent memory.", "https://arxiv.org/abs/2507.05257"],
+  ["2025-09", "Memory tool + context editing", "product", "Anthropic: file-based memory API and automatic clearing of stale tool results. \"Context engineering\" goes mainstream.", "https://www.anthropic.com/news/context-management"],
+  ["2025-10", "ACE, BEAM", "paper", "Evolving playbooks; a 10M-token benchmark shows long context isn't memory.", "https://arxiv.org/abs/2510.04618"],
+  ["2025-11", "Nested Learning; Cursor drops Memories", "paper", "Continuum memory in weights. A product retreats to explicit rules (Cursor v2.1).", "https://forum.cursor.com/t/are-my-memories-gone/144057"],
+  ["2026-01", "Copilot agentic memory", "product", "Memories with code citations, verified just in time, 28-day expiry.", "https://github.blog/changelog/2026-01-15-agentic-memory-for-github-copilot-is-in-public-preview/"],
+  ["2026-02", "Claude Code auto memory", "product", "Coding agents write their own file-based memory (MEMORY.md index + topic files). Letta context repositories the same month.", "https://code.claude.com/docs/en/memory"],
+  ["2026-03", "Memory portability", "product", "Claude (Mar 2) and Gemini (Mar 26) import memories from rival assistants.", "https://blog.google/innovation-and-ai/products/gemini-app/switch-to-gemini-app/"],
+  ["2026-04", "mem0 v2: ADD-only", "product", "Open-source mem0 drops write-time UPDATE/DELETE and graph memory; ranking moves to read time.", "https://github.com/mem0ai/mem0"],
+  ["2026-05", "Managed Agents dreaming; GroupMemBench", "product", "Cross-agent offline consolidation. BM25 rivals memory systems on multi-party chat.", "https://platform.claude.com/docs/en/managed-agents/dreams"],
+  ["2026-06", "ChatGPT dreaming", "product", "Background memory curation for hundreds of millions of users.", "https://openai.com/index/chatgpt-memory-dreaming"],
+  ["2026-11", "Components of agent memory", "paper", "Anthropic's hierarchy: transcripts → notes → wikis → injected context, with measured gains.", "https://anthropic.com/engineering/components-of-agent-memory"],
+];
+
+const BENCH = [
+  ["DMR (MemGPT, 2023)", "Recall of one fact across multi-session chat.", "Saturated: Zep 94.8, MemGPT 93.4."],
+  ["LoCoMo (Feb 2024)", "~300-turn multi-session dialogues: single-hop, multi-hop, temporal, open-domain, adversarial.", "Vendor claims range from ~58 to ~95. Conversations are only 16-26k tokens, so they fit in context; full context beat mem0 in mem0's own paper."],
+  ["LongMemEval (Oct 2024)", "500 questions over long histories: extraction, multi-session reasoning, temporal reasoning, knowledge updates, abstaining.", "Self-reported tops around 94-95% (Mastra, mem0, supermemory). A Nov 2025 critique says parts of it are exploitable."],
+  ["MemoryAgentBench (Jul 2025)", "Incremental input; retrieval, test-time learning, long-range understanding, selective forgetting.", "No method masters all four. Resolving conflicting facts is the weakest."],
+  ["BEAM (Oct 2025)", "100 conversations up to 10M tokens, 2,000 questions, 10 abilities.", "1M-context models degrade as dialogues grow, with or without RAG."],
+  ["GroupMemBench (May 2026)", "Multi-party chats.", "Best system 46.0%. Plain BM25 matched or beat most memory systems."],
+  ["MemCalib (2026)", "Does the agent weigh retrieved memories correctly?", "Frontier models struggle to calibrate trust in their own memories."],
+];
+
+const PROBLEMS = [
+  ["Forgetting", "What should fade, and when? Copilot expires unused memories after 28 days, codex drops entries unused for 30 days, Claude Code relies on the agent pruning a 200-line index, Titans learns a forgetting gate. No consensus."],
+  ["Conflicts and time", "\"Works at Google\" then \"started at Stripe\". Systems invalidate (Zep), version (supermemory), supersede in the background (mem0 Dream) or verify against the source (Copilot). Still the weakest benchmark skill."],
+  ["Memory poisoning", "Anything written to memory is replayed into future prompts. MINJA injected malicious records with queries alone (76.8% success). Every write channel (explicit, compaction, consolidation) is an attack surface. codex excludes sessions that touched external context."],
+  ["Privacy and control", "Users expect to see, edit and delete memory. Deleting a ChatGPT chat leaves memories derived from it. Products add temporary chats, per-project scope and import/export."],
+  ["Cost of writing", "Extraction and consolidation are extra LLM calls on every write. codex skips passes when rate-limit headroom is low; mem0 cut to one call per write; OpenAI cut dreaming compute about 5× for free users."],
+  ["Many agents, one memory", "Who can read or write, concurrent overwrites, provenance. Anthropic suggests one page per entity so parallel writers don't clobber each other."],
+];
+
+const RECS = [
+  ["Make the transcript the foundation", "All three harnesses already keep full session logs. Anthropic's 2026 hierarchy puts a searchable transcript at the bottom and measured wiki + search at 61% vs 53% for search alone. Memory built on top of the log can always be rebuilt."],
+  ["Keep two lanes: rules people write, notes the agent writes", "Codex's own docs say must-follow rules belong in AGENTS.md, not memories. Claude Code, Windsurf and Cursor make the same split. Agent-written notes are hints; user-written files are law."],
+  ["Inject a small, bounded slice and read the rest on demand", "codex caps the injected summary at 2,500 tokens; Claude Code loads 200 lines / 25 KB of its index. The rest is read with normal file tools when needed (progressive disclosure, like skills)."],
+  ["Let extraction say \"nothing\", and record task history, not a personality", "codex learned both: no-op extraction removed noise, and \"task history, not a user profile\" stopped one-off asks from becoming rules."],
+  ["Version facts instead of overwriting them", "supermemory keeps old versions with isLatest; Zep records when a fact stopped being true; mem0 Dream supersedes without erasing. History lets you answer \"what changed?\" and undo bad merges."],
+  ["Verify before trusting", "Copilot stores a code citation with each memory and checks it before use. codex uses citations to rank what to keep. A memory that points at evidence can heal itself."],
+  ["Protect the prompt cache", "Freeze injected memory for the whole session (supermemory freezes the profile per conversation) and append changes rather than editing the prefix (codex world-state diffs, opencode v2 context epochs)."],
+  ["Treat memory writes as an attack surface", "Mark sessions that read untrusted content and keep them out of memory (codex polluted mode), redact secrets during extraction, and show users what was saved."],
+];
+
+const GLOSS = [
+  ["Token", "The unit a model reads: roughly 3-4 characters of English. Harnesses estimate with chars ÷ 4."],
+  ["Context window", "The maximum tokens one request can hold: prompt plus output."],
+  ["Compaction", "Replacing older conversation with a model-written summary when the window fills."],
+  ["Cut point", "Where compaction splits \"summarize this\" from \"keep this word for word\"."],
+  ["Prompt (KV) cache", "Provider-side reuse of computation for a prompt prefix that is byte-identical to a recent request."],
+  ["TTL", "Time to live: how long a cache entry or memory survives (e.g. 5 min, 1 h, 28 days)."],
+  ["Session log / rollout", "The append-only on-disk record of a session; the prompt is projected from it."],
+  ["Projection", "Rebuilding the prompt from the log: latest summary + everything after it + edits."],
+  ["Episodic / semantic / procedural", "Memory of events / facts / how-tos (CoALA)."],
+  ["Embedding", "A vector of numbers representing meaning; similar texts have nearby vectors."],
+  ["Vector store", "A database that finds the nearest embeddings to a query (Qdrant, pgvector, Chroma…)."],
+  ["BM25", "Classic keyword ranking. Still a strong memory baseline."],
+  ["Reranker", "A second, slower model that reorders search results for relevance."],
+  ["Knowledge graph", "Facts stored as entities and relations (Asha —works at→ Stripe)."],
+  ["Bi-temporal", "Tracking both when a fact was true and when the system learned it."],
+  ["Dreaming / consolidation", "A background job that rereads sessions and merges, corrects or prunes memory."],
+  ["Hot path", "Work done inside the live turn, which the user waits for."],
+  ["Progressive disclosure", "Show a short description up front, load the full text only when needed (skills, memory topic files)."],
+  ["LLM-as-judge", "Scoring answers with another model. Convenient, but lenient: one audit found it accepted 62.8% of wrong answers."],
+  ["Memory poisoning", "Getting malicious content saved to memory so it is replayed into later prompts."],
+];
+</script>
+<script>
+(function () {
+"use strict";
+const NS = "http://www.w3.org/2000/svg";
+const C30 = 0.8660254;
+const $ = (s, r = document) => r.querySelector(s);
+const fmt = n => Math.round(n).toLocaleString("en-US");
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const rnd = (a, b) => Math.round(a + Math.random() * (b - a));
+const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  if (attrs) for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function txt(parent, x, y, s, cls, extra) {
+  const t = el("text", Object.assign({ x, y, class: cls || "svg-label" }, extra || {}), parent);
+  t.textContent = s;
+  return t;
+}
+function projector(ox, oy, s) {
+  return (x, y, z) => [ox + (x - y) * C30 * s, oy + (x + y) * 0.5 * s - z * s];
+}
+function pts(P, arr) { return arr.map(a => P(a[0], a[1], a[2]).map(v => v.toFixed(1)).join(",")).join(" "); }
+function box(parent, P, o) {
+  const { x, y, z = 0, w, d, h, c, cls = "" } = o;
+  const g = el("g", { class: "iso " + cls, style: "--c:" + c }, parent);
+  el("polygon", { class: "l", points: pts(P, [[x, y + d, z + h], [x + w, y + d, z + h], [x + w, y + d, z], [x, y + d, z]]) }, g);
+  el("polygon", { class: "r", points: pts(P, [[x + w, y, z + h], [x + w, y + d, z + h], [x + w, y + d, z], [x + w, y, z]]) }, g);
+  el("polygon", { class: "t", points: pts(P, [[x, y, z + h], [x + w, y, z + h], [x + w, y + d, z + h], [x, y + d, z + h]]) }, g);
+  return g;
+}
+function pressGroup(group, attr, cb) {
+  group.addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (!b || !group.contains(b)) return;
+    group.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
+    cb(b.dataset[attr]);
+  });
+}
+function makeHit(g, label, fn) {
+  g.classList.add("hit");
+  g.setAttribute("tabindex", "0");
+  g.setAttribute("role", "button");
+  g.setAttribute("aria-label", label);
+  g.addEventListener("click", fn);
+  g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fn(); } });
+}
+const HN = { pi: "pi", opencode: "opencode", codex: "codex" };
+
+/* ---------- theme ---------- */
+(function theme() {
+  const btn = $("#themeBtn");
+  const modes = ["auto", "light", "dark"];
+  let m = "auto";
+  try { m = localStorage.getItem("ama-theme") || "auto"; } catch (e) {}
+  function apply() {
+    if (m === "auto") document.documentElement.removeAttribute("data-theme");
+    else document.documentElement.setAttribute("data-theme", m);
+    btn.textContent = "Theme: " + m;
+  }
+  btn.addEventListener("click", () => {
+    m = modes[(modes.indexOf(m) + 1) % 3];
+    try { localStorage.setItem("ama-theme", m); } catch (e) {}
+    apply();
+  });
+  apply();
+})();
+
+/* ---------- toc highlight ---------- */
+(function toc() {
+  const links = [...document.querySelectorAll("#toc a")];
+  if (!("IntersectionObserver" in window)) return;
+  const io = new IntersectionObserver(es => {
+    es.forEach(e => {
+      if (e.isIntersecting) links.forEach(a => a.classList.toggle("on", a.getAttribute("href") === "#" + e.target.id));
+    });
+  }, { rootMargin: "-40% 0px -55% 0px" });
+  document.querySelectorAll("section.floor").forEach(s => io.observe(s));
+})();
+
+/* ---------- hero tower ---------- */
+(function tower() {
+  const svg = $("#towerSvg");
+  const card = $("#layerCard");
+  const P = projector(205, 330, 12);
+  let sel = "ctx";
+  function render() {
+    svg.textContent = "";
+    // lifetime ruler
+    const ar = el("g", {}, svg);
+    el("line", { x1: 26, y1: 40, x2: 26, y2: 470, stroke: "var(--muted)", "stroke-width": 1.2, "marker-end": "url(#arr)" }, ar);
+    const defs = el("defs", {}, svg);
+    const mk = el("marker", { id: "arr", viewBox: "0 0 10 10", refX: 5, refY: 5, markerWidth: 6, markerHeight: 6, orient: "auto" }, defs);
+    el("path", { d: "M0,0 L10,5 L0,10 z", fill: "var(--muted)" }, mk);
+    txt(ar, 0, 0, "shorter-lived", "svg-mono", { transform: "translate(18,140) rotate(-90)", "text-anchor": "middle" });
+    txt(ar, 0, 0, "longer-lived", "svg-mono", { transform: "translate(18,400) rotate(-90)", "text-anchor": "middle" });
+    // shadow
+    el("polygon", { points: pts(P, [[-1, -1, -0.4], [13, -1, -0.4], [13, 13, -0.4], [-1, 13, -0.4]]), fill: "var(--line)", opacity: 0.6 }, svg);
+    LAYERS.slice().reverse().forEach((L, k) => {
+      const z = k * 4.6;
+      const wrap = el("g", { class: "lift", style: L.id === sel ? "transform:translate(14px,-6px)" : "" }, svg);
+      const g = box(wrap, P, { x: 0, y: 0, z, w: 12, d: 12, h: 3, c: L.c, cls: L.id === sel ? "" : "" });
+      makeHit(g, L.name, () => { sel = L.id; render(); show(); });
+      const rc = P(12, 0, z + 1.5);
+      const lx = 352;
+      el("line", { x1: rc[0] + (L.id === sel ? 16 : 2), y1: rc[1] - (L.id === sel ? 6 : 0), x2: lx - 6, y2: rc[1], stroke: "var(--line)", "stroke-width": 1 }, svg);
+      const t1 = txt(svg, lx, rc[1] - 2, L.name, "svg-label b");
+      if (L.id === sel) t1.setAttribute("fill", "var(--concept)");
+      txt(svg, lx, rc[1] + 13, L.coala + " · " + L.life, "svg-label m");
+    });
+  }
+  function show() {
+    const L = LAYERS.find(l => l.id === sel);
+    card.innerHTML =
+      `<h3><span class="dot" style="background:${L.c};width:14px;height:14px"></span>${esc(L.name)} <span class="tag c">${esc(L.coala)}</span></h3>
+       <p class="small" style="margin-top:8px">${esc(L.what)}</p>
+       <dl class="kv"><dt>Like</dt><dd>${esc(L.analogy)}</dd><dt>Lives</dt><dd>${esc(L.life)}</dd><dt>Written by</dt><dd>${esc(L.writer)}</dd><dt>Read by</dt><dd>${esc(L.reader)}</dd></dl>
+       <div style="margin-top:12px">${["pi", "opencode", "codex"].map(h => `<div class="hrow"><span class="hn">${h}</span><span>${esc(L.h[h])}</span></div>`).join("")}
+       <div class="hrow"><span class="muted tiny" style="padding-top:2px">FIELD</span><span>${esc(L.field)}</span></div></div>
+       <p class="small" style="margin-top:6px"><a href="${L.jump}">Go deeper →</a></p>`;
+  }
+  render(); show();
+})();
+
+/* ---------- memory 101 ---------- */
+(function types() {
+  const wrap = $("#typeCards");
+  TYPES.forEach(T => {
+    const d = document.createElement("div");
+    d.className = "type";
+    d.innerHTML = `<svg viewBox="0 0 200 92" aria-hidden="true"></svg><h3 style="color:inherit">${T.k}</h3><p class="small">${T.one} <span class="muted">${T.analogy}</span></p><p class="ex">${T.ex}</p>`;
+    wrap.appendChild(d);
+    const svg = d.querySelector("svg");
+    const P = projector(100, 46, 4.2);
+    if (T.glyph === "desk") {
+      box(svg, P, { x: -6, y: -6, z: 0, w: 12, d: 12, h: 1.2, c: T.c });
+      box(svg, P, { x: -3, y: -4, z: 1.2, w: 5, d: 3.5, h: 0.25, c: "var(--surface-2)" });
+      box(svg, P, { x: 1, y: 0, z: 1.2, w: 4, d: 3, h: 0.25, c: "var(--surface-2)" });
+      box(svg, P, { x: -4, y: 1, z: 1.2, w: 2, d: 2, h: 2, c: T.c });
+    } else if (T.glyph === "diary") {
+      box(svg, P, { x: -5, y: -4, z: 0, w: 10, d: 8, h: 2.6, c: T.c });
+      box(svg, P, { x: -5, y: -4, z: 2.6, w: 10, d: 1.2, h: 0.3, c: "var(--surface-2)" });
+      box(svg, P, { x: -3, y: -2, z: 2.6, w: 6, d: 0.4, h: 0.3, c: "var(--surface)" });
+    } else if (T.glyph === "cards") {
+      [[-7, -2], [-2, -2], [3, -2]].forEach((p, i) => box(svg, P, { x: p[0], y: p[1] + i * 0.8, z: 0, w: 4, d: 5, h: 1.3 + i * 1.2, c: T.c }));
+    } else {
+      [0, 1, 2].forEach(i => box(svg, P, { x: -5 + i * 0.6, y: -4 + i * 0.3, z: i * 1.5, w: 9, d: 7, h: 1.3, c: i === 1 ? "var(--surface-2)" : T.c }));
+    }
+  });
+  const wt = $("#whereText"), ht = $("#whenText");
+  wt.innerHTML = WHERE.param; ht.innerHTML = WHEN.hot;
+  pressGroup($("#whereToggle"), "k", k => { wt.innerHTML = WHERE[k]; });
+  pressGroup($("#whenToggle"), "k", k => { ht.innerHTML = WHEN[k]; });
+})();
+
+/* ---------- context window simulator ---------- */
+(function sim() {
+  const svg = $("#simSvg"), logEl = $("#simLog");
+  const TYPE = {
+    prefix: { c: "var(--l-ins)", h: 5, n: "Stable prefix (system, tools, AGENTS.md)" },
+    user: { c: "var(--l-ctx)", h: 3, n: "Your message" },
+    asst: { c: "var(--l-kv)", h: 3.4, n: "Model reply / tool call" },
+    tool: { c: "var(--l-ses)", h: 4.4, n: "Tool output" },
+    summary: { c: "var(--l-lt)", h: 6, n: "Compaction summary" },
+    synth: { c: "var(--muted)", h: 2.4, n: "Synthetic message" },
+  };
+  const PREFIX = 10000;
+  const st = { h: "pi", w: 64000, msgs: [], busy: false, squash: null, nComp: 0 };
+  const used = () => PREFIX + st.msgs.reduce((a, m) => a + m.tokens, 0);
+  const th = () => SIM[st.h].th(st.w);
+  const cfg = () => SIM[st.h];
+
+  function log(cls, html) {
+    const d = document.createElement("div");
+    d.className = "ent " + (cls || "");
+    d.innerHTML = html;
+    logEl.prepend(d);
+    while (logEl.children.length > 40) logEl.lastChild.remove();
+  }
+  function rules() {
+    const c = cfg();
+    $("#simRules").innerHTML = [
+      ["Compacts at", `${fmt(th())} tokens <span class="muted small">(${c.thTxt})</span>`],
+      ["Keeps word for word", c.keepTxt],
+      ["Summary", c.sumTxt],
+      ["Tool output cap", c.capTxt + (c.spill ? "" : " · no spill file")],
+    ].map(r => `<div class="rule"><div class="k">${r[0]}</div><div class="v small">${r[1]}</div></div>`).join("") +
+      `<p class="ev" style="grid-column:1/-1">${c.ev}</p>`;
+  }
+  function render() {
+    svg.textContent = "";
+    const L = 100, D = 14, P = projector(78, 48, 5.4);
+    const W = st.w;
+    const X = t => t / W * L;
+    // tray
+    box(svg, P, { x: 0, y: 0, z: -1, w: L, d: D, h: 1, c: "color-mix(in oklab, var(--muted) 30%, var(--surface))" });
+    // threshold + window planes
+    const xt = X(th());
+    const plane = (x, col, dash, label, sub) => {
+      el("polygon", { points: pts(P, [[x, 0, 0], [x, D, 0], [x, D, 9], [x, 0, 9]]), fill: col, "fill-opacity": 0.1, stroke: col, "stroke-width": 1.2, "stroke-dasharray": dash }, svg);
+      const p = P(x, 0, 9);
+      txt(svg, p[0] + 4, p[1] - 14, label, "svg-label b", { fill: col });
+      txt(svg, p[0] + 4, p[1] - 1, sub, "svg-mono");
+    };
+    // blocks
+    let acc = 0;
+    const all = [{ type: "prefix", tokens: PREFIX }].concat(st.msgs);
+    all.forEach((m, i) => {
+      const T = TYPE[m.type];
+      const w = Math.max(X(m.tokens), 0.28);
+      const cls = (m.fresh ? "drop " : "") + (st.squash && st.squash.has(m) ? "squash" : "");
+      const g = box(svg, P, { x: X(acc), y: 2, z: 0, w: Math.min(w, Math.max(0.28, L * 1.08 - X(acc))), d: D - 4, h: T.h, c: T.c, cls });
+      const tt = el("title", {}, g); tt.textContent = `${T.n}: ${fmt(m.tokens)} tokens${m.note ? " · " + m.note : ""}`;
+      acc += m.tokens;
+      m.fresh = false;
+    });
+    plane(xt, "var(--bad)", "", "compact here", fmt(th()) + " tok");
+    plane(L, "var(--muted)", "4 3", "window limit", fmt(W) + " tok");
+    const p0 = P(0, 0, 5);
+    txt(svg, p0[0] - 6, p0[1] - 10, "cached prefix →", "svg-mono", { "text-anchor": "start" });
+    // meter
+    const u = used();
+    $("#mFill").style.width = clamp(u / W * 100, 0, 100) + "%";
+    $("#mPrefix").style.width = (PREFIX / W * 100) + "%";
+    $("#mTh").style.left = (th() / W * 100) + "%";
+    $("#mUsed").textContent = `in window ${fmt(u)} (${(u / W * 100).toFixed(1)}%)`;
+    $("#mThTxt").textContent = `compaction at ${fmt(th())}`;
+    $("#mWin").textContent = `window ${fmt(W)}`;
+  }
+  function legend() {
+    $("#simLegend").innerHTML = Object.values(TYPE).map(t => `<span><i class="dot" style="background:${t.c}"></i>${t.n}</span>`).join("");
+  }
+  function push(type, tokens, note) { const m = { type, tokens, fresh: true, note }; st.msgs.push(m); return m; }
+
+  function addTool() {
+    push("asst", rnd(150, 450), "tool call");
+    const raw = rnd(3000, 42000), c = cfg();
+    let t = raw;
+    if (raw > c.cap) {
+      t = c.cap;
+      log("trunc", c.spill
+        ? `Tool output was <b>${fmt(raw)}</b> tokens. ${esc(c.name)} capped it at <b>${fmt(c.cap)}</b> (${c.capTxt}). The ${esc(c.spill)}, and the model is told where.`
+        : `Tool output was <b>${fmt(raw)}</b> tokens. codex cut it to <b>${fmt(c.cap)}</b> from the <b>middle</b> when recording it into history. The full payload survives only in the rollout file; the model is never pointed at it.`);
+    } else log("", `Tool output: ${fmt(raw)} tokens, under the cap.`);
+    push("tool", t, raw > c.cap ? `truncated from ${fmt(raw)}` : "");
+    push("asst", rnd(200, 900));
+  }
+  function addUser() {
+    push("user", rnd(120, 1100));
+    push("asst", rnd(300, 1500));
+    log("", "You asked something; the model replied.");
+  }
+  function check() {
+    const u = used();
+    if (u > st.w) {
+      const msg = {
+        pi: "Request overflowed. pi removes the failed attempt, compacts, and retries once.",
+        ocl: "Request overflowed. opencode holds back your last message, summarizes the rest, then replays it.",
+        oc2: "Request overflowed. opencode v2 compacts once and retries once.",
+        codex: "Request overflowed the window. codex <b>fails this turn</b> and marks usage as full, so the next turn starts with a compaction.",
+      }[st.h];
+      log("bad", msg);
+      return compact();
+    }
+    if (u > th()) return compact();
+    return Promise.resolve();
+  }
+  function compact() {
+    const c = cfg(), msgs = st.msgs;
+    let old = [], keep = [], out = [];
+    const tok = a => a.reduce((s, m) => s + m.tokens, 0);
+    const hadSummary = msgs.some(m => m.type === "summary");
+    if (st.h === "pi") {
+      let i = msgs.length, acc = 0;
+      while (i > 0 && acc < 20000) { i--; acc += msgs[i].tokens; }
+      while (i > 0 && msgs[i].type === "tool") i--;
+      old = msgs.slice(0, i); keep = msgs.slice(i);
+      const s = clamp(Math.round(tok(old) * 0.07), 1200, 13107);
+      out = [{ type: "summary", tokens: s, fresh: true, note: "Goal · Constraints · Progress · Decisions · Next steps · Critical context" }].concat(keep);
+    } else if (st.h === "ocl") {
+      const budget = clamp(0.25 * th(), 2000, 15000);
+      let i = msgs.length, acc = 0;
+      while (i > 0 && acc + msgs[i - 1].tokens <= budget) { i--; acc += msgs[i].tokens; }
+      old = msgs.slice(0, i); keep = msgs.slice(i);
+      const s = clamp(Math.round(tok(old) * 0.06), 1000, 6000);
+      out = [{ type: "summary", tokens: s, fresh: true, note: "What did we do so far? + anchored summary" }].concat(keep, [{ type: "synth", tokens: 40, fresh: true, note: "Continue if you have next steps" }]);
+    } else if (st.h === "oc2") {
+      old = msgs.slice(); keep = [];
+      const recent = Math.min(8000, tok(msgs));
+      const s = clamp(Math.round(tok(old) * 0.05), 800, 4096);
+      out = [{ type: "summary", tokens: s + recent, fresh: true, note: "<conversation-checkpoint>: summary + last 8k as text" }];
+    } else {
+      let acc = 0; const ku = [];
+      for (let i = msgs.length - 1; i >= 0; i--) {
+        const m = msgs[i];
+        if (m.type === "user" && acc + m.tokens <= 20000) { ku.unshift(m); acc += m.tokens; }
+      }
+      old = msgs.filter(m => !ku.includes(m)); keep = ku;
+      const s = clamp(Math.round(tok(old) * 0.04), 800, 6000);
+      out = ku.concat([{ type: "summary", tokens: s, fresh: true, note: "\"Another language model started to solve this problem…\"" }]);
+    }
+    if (!old.length) { log("", "Nothing old enough to summarize yet."); return Promise.resolve(); }
+    st.nComp++;
+    const before = used();
+    st.squash = new Set(old);
+    render();
+    st.busy = true; setBusy();
+    return new Promise(res => setTimeout(() => {
+      st.msgs = out; st.squash = null;
+      const after = used();
+      const kept = {
+        pi: `kept the newest <b>${fmt(tok(keep))}</b> tokens word for word (cut moved so a tool result never loses its call)`,
+        ocl: `kept <b>${fmt(tok(keep))}</b> tokens of recent messages (budget ${fmt(clamp(0.25 * th(), 2000, 15000))}) and added a synthetic "Continue" message`,
+        oc2: `kept nothing as real messages: the last ≤8k tokens are pasted as text inside one checkpoint`,
+        codex: `kept only your <b>${keep.length}</b> user messages (${fmt(tok(keep))} tokens). Every model reply, tool call and output was dropped; developer/env context is re-rendered`,
+      }[st.h];
+      log("compact", `<b>Compaction #${st.nComp}</b> at ${fmt(before)} tokens → ${fmt(after)}. Summarized ${old.length} messages; ${kept}. ${hadSummary ? (st.h === "pi" ? "The earlier summary was merged with the UPDATE prompt (&lt;previous-summary&gt;)." : st.h === "codex" ? "The earlier summary was filtered out by its prefix and treated as plain history." : "The earlier summary was passed as &lt;prior-summary&gt;.") : ""} <span class="ev">${esc(c.note)}</span>`);
+      log("cache", st.h === "codex"
+        ? "Cache: history after the stable prefix changed, so it is re-read at full price once. codex reuses the same client session during compaction, so sticky routing survives."
+        : st.h === "pi"
+          ? "Cache: history after the system prompt changed, so it is re-read at full price once. The summarizer call itself runs with cache retention \"none\" and a fresh session id."
+          : "Cache: history after the system prompt changed, so it is re-read at full price once.");
+      st.busy = false; setBusy();
+      render(); res();
+    }, 520));
+  }
+  function setBusy() { ["#bUser", "#bTool", "#bAuto", "#bReset"].forEach(s => { $(s).disabled = st.busy; }); }
+  function reset() {
+    st.msgs = []; st.nComp = 0; logEl.innerHTML = "";
+    log("", `Fresh session on <b>${esc(cfg().name)}</b> with a ${fmt(st.w)}-token window. The first ${fmt(PREFIX)} tokens are the stable prefix the provider can cache.`);
+    rules(); render();
+  }
+  $("#bUser").addEventListener("click", () => { addUser(); render(); check(); });
+  $("#bTool").addEventListener("click", () => { addTool(); render(); check(); });
+  $("#bReset").addEventListener("click", reset);
+  $("#bAuto").addEventListener("click", async () => {
+    st.busy = true; setBusy();
+    for (let i = 0; i < 10; i++) {
+      addUser();
+      const n = rnd(0, 2);
+      for (let k = 0; k < n; k++) addTool();
+      render();
+      await check();
+      st.busy = true; setBusy();
+      await new Promise(r => setTimeout(r, 260));
+    }
+    st.busy = false; setBusy();
+  });
+  pressGroup($("#simHarness"), "h", h => { st.h = h; reset(); });
+  pressGroup($("#simWin"), "w", w => { st.w = +w; reset(); });
+  legend(); reset();
+})();
+
+/* ---------- buildings ---------- */
+(function buildings() {
+  const svg = $("#bldSvg"), card = $("#bldCard");
+  const P = projector(92, 262, 10);
+  let sel = { h: "codex", l: "lt" };
+  const order = LAYERS.slice().reverse(); // bottom first
+  function render() {
+    svg.textContent = "";
+    ["pi", "opencode", "codex"].forEach((h, i) => {
+      const bx = i * 12, by = -i * 12;
+      el("polygon", { points: pts(P, [[bx - 0.8, by - 0.8, -0.3], [bx + 8.8, by - 0.8, -0.3], [bx + 8.8, by + 8.8, -0.3], [bx - 0.8, by + 8.8, -0.3]]), fill: "var(--line)", opacity: 0.55 }, svg);
+      order.forEach((L, k) => {
+        const status = BLD_STATUS[h][L.id];
+        const isSel = sel.h === h && sel.l === L.id;
+        const wrap = el("g", { class: "lift", style: isSel ? "transform:translate(0,-7px)" : "" }, svg);
+        const cls = status === "none" ? "ghost" : status === "half" ? "half" : status === "dim" ? "dim" : "";
+        const g = box(wrap, P, { x: bx, y: by, z: k * 3.9, w: 8, d: 8, h: 3, c: L.c, cls });
+        if (isSel) g.querySelectorAll("polygon").forEach(p => { p.style.stroke = "var(--ink)"; p.style.strokeWidth = "1.4"; });
+        makeHit(g, `${h}: ${L.name}`, () => { sel = { h, l: L.id }; render(); show(); });
+      });
+      const b = P(bx + 8, by + 8, 0);
+      txt(svg, b[0], b[1] + 26, h, "svg-label b", { "text-anchor": "middle", fill: "var(--harness)", "font-size": 15 });
+    });
+    // floor key on the left
+    order.slice().reverse().forEach((L, i) => {
+      const x = 14 + (i % 3) * 205, y = 410 + Math.floor(i / 3) * 18;
+      el("rect", { x, y: y - 9, width: 9, height: 9, rx: 2, fill: L.c }, svg);
+      txt(svg, x + 14, y, L.name, "svg-label m");
+    });
+  }
+  function show() {
+    const L = LAYERS.find(l => l.id === sel.l);
+    const st = BLD_STATUS[sel.h][sel.l];
+    const tag = { full: '<span class="tag ok">built</span>', half: '<span class="tag warn">exists, off by default</span>', none: '<span class="tag">absent</span>', dim: '<span class="tag">provider-owned</span>' }[st];
+    const d = BLD[sel.h][sel.l];
+    card.innerHTML = `<div class="eyebrow"><span class="hn">${sel.h}</span> · <span class="cn">${esc(L.name)}</span></div>
+      <h3 style="margin-bottom:8px">${esc(L.coala)} ${tag}</h3>
+      <ul class="clean small">${d.slice(0, 3).filter(Boolean).map(s => `<li>${esc(s)}</li>`).join("")}</ul>
+      ${d[3] ? `<p class="ev" style="margin-top:10px">${esc(d[3])}</p>` : ""}
+      <div class="row" style="margin-top:14px">${["pi", "opencode", "codex"].filter(h => h !== sel.h).map(h => `<button class="chip" type="button" data-h="${h}">Compare with ${h}</button>`).join("")}</div>`;
+    card.querySelectorAll("button[data-h]").forEach(b => b.addEventListener("click", () => { sel = { h: b.dataset.h, l: sel.l }; render(); show(); }));
+  }
+  render(); show();
+
+  // comparison table
+  const tb = $("#cmpTable tbody");
+  tb.innerHTML = CMP.map(r => {
+    const L = LAYERS.find(l => l.id === r[0]);
+    return `<tr data-l="${r[0]}"><td class="mech"><span class="dot" style="background:${L.c}"></span>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${esc(r[3])}</td><td>${esc(r[4])}</td></tr>`;
+  }).join("");
+  const f = $("#tblFilter");
+  const ids = ["all", "ctx", "kv", "ses", "ins", "lt"];
+  f.innerHTML = ids.map(id => {
+    const L = LAYERS.find(l => l.id === id);
+    return `<button class="chip" type="button" data-l="${id}" aria-pressed="${id === "all"}">${L ? `<span class="dot" style="background:${L.c}"></span>${esc(L.name)}` : "All mechanisms"}</button>`;
+  }).join("");
+  f.addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    f.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
+    tb.querySelectorAll("tr").forEach(tr => { tr.hidden = !(b.dataset.l === "all" || tr.dataset.l === b.dataset.l); });
+  });
+
+  // stores
+  $("#storeCards").innerHTML = STORES.map(s => `<div class="card"><div class="eyebrow"><span class="hn">${s.h}</span></div><svg viewBox="0 0 240 90" data-k="${s.kind}" aria-hidden="true" style="width:100%;height:auto"></svg><h4>${s.title}</h4><p class="small">${s.body}</p><p class="ev meta">${s.ev}</p></div>`).join("");
+  document.querySelectorAll("#storeCards svg").forEach(svg => {
+    const k = svg.dataset.k;
+    if (k === "tree") {
+      const N = [[20, 45, 1], [70, 45, 1], [120, 25, 1], [170, 25, 1], [220, 25, 2], [120, 68, 0], [170, 68, 0]];
+      [[0, 1], [1, 2], [2, 3], [3, 4], [1, 5], [5, 6]].forEach(([a, b]) => el("line", { x1: N[a][0], y1: N[a][1], x2: N[b][0], y2: N[b][1], stroke: N[b][2] ? "var(--l-ses)" : "var(--muted)", "stroke-width": 2, "stroke-dasharray": N[b][2] ? "" : "4 3" }, svg));
+      N.forEach(n => el("circle", { cx: n[0], cy: n[1], r: n[2] === 2 ? 8 : 6, fill: n[2] ? "var(--l-ses)" : "var(--surface-2)", stroke: n[2] ? "var(--l-ses)" : "var(--muted)", "stroke-width": 1.5 }, svg));
+      txt(svg, 212, 10, "leaf", "svg-mono");
+      txt(svg, 132, 88, "abandoned branch", "svg-mono");
+    } else if (k === "db") {
+      const P = projector(120, 18, 5.2);
+      [0, 1, 2, 3].forEach(i => box(svg, P, { x: 0, y: -6 + i * 3.2, z: 0, w: 14, d: 2.6, h: 1.4, c: i === 3 ? "var(--l-lt)" : "var(--l-ses)" }));
+      txt(svg, 4, 84, "seq 1 · 2 · 3 · compaction ▸ prompt", "svg-mono");
+    } else {
+      ["11/25", "11/26", "11/27"].forEach((d, i) => {
+        const x = 12 + i * 78;
+        el("rect", { x, y: 14, width: 64, height: 54, rx: 6, fill: "var(--surface-2)", stroke: "var(--line)" }, svg);
+        txt(svg, x + 6, 28, d, "svg-mono");
+        [0, 1].forEach(j => el("rect", { x: x + 8, y: 36 + j * 14, width: 48, height: 9, rx: 2, fill: i === 0 ? "var(--muted)" : "var(--l-ses)", opacity: i === 0 ? 0.5 : 1 }, svg));
+      });
+      txt(svg, 12, 84, ".zst after 7 days", "svg-mono");
+    }
+  });
+
+  // lessons
+  $("#lessons").innerHTML = LESSONS.map(l => `<details class="acc"><summary>${esc(l[0])}</summary><div class="body"><p>${esc(l[1])}</p><p class="ev" style="margin-top:6px">${esc(l[2])}</p></div></details>`).join("");
+})();
+
+/* ---------- conveyor (codex, mem0, supermemory) ---------- */
+function conveyor(svg, bodyEl, stepsEl, stages) {
+  let cur = 0;
+  const n = stages.length;
+  const sp = 7, w = 6;
+  const s = Math.min(9, 600 / ((n - 1) * 2 * sp * C30 + (w + w) * C30));
+  const span = (n - 1) * 2 * sp * C30 * s + 2 * w * C30 * s;
+  const ox = (640 - span) / 2 + w * C30 * s;
+  const P = projector(ox, 92, s);
+  svg.setAttribute("viewBox", "0 0 640 200");
+  function render() {
+    svg.textContent = "";
+    const Lx = (n - 1) * sp;
+    el("polygon", { points: pts(P, [[w / 2 + 1.6, w / 2 + 1.6, 0], [w / 2 + 1.6 + Lx, w / 2 + 1.6 - Lx, 0], [w / 2 - 1.6 + Lx, w / 2 - 1.6 - Lx, 0], [w / 2 - 1.6, w / 2 - 1.6, 0]]), fill: "color-mix(in oklab, var(--muted) 22%, var(--surface))", stroke: "var(--line)" }, svg);
+    stages.forEach((S, i) => {
+      const x = i * sp, y = -i * sp, on = i === cur, done = i < cur;
+      const g = box(svg, P, { x, y, z: 0, w, d: w, h: on ? 5.5 : 3.6, c: S.c, cls: on || done ? "" : "half" });
+      makeHit(g, S.t, () => { cur = i; render(); show(); });
+      if (on) box(svg, P, { x: x + 2, y: y + 2, z: 5.5, w: 2, d: 2, h: 2, c: "var(--ink)", cls: "packet" });
+      const b = P(x + w, y + w, 0);
+      txt(svg, b[0], b[1] + 18, S.t, "svg-label b", { "text-anchor": "middle", "font-size": 12 });
+      txt(svg, b[0], b[1] + 32, S.s, "svg-label m", { "text-anchor": "middle", "font-size": 10.5 });
+    });
+  }
+  function show() {
+    const S = stages[cur];
+    bodyEl.innerHTML = `<h4 style="margin-bottom:6px">${cur + 1}. ${esc(S.t)} <span class="muted small" style="font-weight:400">· ${esc(S.s)}</span></h4><p class="small">${S.body}</p>`;
+    stepsEl.querySelectorAll("button").forEach((b, i) => b.setAttribute("aria-current", i === cur ? "true" : "false"));
+  }
+  stepsEl.innerHTML = stages.map((S, i) => `<button type="button">${i + 1}. ${esc(S.t)}</button>`).join("") + `<button type="button" data-next="1">Next →</button>`;
+  stepsEl.querySelectorAll("button").forEach((b, i) => b.addEventListener("click", () => { cur = b.dataset.next ? (cur + 1) % n : i; render(); show(); }));
+  render(); show();
+}
+conveyor($("#codexSvg"), $("#codexStep"), $("#codexSteps"), CODEX_STAGES);
+conveyor($("#smSvg"), $("#smStep"), $("#smSteps"), SM_STAGES);
+(function mem0() {
+  conveyor($("#m0Svg"), $("#m0Step"), $("#m0Steps"), M0.paper);
+  pressGroup($("#m0Ver"), "v", v => conveyor($("#m0Svg"), $("#m0Step"), $("#m0Steps"), M0[v]));
+})();
+
+/* ---------- mem0 playground ---------- */
+(function playground() {
+  const st = { mode: "classic", i: 0, store: [], nid: 0 };
+  const chat = $("#pgChat"), ops = $("#pgOps"), store = $("#pgStore"), note = $("#pgNote"), next = $("#pgNext");
+  function renderStore() {
+    if (!st.store.length) { store.innerHTML = '<p class="small muted">Empty.</p>'; return; }
+    store.innerHTML = st.store.map(m => `<div class="mem ${m.st}"><span class="id">#${m.id}</span><span>${esc(m.text)}${m.st === "chg" ? ` <span class="tag warn">updated</span>` : m.st === "new" ? ` <span class="tag ok">new</span>` : m.st === "gone" ? ` <span class="tag bad">deleted</span>` : ""}</span></div>`).join("");
+  }
+  function reset() {
+    st.i = 0; st.store = []; st.nid = 0;
+    chat.innerHTML = ""; ops.innerHTML = '<p class="small muted">Press "Send next message".</p>';
+    next.disabled = false;
+    note.innerHTML = st.mode === "classic"
+      ? "Classic mode (paper / v1): two LLM calls per message. The second compares each new fact with similar stored memories and picks ADD, UPDATE, DELETE or NOOP. Ids shown to the model are small integers."
+      : "ADD-only mode (open source since Apr 2026): one LLM call, new facts are appended, exact duplicates dropped by hash. Contradictions are left for search ranking, or for the paid platform's background Dream job.";
+    renderStore();
+  }
+  next.addEventListener("click", () => {
+    const step = PG[st.i]; if (!step) return;
+    const b = document.createElement("div"); b.className = "bubble user"; b.textContent = step.u; chat.appendChild(b);
+    st.store.forEach(m => { if (m.st !== "gone") m.st = ""; });
+    const list = step[st.mode];
+    ops.innerHTML = list.map(o => `<div class="op ${o[0]}"><b>${o[0]}</b><span>${o[0] === "UPDATE" ? `${esc(o[1])} → ${esc(o[2])}` : esc(o[1])}</span></div>`).join("");
+    list.forEach(o => {
+      if (o[0] === "ADD") st.store.push({ id: st.nid++, text: o[1], st: "new" });
+      if (o[0] === "UPDATE") { const m = st.store.find(x => x.text === o[1]); if (m) { m.text = o[2]; m.st = "chg"; } }
+      if (o[0] === "DELETE") { const m = st.store.find(x => x.text === o[1]); if (m) m.st = "gone"; }
+    });
+    renderStore();
+    st.i++;
+    if (st.i >= PG.length) {
+      next.disabled = true;
+      note.innerHTML = st.mode === "classic"
+        ? "<b>End state:</b> one current fact per topic and a clean profile. The price: 2 LLM calls per message, and a wrong UPDATE or DELETE silently destroys information (the SQLite history log is the only way back)."
+        : "<b>End state:</b> ask \"what language does Asha write?\" and search returns both \"Mostly writes Go\" and \"Mostly writes Rust\", and both Postgres and SQLite facts. Cheaper writes, messier reads: ranking or a background job has to decide which is current.";
+    }
+  });
+  $("#pgReset").addEventListener("click", reset);
+  pressGroup($("#pgMode"), "m", m => { st.mode = m; reset(); });
+  reset();
+})();
+
+/* ---------- mem0 score fusion ---------- */
+(function fusion() {
+  const ids = ["fSem", "fBm", "fEnt", "fTh"];
+  const svg = $("#fuseSvg"), out = $("#fuseTxt");
+  function upd() {
+    const [sem, bm, ent, thr] = ids.map(i => +$("#" + i).value);
+    ids.forEach(i => { $("#" + i + "V").textContent = (+$("#" + i).value).toFixed(2); });
+    const total = (sem + bm + ent) / 2.5;
+    const dropped = sem < thr;
+    svg.textContent = "";
+    const X0 = 110, W = 290;
+    const rows = [["semantic", sem, 1, "var(--l-ctx)"], ["BM25", bm, 1, "var(--l-kv)"], ["entity", ent, 0.5, "var(--l-ins)"]];
+    rows.forEach((r, i) => {
+      const y = 14 + i * 30;
+      txt(svg, X0 - 10, y + 12, r[0], "svg-label m", { "text-anchor": "end" });
+      el("rect", { x: X0, y, width: W * r[2] / 1, height: 16, rx: 4, fill: "var(--surface-2)", stroke: "var(--line)" }, svg);
+      el("rect", { x: X0, y, width: Math.max(0.5, W * r[1]), height: 16, rx: 4, fill: r[3], opacity: dropped ? 0.3 : 1 }, svg);
+      txt(svg, X0 + W * r[2] + 6, y + 12, r[1].toFixed(2), "svg-mono");
+    });
+    const tx = X0 + W * thr;
+    el("line", { x1: tx, y1: 10, x2: tx, y2: 34, stroke: "var(--bad)", "stroke-width": 2 }, svg);
+    const y = 118;
+    txt(svg, X0 - 10, y + 13, "combined", "svg-label b", { "text-anchor": "end" });
+    el("rect", { x: X0, y, width: W, height: 20, rx: 5, fill: "var(--surface-2)", stroke: "var(--line)" }, svg);
+    el("rect", { x: X0, y, width: dropped ? 0.5 : W * total, height: 20, rx: 5, fill: "var(--l-lt)" }, svg);
+    txt(svg, X0 + 6, y + 40, dropped ? "dropped before ranking" : `(${sem.toFixed(2)} + ${bm.toFixed(2)} + ${ent.toFixed(2)}) ÷ 2.5 = ${total.toFixed(3)}`, "svg-mono");
+    out.innerHTML = dropped
+      ? `Semantic similarity ${sem.toFixed(2)} is under the threshold ${thr.toFixed(2)}, so this memory is <b>never ranked</b>, however well its keywords or entities match. Keyword and entity signals can only reorder candidates the embedding already found.`
+      : `Combined score <b>${total.toFixed(3)}</b>. All three signals active means dividing by 2.5; with fewer signals the divisor drops to 2.0, 1.5 or 1.0. Entity boost = similarity × 0.5, reduced for entities linked to many memories.`;
+  }
+  ids.forEach(i => $("#" + i).addEventListener("input", upd));
+  upd();
+})();
+
+/* ---------- mem0 results chart ---------- */
+(function chart() {
+  const svg = $("#m0Chart"), tip = $("#m0Tip"), stage = svg.parentElement;
+  const M = { l: 52, r: 18, t: 16, b: 50 }, Wd = 560, Ht = 330;
+  const lx = v => Math.log10(v), x0 = lx(0.5), x1 = lx(100);
+  const X = v => M.l + (lx(v) - x0) / (x1 - x0) * (Wd - M.l - M.r);
+  const Y = v => M.t + (75 - v) / 30 * (Ht - M.t - M.b);
+  [45, 50, 55, 60, 65, 70, 75].forEach(v => {
+    el("line", { x1: M.l, x2: Wd - M.r, y1: Y(v), y2: Y(v), stroke: "var(--line)", "stroke-width": 1 }, svg);
+    txt(svg, M.l - 8, Y(v) + 4, v, "svg-mono", { "text-anchor": "end" });
+  });
+  [0.5, 1, 2, 5, 10, 20, 50, 100].forEach(v => {
+    el("line", { x1: X(v), x2: X(v), y1: Ht - M.b, y2: Ht - M.b + 5, stroke: "var(--muted)" }, svg);
+    txt(svg, X(v), Ht - M.b + 18, v + "s", "svg-mono", { "text-anchor": "middle" });
+  });
+  el("line", { x1: M.l, x2: Wd - M.r, y1: Ht - M.b, y2: Ht - M.b, stroke: "var(--muted)" }, svg);
+  txt(svg, (M.l + Wd - M.r) / 2, Ht - 8, "p95 total latency, seconds (log scale) — faster ←", "svg-label m", { "text-anchor": "middle" });
+  txt(svg, 0, 0, "LLM-judge score J", "svg-label m", { transform: `translate(12,${(M.t + Ht - M.b) / 2}) rotate(-90)`, "text-anchor": "middle" });
+  const left = { "Mem0": 1, "LangMem": 1, "OpenAI": 0 };
+  M0_RESULTS.forEach(d => {
+    const cx = X(d.p95), cy = Y(d.j);
+    const col = d.fam ? "var(--ch-b)" : "var(--ch-a)";
+    const g = el("g", { class: "hit", tabindex: 0, role: "img", "aria-label": `${d.n}: J ${d.j}, p95 ${d.p95}s` }, svg);
+    el("circle", { cx, cy, r: 14, fill: "transparent" }, g);
+    el("circle", { cx, cy, r: 6.5, fill: col, stroke: "var(--surface)", "stroke-width": 2 }, g);
+    txt(g, left[d.n] ? cx - 11 : cx + 11, cy + 4, d.n, "svg-label", { "text-anchor": left[d.n] ? "end" : "start", "font-size": 11.5 });
+    const showTip = () => {
+      tip.hidden = false;
+      tip.innerHTML = `<b>${esc(d.n)}</b><br>J ${d.j.toFixed(2)} · p95 ${d.p95}s<br>memory tokens ${d.tok}`;
+      const r = svg.getBoundingClientRect(), sr = stage.getBoundingClientRect();
+      const px = (cx / Wd) * r.width + r.left - sr.left, py = (cy / Ht) * r.height + r.top - sr.top;
+      tip.style.left = Math.min(px + 12, sr.width - 150) + "px"; tip.style.top = (py - 10) + "px";
+    };
+    g.addEventListener("mouseenter", showTip); g.addEventListener("focus", showTip);
+    g.addEventListener("mouseleave", () => tip.hidden = true); g.addEventListener("blur", () => tip.hidden = true);
+  });
+  const lg = el("g", {}, svg);
+  el("circle", { cx: Wd - 130, cy: 236, r: 5, fill: "var(--ch-b)" }, lg); txt(lg, Wd - 120, 240, "mem0 variants", "svg-label m");
+  el("circle", { cx: Wd - 130, cy: 254, r: 5, fill: "var(--ch-a)" }, lg); txt(lg, Wd - 120, 258, "other systems", "svg-label m");
+  const tbl = $("#m0Table");
+  tbl.innerHTML = `<div class="tbl-wrap"><table style="min-width:0"><thead><tr><th>System</th><th>J</th><th>p95 total (s)</th><th>Memory tokens</th></tr></thead><tbody>${M0_RESULTS.map(d => `<tr><td>${esc(d.n)}</td><td class="mono">${d.j.toFixed(2)}</td><td class="mono">${d.p95}</td><td class="mono">${d.tok}</td></tr>`).join("")}</tbody></table></div>`;
+  pressGroup($("#m0View"), "v", v => { svg.hidden = v !== "chart"; tbl.hidden = v !== "table"; tip.hidden = true; });
+})();
+
+/* ---------- supermemory graph ---------- */
+(function smGraph() {
+  const svg = $("#smGraph"), evEl = $("#sgEvent"), nodeEl = $("#sgNode");
+  const P = projector(246, 78, 30);
+  let k = 0, selNode = null;
+  const STEPS = SG.length + 1;
+  function stateAt(k) {
+    const nodes = SG.slice(0, Math.min(k, SG.length)).map(n => Object.assign({}, n, { flags: Object.assign({}, n.flags) }));
+    nodes.forEach(n => { if (n.retire) { const o = nodes.find(x => x.id === n.retire); if (o) o.flags.isLatest = false; } });
+    if (k > SG.length) { const e = nodes.find(x => x.forget); if (e) { e.flags.isForgotten = true; e.flags.forgetReason = "time-based"; } }
+    return nodes;
+  }
+  function render() {
+    svg.textContent = "";
+    el("polygon", { points: pts(P, [[0, 0, 0], [11, 0, 0], [11, 8, 0], [0, 8, 0]]), fill: "var(--surface-2)", stroke: "var(--line)" }, svg);
+    for (let i = 1; i < 11; i++) el("line", { x1: P(i, 0, 0)[0], y1: P(i, 0, 0)[1], x2: P(i, 8, 0)[0], y2: P(i, 8, 0)[1], stroke: "var(--line)", "stroke-width": 0.5 }, svg);
+    for (let j = 1; j < 8; j++) el("line", { x1: P(0, j, 0)[0], y1: P(0, j, 0)[1], x2: P(11, j, 0)[0], y2: P(11, j, 0)[1], stroke: "var(--line)", "stroke-width": 0.5 }, svg);
+    const nodes = stateAt(k);
+    const top = n => P(n.x, n.y, n.flags.isLatest === false || n.flags.isForgotten ? 0.8 : 1.4);
+    nodes.forEach(n => {
+      if (!n.rel) return;
+      const o = nodes.find(x => x.id === n.rel[0]); if (!o) return;
+      const a = top(n), b = top(o);
+      const col = { updates: "var(--warn)", extends: "var(--l-lt)", derives: "var(--l-ins)" }[n.rel[1]];
+      el("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: col, "stroke-width": 2.5, "stroke-dasharray": n.rel[1] === "derives" ? "6 4" : "" }, svg);
+      txt(svg, (a[0] + b[0]) / 2 + 6, (a[1] + b[1]) / 2 - 4, n.rel[1], "svg-mono", { fill: col });
+    });
+    nodes.slice().sort((a, b) => (a.x + a.y) - (b.x + b.y)).forEach(n => {
+      const old = n.flags.isLatest === false, gone = n.flags.isForgotten;
+      const c = n.flags.isInference ? "var(--l-ins)" : "var(--l-lt)";
+      const g = box(svg, P, { x: n.x - 0.8, y: n.y - 0.8, z: 0, w: 1.6, d: 1.6, h: old || gone ? 0.8 : 1.4, c, cls: (gone ? "ghost" : old ? "dim" : n.flags.isInference ? "half" : "") + (k <= SG.length && SG[k - 1] && SG[k - 1].id === n.id ? " drop" : "") });
+      makeHit(g, n.text, () => { selNode = n.id; render(); });
+      const t = top(n);
+      const lab = txt(svg, t[0], t[1] - 30, n.text, "svg-label" + (selNode === n.id ? " b" : ""), { "text-anchor": "middle", "font-size": 11.5 });
+      if (old || gone) { lab.setAttribute("fill", "var(--muted)"); lab.setAttribute("text-decoration", "line-through"); }
+    });
+    const sn = nodes.find(n => n.id === selNode);
+    nodeEl.innerHTML = sn ? `<div class="panel" style="padding:12px;box-shadow:none"><b>${esc(sn.text)}</b><dl class="kv">${Object.entries(sn.flags).map(([a, b]) => `<dt>${a}</dt><dd class="mono">${esc(b)}</dd>`).join("")}</dl></div>` : `<p class="muted small">Click a node to see its flags.</p>`;
+    $("#sgNext").disabled = k >= STEPS;
+  }
+  function step() {
+    k++;
+    if (k <= SG.length) evEl.innerHTML = `<b>+ "${esc(SG[k - 1].text)}"</b><br>${SG[k - 1].ev}`;
+    else evEl.innerHTML = `<b>A day after the exam.</b><br>forgetAfter passed, so the exam memory is now isForgotten. It is hidden from search unless you pass include.forgotten. The other memories are untouched.`;
+    selNode = k <= SG.length ? SG[k - 1].id : "e";
+    render();
+  }
+  $("#sgNext").addEventListener("click", step);
+  $("#sgReset").addEventListener("click", () => { k = 0; selNode = null; evEl.innerHTML = "Empty namespace. Add the first fact."; render(); });
+  evEl.innerHTML = "Empty namespace. Add the first fact.";
+  step();
+})();
+
+/* ---------- city ---------- */
+(function city() {
+  const svg = $("#citySvg"), card = $("#cityCard"), f = $("#cityFilter");
+  const P = projector(278, 112, 7);
+  let filter = "All", sel = 4;
+  const FILTERS = ["All", "Working", "Episodic", "Semantic", "Procedural", "Parametric", "Hot path", "Background"];
+  f.innerHTML = FILTERS.map(x => `<button class="chip" type="button" data-f="${x}" aria-pressed="${x === "All"}">${x}</button>`).join("");
+  f.addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    filter = b.dataset.f;
+    f.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
+    render();
+  });
+  const match = d => filter === "All" || d.types.includes(filter) || d.when.includes(filter);
+  function render() {
+    svg.textContent = "";
+    const items = CITY.map((d, i) => ({ d, i, col: i % 4, row: Math.floor(i / 4) }));
+    items.forEach(({ col, row }) => {
+      const x = col * 13, y = row * 13;
+      el("polygon", { points: pts(P, [[x + 0.6, y + 0.6, 0], [x + 12.4, y + 0.6, 0], [x + 12.4, y + 12.4, 0], [x + 0.6, y + 12.4, 0]]), fill: "var(--surface-2)", stroke: "var(--line)" }, svg);
+    });
+    items.slice().sort((a, b) => (a.col + a.row) - (b.col + b.row)).forEach(({ d, i, col, row }) => {
+      const x = col * 13 + 3, y = row * 13 + 3;
+      const on = match(d);
+      const wrap = el("g", { class: "lift", style: i === sel ? "transform:translate(0,-6px)" : "" }, svg);
+      const g = box(wrap, P, { x, y, z: 0, w: 7, d: 7, h: 2 + d.n2 * 2.2, c: d.c, cls: on ? "" : "dim" });
+      if (i === sel) g.querySelectorAll("polygon").forEach(p => { p.style.stroke = "var(--ink)"; p.style.strokeWidth = "1.4"; });
+      makeHit(g, d.n, () => { sel = i; render(); show(); });
+    });
+    items.slice().sort((a, b) => (a.col + a.row) - (b.col + b.row)).forEach(({ d, i, col, row }) => {
+      const t = P(col * 13 + 6.5, row * 13 + 6.5, 2 + d.n2 * 2.2);
+      txt(svg, t[0], t[1] + 4 - (i === sel ? 6 : 0), i + 1, "svg-label b", { "text-anchor": "middle", "font-size": 12, opacity: match(d) ? 1 : 0.4, "paint-order": "stroke", stroke: "var(--surface)", "stroke-width": 3, "pointer-events": "none" });
+    });
+    const lst = $("#cityList");
+    lst.innerHTML = CITY.map((d, i) => `<button class="chip" type="button" data-i="${i}" aria-pressed="${i === sel}" style="opacity:${match(d) ? 1 : 0.45}"><b class="mono">${i + 1}</b> ${esc(d.n)}</button>`).join("");
+  }
+  function show() {
+    const d = CITY[sel];
+    card.innerHTML = `<div class="eyebrow">${esc(d.sys)}</div><h3 style="margin-bottom:8px"><span class="dot" style="background:${d.c};width:12px;height:12px;margin-right:8px"></span>${esc(d.n)}</h3>
+      <div class="row" style="margin-bottom:10px">${d.types.map(t => `<span class="tag c">${t}</span>`).join("")}${d.when.map(t => `<span class="tag">${t}</span>`).join("")}</div>
+      <p class="small">${esc(d.body)}</p>
+      <div class="row small" style="margin-top:12px">${d.links.map(l => `<a href="${l[1]}" target="_blank" rel="noopener">${esc(l[0])} ↗</a>`).join(" · ")}</div>`;
+  }
+  $("#cityList").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; sel = +b.dataset.i; render(); show(); });
+  render(); show();
+})();
+
+/* ---------- timeline ---------- */
+(function timeline() {
+  const track = $("#tlTrack"), card = $("#tlCard"), f = $("#tlFilter");
+  const KC = { paper: "var(--concept)", product: "var(--l-lt)", benchmark: "var(--l-ses)" };
+  let sel = TL.length - 1;
+  track.innerHTML = TL.map((t, i) => `<button class="tl-item" type="button" data-k="${t[2]}" data-i="${i}" aria-pressed="${i === sel}"><span class="pip" style="background:${KC[t[2]]}"></span><span class="d">${t[0]}</span><span class="n">${esc(t[1])}</span></button>`).join("");
+  function show() {
+    const t = TL[sel];
+    card.innerHTML = `<div class="eyebrow">${t[0]} · <span style="color:${KC[t[2]]}">${t[2]}</span></div><h3>${esc(t[1])}</h3><p class="small" style="margin-top:6px">${esc(t[3])}</p>${t[4] ? `<p class="small" style="margin-top:8px"><a href="${t[4]}" target="_blank" rel="noopener">Source ↗</a></p>` : ""}`;
+    track.querySelectorAll(".tl-item").forEach(b => b.setAttribute("aria-pressed", +b.dataset.i === sel));
+  }
+  track.addEventListener("click", e => { const b = e.target.closest(".tl-item"); if (!b) return; sel = +b.dataset.i; show(); });
+  f.innerHTML = ["all", "paper", "product", "benchmark"].map(k => `<button class="chip" type="button" data-k="${k}" aria-pressed="${k === "all"}">${k === "all" ? "All" : `<span class="dot" style="background:${KC[k]}"></span>${k}s`}</button>`).join("");
+  f.addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    f.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
+    track.querySelectorAll(".tl-item").forEach(it => { it.hidden = !(b.dataset.k === "all" || it.dataset.k === b.dataset.k); });
+  });
+  show();
+  const tl = track.parentElement; tl.scrollLeft = tl.scrollWidth;
+})();
+
+/* ---------- static lists ---------- */
+$("#benchBody").innerHTML = BENCH.map(b => `<tr><td class="mech">${esc(b[0])}</td><td>${esc(b[1])}</td><td>${esc(b[2])}</td></tr>`).join("");
+$("#probCards").innerHTML = PROBLEMS.map(p => `<div class="card"><h4>${esc(p[0])}</h4><p class="small">${esc(p[1])}</p></div>`).join("");
+$("#recs").innerHTML = RECS.map((r, i) => `<details class="acc"${i === 0 ? " open" : ""}><summary>${i + 1}. ${esc(r[0])}</summary><div class="body"><p>${esc(r[1])}</p></div></details>`).join("");
+$("#gloss").innerHTML = GLOSS.map(g => `<div><b>${esc(g[0])}.</b> ${esc(g[1])}</div>`).join("");
+})();
+</script>
+</body>
+</html>
