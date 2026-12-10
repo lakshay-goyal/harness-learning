@@ -25,14 +25,18 @@ import {
   titleCase,
   tradeoffBySlug
 } from "../lib/data";
-import { neighborhoodScene } from "../lib/scenes";
+
 import { conceptDiagramInput } from "../lib/diagram";
-import { IsoScene } from "../components/iso/Iso";
+
 import { ConceptDiagram } from "../components/diagram/ConceptDiagram";
 import { KIND_HINT, KIND_LABEL } from "../components/diagram/kinds";
 import { HarnessBadge, HarnessDots, StagePill, TierBadge } from "../components/ui";
 import { Markdown } from "../components/Markdown";
 import { Reveal } from "../lib/hooks";
+import { conceptScene, findTerms } from "../lib/content";
+import { ScenePlayer } from "../components/scene/Scene";
+import { EvidenceBars, NumbersChart, RadialMap } from "../components/charts";
+import { failures as allFailures } from "../lib/data";
 
 export default function ConceptPage() {
   const { slug = "" } = useParams();
@@ -51,7 +55,6 @@ export default function ConceptPage() {
 
   const stage = stageBySlug.get(concept.stage);
   const accent = stageColor(concept.stage);
-  const scene = neighborhoodScene(concept);
   const diagramInput = conceptDiagramInput(concept);
   const stageCs = concepts.filter((c) => c.stage === concept.stage);
   const pos = stageCs.findIndex((c) => c.slug === concept.slug);
@@ -62,6 +65,16 @@ export default function ConceptPage() {
   const tradeList = concept.tradeoffs.map((s) => tradeoffBySlug.get(s)).filter(Boolean);
   const relatedList = concept.related.map((s) => conceptBySlug.get(s)).filter(Boolean);
   const hasCopy = Boolean(concept.copy.plain && concept.copy.plain.length > 80);
+  const sc = conceptScene(concept.slug);
+  const simple = sc?.simple;
+  const terms = simple?.terms?.length ? simple.terms : findTerms(`${concept.copy.plain} ${concept.copy.oneLiner}`, 5);
+  const failureHarness: Record<string, number> = {};
+  for (const f of allFailures) {
+    if (!concept.failures.includes(f.slug)) continue;
+    for (const h of f.harnesses || []) failureHarness[h] = (failureHarness[h] || 0) + 1;
+  }
+  const flowSteps = sc?.scenarios?.[0]?.steps || [];
+  const badScenario = sc?.scenarios?.find((x) => x.kind === "failure");
 
   return (
     <div className="page concept-page" style={{ ["--stage" as string]: accent }}>
@@ -78,7 +91,7 @@ export default function ConceptPage() {
             </span>
           </div>
           <h1>{titleCase(concept.name)}</h1>
-          <p className="concept-oneliner">{concept.copy.oneLiner}</p>
+          <p className="concept-oneliner">{simple?.oneLiner || concept.copy.oneLiner}</p>
           <div className="concept-hero-meta">
             <span className="meta-item">
               <strong>{concept.harnesses.length}</strong> of 3 harnesses
@@ -106,21 +119,34 @@ export default function ConceptPage() {
         </div>
       </header>
 
-      <section className="concept-visual">
-        <div className="concept-visual-head">
-          <div>
-            <span className="kicker">
-              {KIND_LABEL[diagramInput.kind]} · this idea as a machine
-            </span>
-            <p className="concept-visual-lead">{KIND_HINT[diagramInput.kind]}</p>
+      {sc ? (
+        <section className="concept-visual concept-visual-v2">
+          <ScenePlayer scene={sc} accent={accent} eyebrow={`${stage?.title || ""} · ${titleCase(concept.name)}`} />
+        </section>
+      ) : (
+        <section className="concept-visual">
+          <div className="concept-visual-head">
+            <div>
+              <span className="kicker">
+                {KIND_LABEL[diagramInput.kind]} · this idea as a machine
+              </span>
+              <p className="concept-visual-lead">{KIND_HINT[diagramInput.kind]}</p>
+            </div>
+            <span className="scene-hint">Walk through it · drag the blocks · click to inspect</span>
           </div>
-          <span className="scene-hint">Walk through it · drag the blocks · click to inspect</span>
-        </div>
-        <ConceptDiagram input={diagramInput} />
-      </section>
+          <ConceptDiagram input={diagramInput} />
+        </section>
+      )}
 
       <div className="concept-layout">
         <article className="concept-article">
+          {simple?.eli5 && (
+            <aside className="eli5-card">
+              <span className="eli5-label">Explain it like I'm new</span>
+              <p>{simple.eli5}</p>
+            </aside>
+          )}
+
           <section className="prose-block">
             <div className="block-kicker">
               <BookOpen size={14} /> The idea in plain English
@@ -132,7 +158,17 @@ export default function ConceptPage() {
                 </p>
               ))
             ) : (
-              <p className="concept-paragraph">{concept.summary}</p>
+              <p className="concept-paragraph">{simple?.plain || concept.summary}</p>
+            )}
+            {terms.length > 0 && (
+              <div className="term-grid">
+                {terms.map((t) => (
+                  <div key={t.term} className="term-card">
+                    <strong>{t.term}</strong>
+                    <span>{t.meaning}</span>
+                  </div>
+                ))}
+              </div>
             )}
           </section>
 
@@ -162,12 +198,77 @@ export default function ConceptPage() {
             </section>
           )}
 
+          {flowSteps.length > 0 && (
+            <section className="concept-block">
+              <h2>The flow, step by step</h2>
+              <p className="block-sub">The same steps the picture above plays. Each one is a single thing that happens.</p>
+              <ol className="flow-list">
+                {flowSteps.map((st, i) => (
+                  <li key={i} className="flow-item">
+                    <span className="flow-num">{i + 1}</span>
+                    <div>
+                      <strong>{st.title}</strong>
+                      <p>{st.text}</p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+              {badScenario && (
+                <div className="flow-bad">
+                  <span className="flow-bad-label"><AlertTriangle size={14} /> {badScenario.title}</span>
+                  <ol>
+                    {badScenario.steps.map((st, i) => (
+                      <li key={i}>
+                        <strong>{st.title}.</strong> {st.text}
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              )}
+            </section>
+          )}
+
+          {(sc?.numbers?.length || concept.constants?.length) ? (
+            <section className="concept-block">
+              <h2>By the numbers</h2>
+              <p className="block-sub">The real limits and settings each harness ships with, taken from the source code.</p>
+              {sc?.numbers?.length ? <NumbersChart numbers={sc.numbers} /> : null}
+              {concept.constants?.length ? (
+                <div className="const-table-wrap">
+                  <table className="const-table">
+                    <thead>
+                      <tr>
+                        <th>Setting</th>
+                        {HARNESS_ORDER.map((h) => (
+                          <th key={h} style={{ color: HARNESS_META[h].color }}>{HARNESS_META[h].name}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {concept.constants.map((r, i) => (
+                        <tr key={i}>
+                          <td>
+                            <strong>{r.name}</strong>
+                            {r.tradeoff && <small>{r.tradeoff}</small>}
+                          </td>
+                          {HARNESS_ORDER.map((h) => {
+                            const v = (r as unknown as Record<string, string>)[h] || "";
+                            const none = !v || /^[—–-]$|^n\/a$|^none$|^absent/i.test(v.trim());
+                            return <td key={h} className={none ? "none" : ""}><code>{none ? "—" : v}</code></td>;
+                          })}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : null}
+            </section>
+          ) : null}
+
           {concept.copy.how.length > 0 && (
             <section className="concept-block">
               <h2>How it works</h2>
-              <p className="block-sub">
-                Follow the same steps in the diagram above — or press “Walk through” there to watch it build.
-              </p>
+              <p className="block-sub">The same idea told as a short story, without the picture.</p>
               <div className="how-steps">
                 {concept.copy.how.map((h, i) => (
                   <div key={i} className="how-step">
@@ -187,25 +288,11 @@ export default function ConceptPage() {
               <div>
                 <h2>Its neighbourhood</h2>
                 <p className="block-sub">
-                  The ideas this one leans on, competes with or feeds. The tall centre is the page you are reading.
+                  The ideas this one leans on, competes with or feeds. Hover a dot to see it, click to go there.
                 </p>
               </div>
             </div>
-            <div className="concept-map-card">
-              <IsoScene
-                nodes={scene.nodes}
-                edges={scene.edges}
-                base={scene.base}
-                unit={scene.unit}
-                onSelect={navigate}
-                ariaLabel={`Isometric map of concepts related to ${concept.name}`}
-              />
-            </div>
-            <div className="concept-map-legend">
-              <span><i style={{ background: accent }} /> this concept</span>
-              <span><i className="legend-related" /> related concept</span>
-              <span><i className="legend-failure" /> failure pattern</span>
-            </div>
+            <RadialMap concept={concept} />
           </section>
 
           {concept.copy.takeaway && (
@@ -230,7 +317,8 @@ export default function ConceptPage() {
                 const meta = HARNESS_META[h];
                 const implemented = concept.harnesses.includes(h);
                 const impl = concept.implementations.find((i) => i.harness === h);
-                const note = concept.copy.harnesses[h] || (implemented ? impl?.excerpt : "");
+                const lens = sc?.lens?.[h];
+                const note = lens?.note || concept.copy.harnesses[h] || (implemented ? impl?.excerpt : "");
                 return (
                   <div key={h} className={`hc-card ${implemented ? "" : "absent"}`} style={{ ["--h" as string]: meta.color }}>
                     <div className="hc-head">
@@ -246,12 +334,26 @@ export default function ConceptPage() {
                         ? "This harness implements the idea, but the study did not record a separate plain-language note."
                         : "No separate implementation was recorded. That is not proof it is unsupported — just that this study found no dedicated code path."}
                     </p>
+                    {lens?.missing && lens.missing.length > 0 && (
+                      <p className="hc-missing">Leaves out: {lens.missing.join(", ")}</p>
+                    )}
                     {impl && (
                       <details className="hc-evidence">
                         <summary>
-                          <ChevronDown size={13} /> Evidence snippet
+                          <ChevronDown size={13} /> {impl.steps?.length ? `How it is built (${impl.steps.length} parts)` : "Evidence snippet"}
                         </summary>
-                        <p>{impl.excerpt}</p>
+                        {impl.steps?.length ? (
+                          <ol className="hc-steps">
+                            {impl.steps.map((st, i) => (
+                              <li key={i}>
+                                {st.title && <strong>{st.title}: </strong>}
+                                {st.text}
+                              </li>
+                            ))}
+                          </ol>
+                        ) : (
+                          <p>{impl.excerpt}</p>
+                        )}
                         <code>{impl.commit.slice(0, 10)}</code>
                       </details>
                     )}
@@ -259,6 +361,7 @@ export default function ConceptPage() {
                 );
               })}
             </div>
+            <EvidenceBars concept={concept} failureHarness={failureHarness} />
           </section>
 
           {concept.copy.gotchas.length > 0 && (

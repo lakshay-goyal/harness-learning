@@ -1,0 +1,616 @@
+{
+  "terms": [
+    {
+      "term": "Model (LLM)",
+      "meaning": "A large language model: a program trained on huge amounts of text that predicts the next piece of text. It reads text and writes text, nothing more.",
+      "example": "Like a phone's autocomplete, trained on a whole library.",
+      "related": [
+        "model-catalog",
+        "model-resolution"
+      ]
+    },
+    {
+      "term": "Token",
+      "meaning": "A small chunk of text, about three quarters of an English word. Models read, write and bill by tokens.",
+      "example": "The word unbelievable might be three tokens: un, believ, able.",
+      "related": [
+        "token-estimation",
+        "usage-cost-accounting"
+      ]
+    },
+    {
+      "term": "Tokenizer",
+      "meaning": "The program that cuts text into tokens. Each model family has its own, so counts differ between providers.",
+      "related": [
+        "token-estimation"
+      ]
+    },
+    {
+      "term": "Context window",
+      "meaning": "Everything the model can see in one request, with a hard size limit counted in tokens. Anything outside it does not exist for the model.",
+      "example": "The papers that fit on your desk right now.",
+      "related": [
+        "context-overflow-detection",
+        "auto-compaction"
+      ]
+    },
+    {
+      "term": "Prompt",
+      "meaning": "The text you send to a model. In a harness it means the whole request: instructions, tools and conversation.",
+      "related": [
+        "message-role-layering"
+      ]
+    },
+    {
+      "term": "System prompt",
+      "meaning": "Standing instructions the harness places before the conversation in every request: who the agent is, how to behave and how to use tools.",
+      "example": "The briefing sheet a new worker reads before every shift.",
+      "related": [
+        "minimal-system-prompt",
+        "per-model-system-prompt"
+      ]
+    },
+    {
+      "term": "Harness",
+      "meaning": "The program around the model. It builds requests, runs the tools the model asks for, saves the session and enforces safety.",
+      "example": "pi, opencode and codex are harnesses.",
+      "related": [
+        "turn-loop",
+        "harness-identity"
+      ]
+    },
+    {
+      "term": "Agent",
+      "meaning": "A model and a harness working in a loop to finish a task, rather than answering once.",
+      "related": [
+        "turn-loop"
+      ]
+    },
+    {
+      "term": "Turn",
+      "meaning": "One pass of the agent loop: one model reply plus the tool calls it asked for.",
+      "related": [
+        "turn-loop"
+      ]
+    },
+    {
+      "term": "Agent loop",
+      "meaning": "The repeating cycle of asking the model, running its tools, adding the results and asking again until the model gives a final answer.",
+      "related": [
+        "turn-loop",
+        "run-settlement"
+      ]
+    },
+    {
+      "term": "Tool",
+      "meaning": "An action the harness can perform for the model, such as reading a file, editing code or running a shell command.",
+      "related": [
+        "minimal-default-toolset",
+        "tool-description-design"
+      ]
+    },
+    {
+      "term": "Tool call",
+      "meaning": "A structured request from the model naming a tool and its arguments. The harness, not the model, runs it.",
+      "example": "read with path set to the test file.",
+      "related": [
+        "tool-call-id-normalization",
+        "tool-argument-repair"
+      ]
+    },
+    {
+      "term": "Tool result",
+      "meaning": "The output of a tool, sent back to the model as a message. Errors are sent as results too.",
+      "related": [
+        "tool-error-as-result",
+        "structured-tool-output"
+      ]
+    },
+    {
+      "term": "Schema",
+      "meaning": "A precise description of the shape data must have: which fields exist and what type each one is. Tools use schemas to describe their inputs.",
+      "related": [
+        "tool-schema-lowering",
+        "constrained-tool-sampling"
+      ]
+    },
+    {
+      "term": "JSON",
+      "meaning": "A simple text format for structured data: labelled fields with values, lists and nested objects.",
+      "example": "a name field set to read, and a path field set to the file name.",
+      "related": [
+        "streaming-json-repair"
+      ]
+    },
+    {
+      "term": "Provider",
+      "meaning": "A company that runs models on its servers and sells access, such as OpenAI or Anthropic.",
+      "related": [
+        "unified-provider-api",
+        "custom-provider-registration"
+      ]
+    },
+    {
+      "term": "API",
+      "meaning": "Application programming interface: the fixed format one program uses to ask another program for something.",
+      "related": [
+        "unified-provider-api"
+      ]
+    },
+    {
+      "term": "API key",
+      "meaning": "A secret string that proves a request comes from you and decides who pays for it.",
+      "related": [
+        "credential-resolution",
+        "secret-handling"
+      ]
+    },
+    {
+      "term": "OAuth",
+      "meaning": "A standard way to log in through a website and give an app a token, instead of handing it your password. Used to sign in with a subscription account.",
+      "example": "Sign in with ChatGPT.",
+      "related": [
+        "subscription-oauth-auth"
+      ]
+    },
+    {
+      "term": "HTTP",
+      "meaning": "The basic protocol of the web: a program sends a request to an address and gets a response back.",
+      "related": [
+        "http-transport-hardening"
+      ]
+    },
+    {
+      "term": "Streaming",
+      "meaning": "Sending a reply in small pieces as it is written, so text appears live instead of all at the end.",
+      "related": [
+        "unified-provider-api",
+        "errors-as-stream-events"
+      ]
+    },
+    {
+      "term": "SSE (Server-Sent Events)",
+      "meaning": "A simple web format where a server keeps a connection open and pushes events one by one. Most model APIs stream replies this way.",
+      "related": [
+        "unified-provider-api",
+        "client-server-session-split"
+      ]
+    },
+    {
+      "term": "Stop reason",
+      "meaning": "The label a provider attaches to the end of a reply: finished, wants a tool, or cut off for length.",
+      "related": [
+        "truncated-tool-call-guard",
+        "terminal-event-required"
+      ]
+    },
+    {
+      "term": "Max tokens",
+      "meaning": "The cap on how many tokens the model may write in one reply. Hitting it cuts the reply off.",
+      "related": [
+        "max-tokens-context-clamp"
+      ]
+    },
+    {
+      "term": "Reasoning (thinking)",
+      "meaning": "Extra hidden text some models write to think before answering. Harnesses let you pick how much thinking to allow.",
+      "related": [
+        "thinking-level-abstraction",
+        "signed-reasoning-replay"
+      ]
+    },
+    {
+      "term": "Rate limit",
+      "meaning": "A provider's cap on how many requests or tokens you may use in a period. Going over returns an error.",
+      "related": [
+        "auto-retry-backoff",
+        "subscription-usage-limits"
+      ]
+    },
+    {
+      "term": "Backoff",
+      "meaning": "Waiting longer after each failed attempt before retrying, so a busy service is not hammered.",
+      "example": "Wait 2 seconds, then 4, then 8.",
+      "related": [
+        "auto-retry-backoff"
+      ]
+    },
+    {
+      "term": "Abort",
+      "meaning": "Stopping a running turn on purpose. A clean abort must reach the model request and every running command.",
+      "example": "Pressing Esc while the agent works.",
+      "related": [
+        "abort-propagation",
+        "process-tree-kill"
+      ]
+    },
+    {
+      "term": "Compaction",
+      "meaning": "Replacing older conversation with a summary written by a model, so the session fits in the context window again.",
+      "related": [
+        "auto-compaction",
+        "structured-compaction-summary"
+      ]
+    },
+    {
+      "term": "Truncation",
+      "meaning": "Cutting text down to a size limit, for example keeping only the first and last lines of a huge command output.",
+      "related": [
+        "tool-output-truncation"
+      ]
+    },
+    {
+      "term": "Spill file",
+      "meaning": "When a tool's output is too big, the full text is saved to a file and the model gets a short version plus the file's location.",
+      "related": [
+        "tool-output-spill"
+      ]
+    },
+    {
+      "term": "Pruning",
+      "meaning": "Removing old, bulky tool outputs from the conversation while keeping the messages around them.",
+      "related": [
+        "tool-output-pruning"
+      ]
+    },
+    {
+      "term": "Prompt cache",
+      "meaning": "Providers remember the start of a prompt they already processed. If the next request begins with exactly the same text, that part is cheaper and faster.",
+      "example": "A bookmark that only works if nobody edits the earlier pages.",
+      "related": [
+        "cache-stable-prompt-prefix",
+        "cache-breakpoint-placement"
+      ]
+    },
+    {
+      "term": "Cache breakpoint",
+      "meaning": "A marker the harness puts in the request to say: cache everything up to here.",
+      "related": [
+        "cache-breakpoint-placement"
+      ]
+    },
+    {
+      "term": "TTL (time to live)",
+      "meaning": "How long something stays valid before it expires. Prompt caches usually last from five minutes to an hour.",
+      "related": [
+        "cache-retention-control",
+        "cache-warming"
+      ]
+    },
+    {
+      "term": "KV cache",
+      "meaning": "The model's stored internal state for text it already read. Prompt caching reuses it between requests.",
+      "related": [
+        "cache-stable-prompt-prefix"
+      ]
+    },
+    {
+      "term": "Session",
+      "meaning": "One saved conversation with the agent, from the first message to the last.",
+      "related": [
+        "session-tree",
+        "sqlite-session-index"
+      ]
+    },
+    {
+      "term": "Transcript",
+      "meaning": "The full record of a session: every message, tool call and result in order.",
+      "related": [
+        "transcript-replay-repair",
+        "transcript-serialization-for-summary"
+      ]
+    },
+    {
+      "term": "JSONL",
+      "meaning": "A file with one JSON record per line. Easy to append to, which makes it popular for session logs.",
+      "related": [
+        "session-tree"
+      ]
+    },
+    {
+      "term": "SQLite",
+      "meaning": "A small database stored in a single file on your disk, with no server needed.",
+      "related": [
+        "sqlite-session-index",
+        "event-sourced-session-store"
+      ]
+    },
+    {
+      "term": "Append-only",
+      "meaning": "Records are only ever added at the end and never changed in place, so history cannot be silently rewritten.",
+      "related": [
+        "session-tree",
+        "context-edit-overlay"
+      ]
+    },
+    {
+      "term": "Event sourcing",
+      "meaning": "Storing every change as an event in order, and computing the current state by replaying those events.",
+      "example": "A bank account rebuilt from its list of transactions.",
+      "related": [
+        "event-sourced-session-store"
+      ]
+    },
+    {
+      "term": "Projection",
+      "meaning": "A view rebuilt from stored events. Harnesses project the model's prompt from the session log before each request.",
+      "related": [
+        "context-projection"
+      ]
+    },
+    {
+      "term": "Fork",
+      "meaning": "Starting a new branch of a session from an earlier point, leaving the original untouched.",
+      "related": [
+        "session-fork",
+        "session-tree"
+      ]
+    },
+    {
+      "term": "Snapshot",
+      "meaning": "A saved copy of your files at a moment in time, so changes can be undone.",
+      "related": [
+        "workspace-snapshots"
+      ]
+    },
+    {
+      "term": "Git worktree",
+      "meaning": "A second working folder linked to the same git repository, so two agents can work on different branches without clashing.",
+      "related": [
+        "git-worktree-isolation"
+      ]
+    },
+    {
+      "term": "Idempotent",
+      "meaning": "Safe to do twice: repeating it has the same effect as doing it once.",
+      "example": "Setting a light to on is idempotent; toggling it is not.",
+      "related": [
+        "crash-safe-tool-replay",
+        "durable-execution"
+      ]
+    },
+    {
+      "term": "Durable execution",
+      "meaning": "Running work so that, after a crash, it resumes from where it stopped instead of starting over or repeating side effects.",
+      "related": [
+        "durable-execution",
+        "crash-safe-tool-replay"
+      ]
+    },
+    {
+      "term": "Permission rule",
+      "meaning": "A rule that decides whether a tool call is allowed, needs your approval, or is denied.",
+      "related": [
+        "permission-ruleset",
+        "tool-call-gate"
+      ]
+    },
+    {
+      "term": "Approval policy",
+      "meaning": "The setting that decides when the agent must stop and ask a human before acting.",
+      "related": [
+        "approval-policy-modes",
+        "llm-approval-reviewer"
+      ]
+    },
+    {
+      "term": "Sandbox",
+      "meaning": "A walled area enforced by the operating system that limits which files a program can touch and whether it can use the network.",
+      "example": "A glass room: what happens inside stays inside.",
+      "related": [
+        "os-level-sandbox",
+        "sandbox-escalation-retry"
+      ]
+    },
+    {
+      "term": "Seatbelt",
+      "meaning": "The sandbox built into macOS. A harness gives it a profile saying what a command may access.",
+      "related": [
+        "os-level-sandbox"
+      ]
+    },
+    {
+      "term": "seccomp",
+      "meaning": "A Linux feature that blocks a program from making certain system calls, the low-level requests to the kernel.",
+      "related": [
+        "os-level-sandbox"
+      ]
+    },
+    {
+      "term": "Egress",
+      "meaning": "Network traffic leaving your machine. An egress policy decides which websites a command may reach.",
+      "related": [
+        "egress-policy-proxy"
+      ]
+    },
+    {
+      "term": "Prompt injection",
+      "meaning": "Hidden instructions inside text the agent reads, such as a web page or a file, trying to make it do something you did not ask.",
+      "related": [
+        "project-trust-gate",
+        "os-level-sandbox"
+      ]
+    },
+    {
+      "term": "Secret",
+      "meaning": "Anything that grants access and must not leak: API keys, passwords, private keys.",
+      "related": [
+        "secret-handling"
+      ]
+    },
+    {
+      "term": "Subagent",
+      "meaning": "A child agent started by the main agent to do one task in its own fresh context, returning only a short report.",
+      "related": [
+        "task-owned-subagent",
+        "in-process-subagent-threads"
+      ]
+    },
+    {
+      "term": "Agent profile",
+      "meaning": "A named bundle of prompt, model, tools and permissions for one kind of agent.",
+      "example": "A read-only explore agent versus a build agent that can edit.",
+      "related": [
+        "agent-profiles"
+      ]
+    },
+    {
+      "term": "Plan mode",
+      "meaning": "A mode where the agent may read and think but not edit, so it proposes a plan for you to approve first.",
+      "related": [
+        "plan-mode"
+      ]
+    },
+    {
+      "term": "AGENTS.md",
+      "meaning": "A plain text file in your project with rules for coding agents. CLAUDE.md is a similar file for Claude Code.",
+      "related": [
+        "context-file-hierarchy"
+      ]
+    },
+    {
+      "term": "Skill",
+      "meaning": "A packaged set of instructions for one kind of task. Only its name and description sit in the prompt; the full text loads when needed.",
+      "related": [
+        "skill-progressive-disclosure"
+      ]
+    },
+    {
+      "term": "MCP (Model Context Protocol)",
+      "meaning": "An open standard for plugging external tools and data sources into an agent through small servers.",
+      "example": "An MCP server that lets the agent read your issue tracker.",
+      "related": [
+        "mcp-integration",
+        "deferred-tool-loading"
+      ]
+    },
+    {
+      "term": "LSP (Language Server Protocol)",
+      "meaning": "A standard way for editors to ask a language-aware helper about code: errors, definitions, references.",
+      "related": [
+        "lsp-diagnostics-feedback"
+      ]
+    },
+    {
+      "term": "PTY (pseudo-terminal)",
+      "meaning": "A fake terminal that programs believe is a real screen, so interactive commands behave normally.",
+      "related": [
+        "shell-execution"
+      ]
+    },
+    {
+      "term": "Shell",
+      "meaning": "The command-line program that runs commands you type, such as bash or zsh.",
+      "related": [
+        "shell-execution",
+        "shell-environment-snapshot"
+      ]
+    },
+    {
+      "term": "Patch (diff)",
+      "meaning": "A description of changes to files: which lines to remove and which to add.",
+      "related": [
+        "patch-envelope-edit",
+        "search-replace-edit"
+      ]
+    },
+    {
+      "term": "JSON-RPC",
+      "meaning": "A simple RPC format where requests and replies are JSON messages. Codex's frontends talk to its core this way.",
+      "related": [
+        "headless-rpc-mode",
+        "client-server-session-split"
+      ]
+    },
+    {
+      "term": "SDK",
+      "meaning": "Software development kit: a library that lets your own program use a service or embed a harness.",
+      "related": [
+        "sdk-embedding"
+      ]
+    },
+    {
+      "term": "Headless mode",
+      "meaning": "Running the agent with no interactive screen, driven by a script or another program.",
+      "example": "Running the agent in a CI pipeline.",
+      "related": [
+        "headless-rpc-mode",
+        "ci-agent-integration"
+      ]
+    },
+    {
+      "term": "TUI",
+      "meaning": "Text user interface: an app drawn with characters inside a terminal window.",
+      "related": [
+        "differential-tui-rendering",
+        "terminal-scrollback-tui"
+      ]
+    },
+    {
+      "term": "Extension (plugin)",
+      "meaning": "Code you add to a harness to change or extend what it does without editing the harness itself.",
+      "related": [
+        "extension-event-hooks",
+        "runtime-plugin-loading"
+      ]
+    },
+    {
+      "term": "Hook",
+      "meaning": "A point where the harness calls your code when something happens, such as before a tool runs.",
+      "related": [
+        "turn-lifecycle-hooks",
+        "extension-event-hooks"
+      ]
+    },
+    {
+      "term": "Eval (benchmark)",
+      "meaning": "A fixed set of tasks used to measure how well an agent performs, so changes can be compared fairly.",
+      "related": [
+        "harness-evals"
+      ]
+    },
+    {
+      "term": "A/B test",
+      "meaning": "Running the current version and a changed version on the same tasks and comparing scores.",
+      "related": [
+        "harness-evals"
+      ]
+    },
+    {
+      "term": "Doom loop",
+      "meaning": "When the model keeps making the same tool call over and over without progress.",
+      "related": [
+        "repeated-tool-call-detection"
+      ]
+    },
+    {
+      "term": "Steering",
+      "meaning": "Sending a new message while the agent is still working, to change its direction mid-task.",
+      "related": [
+        "steering-queue",
+        "follow-up-queue"
+      ]
+    },
+    {
+      "term": "Embedding",
+      "meaning": "A list of numbers that captures the meaning of a piece of text, so similar texts get similar numbers.",
+      "related": [
+        "cross-session-memory"
+      ]
+    },
+    {
+      "term": "Vector database",
+      "meaning": "A store that finds texts with similar meaning by comparing their embeddings.",
+      "related": [
+        "cross-session-memory"
+      ]
+    },
+    {
+      "term": "RAG",
+      "meaning": "Retrieval-augmented generation: search for relevant text first, then put it into the prompt before the model answers.",
+      "related": [
+        "cross-session-memory"
+      ]
+    }
+  ]
+}
