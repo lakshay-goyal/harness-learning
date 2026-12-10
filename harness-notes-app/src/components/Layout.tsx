@@ -6,6 +6,11 @@ import {
   BookOpen,
   Boxes,
   ChevronRight,
+  Columns3,
+  GraduationCap,
+  Lightbulb,
+  Shapes,
+  SpellCheck,
   Command,
   GitBranch,
   Home,
@@ -21,6 +26,7 @@ import {
   X
 } from "lucide-react";
 import { useTheme } from "../lib/theme";
+import { foundationBySlug, insightBySlug } from "../lib/content";
 import {
   concepts,
   failures,
@@ -71,8 +77,17 @@ function useBreadcrumbs() {
     crumbs.push({ label: "Failure library", to: "/failures" }, { label: failureBySlug.get(second) ? titleCase(failureBySlug.get(second)!.name) : second });
   } else if (first === "tradeoff" && second) {
     crumbs.push({ label: "Tradeoffs", to: "/tradeoffs" }, { label: tradeoffBySlug.get(second) ? titleCase(tradeoffBySlug.get(second)!.name) : second });
+  } else if (first === "learn" && second) {
+    crumbs.push({ label: "Learn the basics", to: "/learn" }, { label: foundationBySlug.get(second)?.title || second });
+  } else if (first === "insights" && second) {
+    crumbs.push({ label: "Deep dives", to: "/insights" }, { label: insightBySlug.get(second)?.title || second });
   } else {
     const labels: Record<string, string> = {
+      learn: "Learn the basics",
+      insights: "Deep dives",
+      glossary: "Glossary",
+      compare: "Compare harnesses",
+      legend: "Picture dictionary",
       stages: "Stages",
       harnesses: "Harnesses",
       failures: "Failure library",
@@ -169,6 +184,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Home size={15} />
               Overview
             </Link>
+            <Link to="/learn" className={`side-link ${location.pathname.startsWith("/learn") ? "active" : ""}`}>
+              <GraduationCap size={15} />
+              Learn the basics
+            </Link>
             <Link to="/stages" className={`side-link ${location.pathname === "/stages" ? "active" : ""}`}>
               <Layers size={15} />
               All ten stages
@@ -195,6 +214,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Link to="/harnesses" className={`side-link ${location.pathname.startsWith("/harness") ? "active" : ""}`}>
               <Boxes size={15} />
               Harnesses
+            </Link>
+            <Link to="/compare" className={`side-link ${location.pathname === "/compare" ? "active" : ""}`}>
+              <Columns3 size={15} />
+              Compare harnesses
+            </Link>
+            <Link to="/insights" className={`side-link ${location.pathname.startsWith("/insights") ? "active" : ""}`}>
+              <Lightbulb size={15} />
+              Deep dives
+            </Link>
+            <Link to="/glossary" className={`side-link ${location.pathname === "/glossary" ? "active" : ""}`}>
+              <SpellCheck size={15} />
+              Glossary
+            </Link>
+            <Link to="/legend" className={`side-link ${location.pathname === "/legend" ? "active" : ""}`}>
+              <Shapes size={15} />
+              Picture dictionary
             </Link>
             <Link to="/failures" className={`side-link ${location.pathname.startsWith("/failure") ? "active" : ""}`}>
               <AlertTriangle size={15} />

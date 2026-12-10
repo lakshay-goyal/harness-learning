@@ -24,10 +24,14 @@ import {
   vault
 } from "../lib/data";
 import { Reveal } from "../lib/hooks";
+import { foundationBySlug, foundations, insights } from "../lib/content";
+import { ScenePlayer } from "../components/scene/Scene";
+import { GraduationCap, Lightbulb } from "lucide-react";
 
 export default function Home() {
   const navigate = useNavigate();
   const anatomy = anatomyScene();
+  const heroScene = foundationBySlug.get("anatomy-of-a-harness")?.scene || foundationBySlug.get("the-agent-loop")?.scene;
   const diorama = dioramaScene();
   const must = concepts.filter((c) => c.tier === "must-have").length;
   const variant = concepts.length - must;
@@ -60,7 +64,10 @@ export default function Home() {
             drawn as machines you can click.
           </p>
           <div className="hero-ctas">
-            <Link to="/stage/loop" className="btn primary">
+            <Link to="/learn" className="btn primary">
+              Start with the basics <GraduationCap size={16} />
+            </Link>
+            <Link to="/stage/loop" className="btn ghost">
               Take the tour <ArrowRight size={16} />
             </Link>
             <Link to="/graph" className="btn ghost">
@@ -102,6 +109,14 @@ export default function Home() {
         </div>
       </section>
 
+      {heroScene && (
+        <section className="home-scene">
+          <SectionHead kicker="Watch it happen" title="One request, start to finish" action="/learn" actionLabel="Learn step by step" />
+          <p className="section-lead">Press play. Each object is a real part of a harness; click one to see what it does, or switch to pi, OpenCode or Codex to see how each builds it.</p>
+          <ScenePlayer scene={heroScene} accent="#3d72e6" eyebrow="Anatomy of a harness" />
+        </section>
+      )}
+
       <section className="sixty-second">
         <div className="sixty-copy">
           <div className="kicker">The 60-second version</div>
@@ -125,6 +140,24 @@ export default function Home() {
             </Reveal>
           ))}
         </div>
+      </section>
+
+      <section className="home-learn">
+        <SectionHead kicker="New here?" title="Twelve short lessons, in order" action="/learn" actionLabel="See all lessons" />
+        <div className="home-learn-track">
+          {foundations.map((t, i) => (
+            <Link key={t.slug} to={`/learn/${t.slug}`} className="home-learn-step">
+              <span>{i + 1}</span>
+              <strong>{t.title}</strong>
+            </Link>
+          ))}
+        </div>
+        {insights.length > 0 && (
+          <Link to="/insights" className="home-insight-link">
+            <Lightbulb size={15} /> Plus {insights.length} deep dives: agent memory, the Forge workflow harness, and testing a harness change
+            <ArrowRight size={14} />
+          </Link>
+        )}
       </section>
 
       <section className="home-stages">

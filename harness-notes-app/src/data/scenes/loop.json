@@ -1,0 +1,995 @@
+{
+  "stage:loop": {
+    "simple": {
+      "oneLiner": "The agent works in rounds: ask the model, run the tools it wants, repeat until done.",
+      "eli5": "Think of a cook who tastes the soup, adds salt, and tastes again. The agent does the same: it asks the model what to do, does it, looks at the result and asks again. The loop stage is all the rules that keep those rounds safe and make them stop.",
+      "plain": "A coding agent never answers in one go. The harness, the program wrapped around the model, sends the conversation to the model, runs any tools the model asks for, adds the results and asks again. One round is a turn. Around that circle sit many helpers: a queue for messages you type while it works, an abort signal for when you press Esc, a retry timer for flaky networks, and checks that refuse half-finished replies. Together they decide when the agent keeps going and when it truly stops.",
+      "terms": [
+        { "term": "Harness", "meaning": "The program around the AI model that sends it messages, runs its tools and keeps the history." },
+        { "term": "Turn", "meaning": "One round: ask the model, get a reply, run the tools it asked for." },
+        { "term": "Tool call", "meaning": "A request from the model to do something real, like run tests or edit a file." }
+      ]
+    },
+    "zones": [
+      { "id": "local", "label": "Your computer", "from": [0, 0], "to": [3, 4], "tone": "local" },
+      { "id": "cloud", "label": "AI provider", "from": [5, 0], "to": [6, 1], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 2], "note": "You ask the agent to fix a failing test." },
+      { "id": "queue", "prop": "queue", "label": "Waiting messages", "at": [1, 4], "level": 0, "note": "Holds messages you type while the agent is still busy." },
+      { "id": "context", "prop": "context", "label": "Conversation", "at": [2, 0], "level": 0.2, "note": "Everything the model sees: your request, its replies and every tool result." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [3, 2], "note": "Runs the loop: sends, reads the reply, runs tools, decides whether to go again." },
+      { "id": "model", "prop": "model", "label": "Model", "at": [5, 0], "note": "The AI that reads the conversation and decides the next step." },
+      { "id": "tool", "prop": "tool", "label": "Tools", "at": [5, 4], "note": "Real actions: run the tests, read a file, edit a file." },
+      { "id": "alarm", "prop": "alarm", "label": "Cut-off reply", "at": [6, 2], "note": "A reply that stopped half-way, which must never be acted on." }
+    ],
+    "flows": [
+      { "id": "ask", "from": "you", "to": "harness", "label": "your request", "kind": "request" },
+      { "id": "send", "from": "harness", "to": "model", "label": "conversation", "kind": "request" },
+      { "id": "reply", "from": "model", "to": "harness", "label": "tool request", "kind": "result" },
+      { "id": "run", "from": "harness", "to": "tool", "label": "run tests", "kind": "request" },
+      { "id": "out", "from": "tool", "to": "harness", "label": "test output", "kind": "result" },
+      { "id": "save", "from": "harness", "to": "context", "label": "append", "kind": "data" },
+      { "id": "type", "from": "you", "to": "queue", "label": "new note", "kind": "data" },
+      { "id": "inject", "from": "queue", "to": "harness", "label": "at boundary", "kind": "data" },
+      { "id": "cut", "from": "model", "to": "alarm", "label": "half reply", "kind": "error" },
+      { "id": "done", "from": "harness", "to": "you", "label": "final answer", "kind": "result" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "You ask", "text": "You ask the agent to fix a failing test. The harness puts your words into the conversation.", "show": ["you", "harness", "context"], "focus": ["you"], "flows": ["ask", "save"], "levels": { "context": 0.2 }, "say": { "actor": "you", "text": "Fix the failing test" } },
+          { "title": "Ask the model", "text": "The harness sends the whole conversation to the model. The model answers with a tool request: run the tests.", "show": ["model"], "focus": ["harness", "model"], "flows": ["send", "reply"], "states": { "model": "busy" } },
+          { "title": "Run the tool", "text": "The harness runs the tests and adds the output to the conversation. That finishes one turn.", "show": ["tool"], "focus": ["tool"], "flows": ["run", "out", "save"], "states": { "tool": "busy" }, "levels": { "context": 0.45 } },
+          { "title": "You add a note", "text": "While it works you type another message. It waits in a queue so nothing running gets cancelled.", "show": ["queue"], "focus": ["queue"], "flows": ["type"], "states": { "tool": "busy" }, "levels": { "queue": 0.4, "context": 0.45 }, "say": { "actor": "you", "text": "Use the new test database" } },
+          { "title": "Next turn", "text": "Between turns the harness adds your waiting note, then asks the model again. It edits the file and reruns the tests.", "focus": ["harness"], "flows": ["inject", "send", "reply", "run", "out"], "states": { "tool": "ok" }, "levels": { "queue": 0, "context": 0.7 } },
+          { "title": "No tool request, stop", "text": "The model replies with plain text and no tool request. The loop ends and you get the answer.", "focus": ["harness", "you"], "flows": ["done"], "states": { "harness": "ok", "model": "ok" }, "levels": { "context": 0.8 }, "say": { "actor": "harness", "text": "Test fixed and passing" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "When it breaks", "kind": "failure",
+        "steps": [
+          { "title": "A long reply", "text": "The model writes a long reply that ends with a tool request.", "show": ["you", "harness", "model", "tool", "context"], "focus": ["model"], "flows": ["send"], "states": { "model": "busy" }, "levels": { "context": 0.6 } },
+          { "title": "The reply is cut", "text": "The reply runs out of room half-way through the tool request. The command is missing its end.", "show": ["alarm"], "focus": ["model", "alarm"], "flows": ["cut"], "states": { "model": "bad" } },
+          { "title": "Wrong signal trusted", "text": "A loose rule says: there is a tool request, so keep going. The harness runs the half-written command.", "focus": ["harness", "tool"], "flows": ["reply", "run"], "states": { "tool": "busy", "model": "bad" } },
+          { "title": "Wrong thing happens", "text": "The command that ran is not what the model meant. A clear stop rule would have refused it.", "focus": ["tool", "alarm"], "states": { "tool": "bad", "alarm": "bad", "harness": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "A small loop with no turn limit. It keeps going while the reply has tool requests, then checks a follow-up queue before stopping.", "highlight": ["harness", "queue"], "missing": [] },
+      "opencode": { "note": "Keeps no history in memory. Every step re-reads the conversation from its database and continues while tools are pending.", "highlight": ["context"], "missing": [] },
+      "codex": { "note": "Starts each tool as soon as its request finishes streaming, and keeps going while tools ran or your input is waiting. No turn limit.", "highlight": ["tool", "queue"], "missing": [] }
+    }
+  },
+
+  "turn-loop": {
+    "simple": {
+      "oneLiner": "The repeating circle: ask the model, run the tools it wants, add the results, ask again.",
+      "eli5": "It is like a cook tasting soup. Taste, add salt, taste again, and stop when it is right. The agent asks the model, does what it says, shows it the result and asks again until there is nothing left to do.",
+      "plain": "A coding agent works in turns. In each turn the harness, the program around the model, sends the whole conversation to the model and reads the reply. If the reply asks for tools, like running tests, the harness runs them, adds the results to the conversation and asks again. When a reply has no tool requests, the loop ends. The tricky part is the stop rule. If the harness guesses from loose signals, a reply that was cut off half-way can be treated as a real instruction and acted on.",
+      "terms": [
+        { "term": "Turn", "meaning": "One round: send the conversation, read the reply, run any tools it asked for." },
+        { "term": "Tool call", "meaning": "A request from the model to do something real, like run a command or edit a file." },
+        { "term": "Stop rule", "meaning": "The check that decides whether the loop goes around again or ends." }
+      ]
+    },
+    "zones": [
+      { "id": "cloud", "label": "AI provider", "from": [4, 0], "to": [6, 1], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 2], "note": "You ask for a failing test to be fixed." },
+      { "id": "context", "prop": "context", "label": "Conversation", "at": [2, 0], "level": 0.1, "note": "The growing pile of messages and tool results the model reads each turn." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [2, 2], "note": "Runs the circle and applies the stop rule." },
+      { "id": "model", "prop": "model", "label": "Model", "at": [5, 1], "note": "Reads the conversation and either asks for a tool or gives a final answer." },
+      { "id": "tool", "prop": "terminal", "label": "Test runner", "at": [5, 4], "note": "Runs the commands the model asks for." },
+      { "id": "alarm", "prop": "alarm", "label": "Half command", "at": [3, 4], "note": "A tool request that was cut off before it was finished." }
+    ],
+    "flows": [
+      { "id": "ask", "from": "you", "to": "harness", "label": "your request", "kind": "request" },
+      { "id": "send", "from": "harness", "to": "model", "label": "conversation", "kind": "request" },
+      { "id": "reply", "from": "model", "to": "harness", "label": "tool request", "kind": "result" },
+      { "id": "run", "from": "harness", "to": "tool", "label": "run it", "kind": "request" },
+      { "id": "out", "from": "tool", "to": "harness", "label": "output", "kind": "result" },
+      { "id": "save", "from": "harness", "to": "context", "label": "append", "kind": "data" },
+      { "id": "answer", "from": "harness", "to": "you", "label": "final answer", "kind": "result" },
+      { "id": "bad", "from": "tool", "to": "alarm", "label": "wrong command", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "You ask", "text": "You ask the agent to fix a failing test.", "show": ["you", "harness", "context"], "focus": ["you"], "flows": ["ask", "save"], "levels": { "context": 0.15 }, "say": { "actor": "you", "text": "Fix the failing test" } },
+          { "title": "Send everything", "text": "The harness sends the conversation, its instructions and the list of tools to the model.", "show": ["model"], "focus": ["harness", "model"], "flows": ["send"], "states": { "model": "busy" }, "levels": { "context": 0.2 } },
+          { "title": "Model wants a tool", "text": "The model replies: please run the tests. A reply with a tool request means the loop must go on.", "focus": ["model"], "flows": ["reply"], "states": { "model": "ok" }, "say": { "actor": "model", "text": "Run the tests" } },
+          { "title": "Run and record", "text": "The harness runs the tests and adds the output to the conversation. That is one full turn.", "show": ["tool"], "focus": ["tool", "context"], "flows": ["run", "out", "save"], "states": { "tool": "busy" }, "levels": { "context": 0.45 } },
+          { "title": "Go round again", "text": "The model sees the failure, asks to edit the file, then asks to rerun the tests. Each request is another turn.", "focus": ["harness"], "flows": ["send", "reply", "run", "out", "save"], "states": { "tool": "ok" }, "levels": { "context": 0.75 } },
+          { "title": "No tool, so stop", "text": "The next reply is plain text with no tool request. The stop rule says done, and you get the answer.", "focus": ["harness", "you"], "flows": ["answer"], "states": { "harness": "ok", "model": "ok", "tool": "ok" }, "levels": { "context": 0.8 }, "say": { "actor": "harness", "text": "Fixed, all tests pass" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "When it breaks", "kind": "failure",
+        "steps": [
+          { "title": "Reply runs out", "text": "The model is writing a tool request but hits its reply length limit half-way.", "show": ["you", "harness", "context", "model"], "focus": ["model"], "flows": ["send"], "states": { "model": "busy" }, "levels": { "context": 0.6 } },
+          { "title": "Loose stop rule", "text": "The harness only checks: does the reply contain a tool request? It does, so it keeps going.", "focus": ["harness"], "flows": ["reply"], "states": { "model": "bad" } },
+          { "title": "Half command runs", "text": "The cut-off command is filled in and run. It is not what the model meant.", "show": ["tool", "alarm"], "focus": ["tool", "alarm"], "flows": ["run", "bad"], "states": { "tool": "bad", "alarm": "bad" } },
+          { "title": "Why a clear rule", "text": "A loop needs an explicit rule for when to continue. A reply that stopped for length must never drive the next step.", "focus": ["harness", "alarm"], "states": { "harness": "bad", "alarm": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "A stateless loop that continues while the reply has tool calls, plus an outer loop for follow-up messages. Tools run after the whole reply arrives; no turn cap.", "highlight": ["harness"], "missing": [] },
+      "opencode": { "note": "No in-memory history: each step re-reads the conversation from its SQLite database and continues while tools are pending or the newest message is unanswered.", "highlight": ["context"], "missing": [] },
+      "codex": { "note": "Starts each tool as soon as that request finishes streaming, mid-reply. Continues while the model needs a follow-up or your input is pending; no turn cap.", "highlight": ["tool"], "missing": [] }
+    },
+    "numbers": [
+      { "label": "Default max turns per request", "unit": "turns", "values": { "pi": null, "opencode": null, "codex": null }, "note": "None of the three stops after a fixed number of turns by default; opencode lets you set a per-agent step limit." }
+    ]
+  },
+
+  "run-settlement": {
+    "simple": {
+      "oneLiner": "One clear 'all work is done' signal, sent only after retries, cleanup and queued messages are handled.",
+      "eli5": "When a pizza comes out of the oven it may still need cutting and boxing. You only ring the bell when it is truly ready. The harness rings its bell only when nothing else will happen on its own.",
+      "plain": "One request from you can span several runs of the loop. A run may end on a network error and be retried, the conversation may need compacting, which means summarising old parts to free room, or a queued message may start another run. If anything treats 'the loop ended' as 'everything is done', it reads a half-finished state. Settlement is a separate step after each run: a driver checks retry, then compaction, then queued work, and only when none applies does it announce that the session is settled.",
+      "terms": [
+        { "term": "Settled", "meaning": "No more automatic work will happen until someone sends something new." },
+        { "term": "Compaction", "meaning": "Summarising older parts of the conversation so it fits in the model's memory again." },
+        { "term": "Driver", "meaning": "The small piece of code after each run that decides what happens next." }
+      ]
+    },
+    "actors": [
+      { "id": "you", "prop": "screen", "label": "Your script", "at": [0, 2], "note": "A program waiting to read the agent's final answer." },
+      { "id": "harness", "prop": "harness", "label": "Agent loop", "at": [2, 2], "note": "One run of the turn loop. Its end is not yet the real end." },
+      { "id": "driver", "prop": "router", "label": "After-run check", "at": [4, 2], "note": "Looks at how the run ended and picks: retry, compact, continue, or settle." },
+      { "id": "clock", "prop": "clock", "label": "Retry wait", "at": [4, 0], "level": 0, "note": "Waits a little before trying a failed request again." },
+      { "id": "compressor", "prop": "compressor", "label": "Compaction", "at": [6, 1], "note": "Shrinks the conversation when it is too full." },
+      { "id": "queue", "prop": "queue", "label": "Queued messages", "at": [4, 4], "level": 0.3, "note": "Messages waiting for the agent to finish." },
+      { "id": "settled", "prop": "message", "label": "Settled event", "at": [6, 3], "note": "The one signal that says: nothing more will happen on its own." }
+    ],
+    "flows": [
+      { "id": "ended", "from": "harness", "to": "driver", "label": "run ended", "kind": "control" },
+      { "id": "wait", "from": "driver", "to": "clock", "label": "retry", "kind": "control" },
+      { "id": "rerun", "from": "clock", "to": "harness", "label": "run again", "kind": "control" },
+      { "id": "compact", "from": "driver", "to": "compressor", "label": "too full", "kind": "control" },
+      { "id": "next", "from": "queue", "to": "harness", "label": "next message", "kind": "data" },
+      { "id": "settle", "from": "driver", "to": "settled", "label": "all clear", "kind": "control" },
+      { "id": "read", "from": "you", "to": "harness", "label": "read answer", "kind": "request" },
+      { "id": "notify", "from": "settled", "to": "you", "label": "done", "kind": "result" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "The loop ends", "text": "A run of the agent loop finishes. The after-run check looks at how it ended before anyone is told.", "show": ["you", "harness", "driver"], "focus": ["harness", "driver"], "flows": ["ended"], "states": { "you": "idle", "driver": "busy" } },
+          { "title": "Network error? Retry", "text": "The last reply was a network error, so the check waits a moment and runs the loop again.", "show": ["clock"], "focus": ["clock"], "flows": ["wait", "rerun"], "states": { "clock": "busy", "harness": "busy" }, "levels": { "clock": 0.6 } },
+          { "title": "Too full? Compact", "text": "The second run worked but the conversation is nearly full, so it is compacted before going on.", "show": ["compressor"], "focus": ["compressor"], "flows": ["ended", "compact"], "states": { "compressor": "busy" } },
+          { "title": "Anything queued?", "text": "A message was queued while you waited. It starts one more run.", "show": ["queue"], "focus": ["queue"], "flows": ["next"], "states": { "compressor": "ok", "harness": "busy" }, "levels": { "queue": 0 } },
+          { "title": "All clear: settled", "text": "No retry, no compaction, nothing queued. Only now does the harness send the settled signal, and your script reads the answer.", "show": ["settled"], "focus": ["settled", "you"], "flows": ["ended", "settle", "notify"], "states": { "settled": "ok", "you": "ok", "harness": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Done too early", "kind": "failure",
+        "steps": [
+          { "title": "Run ends on error", "text": "The loop ends because of a brief network error. A retry is coming.", "show": ["you", "harness", "driver", "clock"], "focus": ["harness"], "flows": ["ended"], "states": { "harness": "bad" } },
+          { "title": "Script reads too soon", "text": "Your script treats 'loop ended' as 'done' and reads the answer. It gets the error, not the real reply.", "focus": ["you"], "flows": ["read"], "states": { "you": "bad", "clock": "busy" }, "levels": { "clock": 0.5 } },
+          { "title": "Real answer arrives", "text": "The retry succeeds a few seconds later, but your script has already exited. Nobody reads the good answer.", "focus": ["clock", "harness"], "flows": ["rerun"], "states": { "harness": "ok", "you": "bad" }, "levels": { "clock": 1 } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "A driver loop after each run handles retry, then compaction, then queued messages, then a before-settle hook, and finally sends an agent-settled event.", "highlight": ["driver", "settled"], "missing": [] },
+      "opencode": { "note": "Each session has a runner that returns to idle when work ends; the newer version settles inside a section that cannot be interrupted.", "highlight": ["harness"], "missing": [] },
+      "codex": { "note": "The task re-runs the turn while input is waiting, unless the turn failed for good. Then idle hooks let extensions like the queue or goals start new work.", "highlight": ["queue", "driver"], "missing": [] }
+    }
+  },
+
+  "steering-queue": {
+    "simple": {
+      "oneLiner": "Messages you type while the agent works wait in a line and join at the next safe moment.",
+      "eli5": "Imagine passing a note to a chef who is in the middle of plating. They finish the plate, then read your note. Your note is not lost, and the plate is not dropped.",
+      "plain": "You often notice something while the agent is busy, like 'use the staging database'. Without a steering queue your message is dropped, refused, or forces a full stop that throws work away. With one, the message waits in a queue. When the current batch of tool calls is finished, the harness adds your message to the conversation before the next model request. Waiting for the whole batch matters: cutting in after one tool leaves the other requested tools unrun, and the model gets confused about what really happened.",
+      "terms": [
+        { "term": "Steering", "meaning": "Changing the agent's direction while it is still working, without stopping it." },
+        { "term": "Tool batch", "meaning": "All the tool calls the model asked for in one reply." },
+        { "term": "Turn boundary", "meaning": "The safe moment after the tools finish and before the next model request." }
+      ]
+    },
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 3], "note": "You type a correction while the agent is busy." },
+      { "id": "queue", "prop": "queue", "label": "Steering queue", "at": [2, 4], "level": 0, "note": "Holds your message until the next safe moment." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [3, 1], "note": "Finishes the tool batch, then adds your message." },
+      { "id": "tool", "prop": "tool", "label": "3 running tools", "at": [5, 3], "note": "Three tools the model asked for in one reply." },
+      { "id": "model", "prop": "model", "label": "Model", "at": [6, 0], "note": "Reads your message on its next request." },
+      { "id": "alarm", "prop": "alarm", "label": "Confused model", "at": [6, 2], "note": "The model believes tools ran that never did." }
+    ],
+    "flows": [
+      { "id": "run", "from": "harness", "to": "tool", "label": "run batch", "kind": "request" },
+      { "id": "results", "from": "tool", "to": "harness", "label": "results", "kind": "result" },
+      { "id": "type", "from": "you", "to": "queue", "label": "your note", "kind": "data" },
+      { "id": "inject", "from": "queue", "to": "harness", "label": "add note", "kind": "data" },
+      { "id": "send", "from": "harness", "to": "model", "label": "next request", "kind": "request" },
+      { "id": "confuse", "from": "model", "to": "alarm", "label": "wrong belief", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Agent is busy", "text": "The model asked for three tools at once. The harness is running them.", "show": ["harness", "tool", "model"], "focus": ["tool"], "flows": ["run"], "states": { "tool": "busy", "harness": "busy" } },
+          { "title": "You type a note", "text": "You remember the agent should use staging. Your message goes into the queue. Nothing is cancelled.", "show": ["you", "queue"], "focus": ["you", "queue"], "flows": ["type"], "states": { "tool": "busy" }, "levels": { "queue": 0.35 }, "say": { "actor": "you", "text": "Use the staging database" } },
+          { "title": "Batch finishes", "text": "All three tools finish and their results are recorded, exactly as the model asked.", "focus": ["tool"], "flows": ["results"], "states": { "tool": "ok" }, "levels": { "queue": 0.35 } },
+          { "title": "Note joins in", "text": "At the turn boundary the harness takes your message from the queue and adds it to the conversation.", "focus": ["queue", "harness"], "flows": ["inject"], "states": { "tool": "ok" }, "levels": { "queue": 0 } },
+          { "title": "Model changes course", "text": "The next request includes your note. The model switches to staging without losing any work.", "focus": ["model"], "flows": ["send"], "states": { "model": "ok" }, "say": { "actor": "model", "text": "Switching to staging" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Delivered too early", "kind": "failure",
+        "steps": [
+          { "title": "Three tools asked", "text": "The model asked for three tools. The first one starts.", "show": ["harness", "tool", "model", "you", "queue"], "focus": ["tool"], "flows": ["run"], "states": { "tool": "busy" } },
+          { "title": "Cut in after one", "text": "You type a note. This version delivers it right after the first tool finishes.", "focus": ["queue", "harness"], "flows": ["type", "inject"], "levels": { "queue": 0.35 } },
+          { "title": "Two tools skipped", "text": "Tools two and three never run. They get fake 'skipped' results so the conversation still looks complete.", "focus": ["tool"], "states": { "tool": "off" } },
+          { "title": "Model is confused", "text": "The model reads a story that does not match reality and builds on work that never happened.", "show": ["alarm"], "focus": ["model", "alarm"], "flows": ["send", "confuse"], "states": { "model": "bad", "alarm": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "A queue checked after each whole tool batch, one message at a time by default. Delivering after each single tool was tried and reverted. Esc is a separate hard stop.", "highlight": ["queue"], "missing": [] },
+      "opencode": { "note": "The older version has no queue: your message is saved and the next step re-reads history. The newer one has a durable inbox where steer is the default.", "highlight": ["harness"], "missing": [] },
+      "codex": { "note": "Enter steers: your text joins the pending input, added at the top of the next loop. An opt-in setting can cut off the current reply instead.", "highlight": ["queue", "harness"], "missing": [] }
+    }
+  },
+
+  "follow-up-queue": {
+    "simple": {
+      "oneLiner": "A tray of next jobs the agent picks up only when it would otherwise stop.",
+      "eli5": "It is like leaving a sticky note that says 'after this, also do that'. The worker finishes the current job first, then reads the note and starts the next one.",
+      "plain": "Sometimes you want to line up the next instruction without disturbing the current one, such as 'then update the changelog'. A follow-up queue holds it until the agent would otherwise stop, meaning its last reply had no tool requests and no steering messages are waiting. At that moment the harness takes the message and starts a new turn. Every path that ends work must check this tray. If one forgets, the message sits there until you type something else.",
+      "terms": [
+        { "term": "Follow-up", "meaning": "A message meant for after the current work, not during it." },
+        { "term": "Idle", "meaning": "The agent has stopped and is waiting for something new." }
+      ]
+    },
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 2], "note": "You line up the next job." },
+      { "id": "queue", "prop": "queue", "label": "Follow-up tray", "at": [1, 0], "level": 0, "note": "Holds the job until the agent would stop." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [3, 2], "note": "Checks the tray before going idle." },
+      { "id": "model", "prop": "model", "label": "Model", "at": [5, 1], "note": "Works on the current job, then the queued one." },
+      { "id": "hook", "prop": "plugin", "label": "End-of-run add-on", "at": [3, 4], "note": "An add-on that runs when work ends and may queue more work." },
+      { "id": "alarm", "prop": "alarm", "label": "Stuck message", "at": [6, 3], "note": "A queued job nobody picks up." }
+    ],
+    "flows": [
+      { "id": "work", "from": "harness", "to": "model", "label": "request", "kind": "request" },
+      { "id": "reply", "from": "model", "to": "harness", "label": "final text", "kind": "result" },
+      { "id": "line", "from": "you", "to": "queue", "label": "next job", "kind": "data" },
+      { "id": "take", "from": "queue", "to": "harness", "label": "start turn", "kind": "data" },
+      { "id": "late", "from": "hook", "to": "queue", "label": "late job", "kind": "data" },
+      { "id": "strand", "from": "harness", "to": "alarm", "label": "went idle", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Agent is working", "text": "The agent is fixing a bug, going back and forth with the model.", "show": ["you", "harness", "model"], "focus": ["harness", "model"], "flows": ["work"], "states": { "model": "busy", "harness": "busy" } },
+          { "title": "Line up a job", "text": "You add 'then update the changelog' to the follow-up tray. The bug fix carries on undisturbed.", "show": ["queue"], "focus": ["you", "queue"], "flows": ["line"], "states": { "model": "busy" }, "levels": { "queue": 0.35 }, "say": { "actor": "you", "text": "Then update the changelog" } },
+          { "title": "Agent would stop", "text": "The model replies with plain text and no tool requests. Normally the agent would now go idle.", "focus": ["model"], "flows": ["reply"], "states": { "model": "ok" }, "levels": { "queue": 0.35 } },
+          { "title": "Check the tray", "text": "Before going idle the harness checks the tray, finds your job and starts a new turn with it.", "focus": ["queue", "harness"], "flows": ["take"], "levels": { "queue": 0 } },
+          { "title": "Next job runs", "text": "The model updates the changelog. Now the tray is empty, so the agent stops for real.", "focus": ["model"], "flows": ["work", "reply"], "states": { "harness": "ok", "model": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Stranded message", "kind": "failure",
+        "steps": [
+          { "title": "Work finishes", "text": "The agent finishes and checks the follow-up tray. It is empty.", "show": ["you", "harness", "model", "queue"], "focus": ["harness"], "flows": ["reply"], "states": { "model": "ok" } },
+          { "title": "A late job arrives", "text": "An end-of-run add-on queues one more job, after the tray was already checked.", "show": ["hook"], "focus": ["hook", "queue"], "flows": ["late"], "levels": { "queue": 0.35 } },
+          { "title": "Agent goes idle", "text": "Nobody checks the tray again. The agent goes idle with a job still waiting.", "show": ["alarm"], "focus": ["harness", "alarm"], "flows": ["strand"], "states": { "harness": "off", "alarm": "bad" }, "levels": { "queue": 0.35 } },
+          { "title": "Stuck until you type", "text": "The job sits there until you send a new message. Every exit path has to re-check the tray.", "focus": ["queue", "you"], "states": { "alarm": "bad", "harness": "off" }, "levels": { "queue": 0.35 } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "A second queue, drained when the loop would stop, plus a session-level re-check after end-of-run hooks so late jobs are not stranded.", "highlight": ["queue", "hook"], "missing": [] },
+      "opencode": { "note": "The older version has none: the newest message always wins. The newer one promotes one queued message whenever the session would go idle, each with a fresh step budget.", "highlight": ["queue"], "missing": [] },
+      "codex": { "note": "No queue inside the loop. The terminal app's Tab queue sends when idle, and a saved queue extension starts a turn when the thread goes idle, but not after an interrupt.", "highlight": ["harness"], "missing": [] }
+    }
+  },
+
+  "abort-propagation": {
+    "simple": {
+      "oneLiner": "When you press stop, one signal reaches every part of the agent that is still working.",
+      "eli5": "Picture a big red button that turns off every machine in a workshop at once. If one machine is not wired to the button, it keeps running after you pressed it.",
+      "plain": "When you press Esc, many things may be running: the model's reply is still streaming in, a shell command is building, a retry timer is waiting. Abort propagation means one cancel signal is passed to all of them. Anything not wired to it ignores you. The harness also has to record what was stopped, so the model knows the work did not finish and does not repeat it. Some harnesses deliberately keep long background processes alive and offer a separate command to kill them.",
+      "terms": [
+        { "term": "Abort", "meaning": "Stopping work that is in progress, on purpose." },
+        { "term": "Cancel signal", "meaning": "One shared flag every waiting or running piece listens to." },
+        { "term": "Stream", "meaning": "A reply arriving bit by bit instead of all at once." }
+      ]
+    },
+    "zones": [
+      { "id": "busy", "label": "Running work", "from": [4, 0], "to": [6, 4], "tone": "neutral" }
+    ],
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 2], "note": "You press Esc." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [2, 2], "note": "Turns your Esc into one cancel signal." },
+      { "id": "model", "prop": "model", "label": "Reply stream", "at": [5, 0], "note": "The model's answer, still arriving." },
+      { "id": "shell", "prop": "terminal", "label": "Build command", "at": [6, 2], "note": "A long shell command the agent started." },
+      { "id": "clock", "prop": "clock", "label": "Retry wait", "at": [5, 4], "level": 0.4, "note": "A pause before trying a failed request again." },
+      { "id": "log", "prop": "log", "label": "History", "at": [2, 4], "note": "The record the model reads on its next turn." },
+      { "id": "alarm", "prop": "alarm", "label": "Ignored stop", "at": [3, 0], "note": "Work that keeps going after you said stop." }
+    ],
+    "flows": [
+      { "id": "esc", "from": "you", "to": "harness", "label": "Esc", "kind": "control" },
+      { "id": "stop-model", "from": "harness", "to": "model", "label": "stop", "kind": "control" },
+      { "id": "stop-shell", "from": "harness", "to": "shell", "label": "stop", "kind": "control" },
+      { "id": "stop-clock", "from": "harness", "to": "clock", "label": "cancel", "kind": "control" },
+      { "id": "note", "from": "harness", "to": "log", "label": "stopped note", "kind": "data" },
+      { "id": "again", "from": "clock", "to": "model", "label": "send again", "kind": "request" },
+      { "id": "leak", "from": "model", "to": "alarm", "label": "still running", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Lots is running", "text": "The reply is streaming, a build is running and a retry timer is counting down.", "show": ["you", "harness", "model", "shell", "clock", "log"], "focus": ["model", "shell", "clock"], "states": { "model": "busy", "shell": "busy", "clock": "busy" }, "levels": { "clock": 0.4 } },
+          { "title": "You press Esc", "text": "You see the agent heading the wrong way and press Esc.", "focus": ["you", "harness"], "flows": ["esc"], "states": { "model": "busy", "shell": "busy", "clock": "busy" }, "levels": { "clock": 0.5 }, "say": { "actor": "you", "text": "Stop!" } },
+          { "title": "One signal, everywhere", "text": "The harness sends the same cancel signal to the stream, the command and the timer. All three stop.", "focus": ["model", "shell", "clock"], "flows": ["stop-model", "stop-shell", "stop-clock"], "states": { "model": "off", "shell": "off", "clock": "off" } },
+          { "title": "Leave a note", "text": "The harness records that the turn was stopped, so the model will not redo the work as if nothing happened.", "focus": ["log"], "flows": ["note"], "states": { "model": "off", "shell": "off", "clock": "off", "log": "ok" } },
+          { "title": "Ready for you", "text": "Everything is quiet and the agent waits for your next instruction.", "focus": ["harness", "you"], "states": { "harness": "ok", "model": "off", "shell": "off", "clock": "off" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Stop is ignored", "kind": "failure",
+        "steps": [
+          { "title": "You press Esc", "text": "A request failed and the harness is waiting to retry. You press Esc.", "show": ["you", "harness", "model", "clock"], "focus": ["you"], "flows": ["esc"], "states": { "clock": "busy" }, "levels": { "clock": 0.4 }, "say": { "actor": "you", "text": "Stop!" } },
+          { "title": "Timer not wired", "text": "The stream is stopped, but the retry wait was never connected to the cancel signal. It keeps counting.", "focus": ["clock"], "flows": ["stop-model"], "states": { "model": "off", "clock": "busy" }, "levels": { "clock": 0.8 } },
+          { "title": "Request sent again", "text": "The wait ends and the request goes out again as if you never pressed stop.", "focus": ["clock", "model"], "flows": ["again"], "states": { "model": "busy", "clock": "ok" }, "levels": { "clock": 1 } },
+          { "title": "Agent keeps going", "text": "The agent carries on working after you told it to stop.", "show": ["alarm"], "focus": ["alarm"], "flows": ["leak"], "states": { "model": "busy", "alarm": "bad", "harness": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "Esc calls one abort that reaches retry, compaction, summaries and the agent through one controller. On interrupt it kills the whole process tree.", "highlight": ["harness", "shell"], "missing": [] },
+      "opencode": { "note": "Interrupting the run sends an abort signal into the model call and tools, which are marked interrupted. Title and summary calls run outside the run and are not cancelled.", "highlight": ["model"], "missing": [] },
+      "codex": { "note": "A tree of cancel tokens that every wait listens to. Tasks get 100 ms to stop before a hard abort; a turn-aborted note is saved; background shells survive.", "highlight": ["log", "clock"], "missing": [] }
+    }
+  },
+
+  "auto-retry-backoff": {
+    "simple": {
+      "oneLiner": "When the AI service hiccups, wait a bit longer each time and try again, a few times.",
+      "eli5": "If a phone line is busy you do not redial every second forever. You wait a bit, try again, wait a bit longer, and give up after a few tries.",
+      "plain": "AI services sometimes fail for a moment: too many requests, an overloaded server, a dropped connection. Without retries, an agent running on its own stops and waits for a human nudge. Auto-retry tries again, waiting longer each time, which is called exponential backoff: 2 seconds, then 4, then 8. A sorter first decides whether the error is temporary. Running out of quota, or sending input that is too long, will never fix itself, so those are not retried. Retries should live in one visible layer, not hidden under it as well.",
+      "terms": [
+        { "term": "Backoff", "meaning": "Waiting longer after each failed try, so a busy server gets room to recover." },
+        { "term": "Transient error", "meaning": "A failure that will probably go away by itself, like a busy server." },
+        { "term": "Rate limit", "meaning": "The service saying you sent too many requests too fast." }
+      ]
+    },
+    "zones": [
+      { "id": "cloud", "label": "AI provider", "from": [5, 1], "to": [6, 3], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [1, 2], "note": "Sends the request and owns the retry rules." },
+      { "id": "sorter", "prop": "router", "label": "Error sorter", "at": [3, 4], "note": "Decides if an error is temporary or permanent." },
+      { "id": "clock", "prop": "clock", "label": "Backoff timer", "at": [3, 0], "level": 0, "note": "Counts the wait before the next try." },
+      { "id": "provider", "prop": "provider", "label": "AI service", "at": [6, 2], "note": "The company server that runs the model." },
+      { "id": "sdk", "prop": "plugin", "label": "Hidden SDK retry", "at": [4, 2], "note": "A library layer that quietly retries on its own." },
+      { "id": "alarm", "prop": "alarm", "label": "Quota burned", "at": [6, 4], "note": "Far too many calls were sent." }
+    ],
+    "flows": [
+      { "id": "call", "from": "harness", "to": "provider", "label": "request", "kind": "request" },
+      { "id": "fail", "from": "provider", "to": "harness", "label": "overloaded", "kind": "error" },
+      { "id": "sort", "from": "harness", "to": "sorter", "label": "which kind?", "kind": "data" },
+      { "id": "wait", "from": "harness", "to": "clock", "label": "wait", "kind": "control" },
+      { "id": "ok", "from": "provider", "to": "harness", "label": "reply", "kind": "result" },
+      { "id": "hidden", "from": "sdk", "to": "provider", "label": "extra tries", "kind": "request" },
+      { "id": "burn", "from": "provider", "to": "alarm", "label": "too many calls", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Request fails", "text": "The harness asks the AI service for the next step. The service answers: overloaded, try later.", "show": ["harness", "provider"], "focus": ["provider"], "flows": ["call", "fail"], "states": { "provider": "bad" } },
+          { "title": "Temporary or not?", "text": "The sorter checks the error. Overloaded, rate limits and dropped connections are temporary. Out of quota is not.", "show": ["sorter"], "focus": ["sorter"], "flows": ["sort"], "states": { "sorter": "ok" } },
+          { "title": "Wait 2 seconds", "text": "The harness waits 2 seconds and tries again. Still overloaded.", "show": ["clock"], "focus": ["clock"], "flows": ["wait", "call", "fail"], "states": { "clock": "busy", "provider": "bad" }, "levels": { "clock": 0.25 } },
+          { "title": "Wait longer", "text": "Now it waits 4 seconds, twice as long, giving the server more time to recover.", "focus": ["clock"], "flows": ["wait"], "states": { "clock": "busy" }, "levels": { "clock": 0.5 } },
+          { "title": "It works", "text": "The third try succeeds. The agent carries on and you never had to step in.", "focus": ["harness", "provider"], "flows": ["call", "ok"], "states": { "provider": "ok", "harness": "ok", "clock": "ok" }, "levels": { "clock": 0 } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Retries stacked twice", "kind": "failure",
+        "steps": [
+          { "title": "Request fails", "text": "The service is overloaded and the request fails.", "show": ["harness", "provider", "sdk", "clock"], "focus": ["provider"], "flows": ["call", "fail"], "states": { "provider": "bad" } },
+          { "title": "Hidden layer retries", "text": "A library under the harness quietly retries several times on its own. The harness cannot see it.", "focus": ["sdk"], "flows": ["hidden"], "states": { "sdk": "busy", "provider": "bad" } },
+          { "title": "Harness retries too", "text": "Then the harness retries, and each of its tries triggers the hidden retries again. The calls multiply.", "focus": ["harness", "sdk"], "flows": ["wait", "call", "hidden"], "states": { "sdk": "busy", "clock": "busy" }, "levels": { "clock": 0.7 } },
+          { "title": "Quota burned", "text": "Far too many calls hit the service, and pressing stop does not reach the hidden layer.", "show": ["alarm"], "focus": ["alarm"], "flows": ["burn"], "states": { "alarm": "bad", "provider": "bad", "sdk": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "3 retries at 2, 4 and 8 seconds, each wait capped at 60 s. A text-pattern sorter decides; library retries are switched off so there is one visible layer.", "highlight": ["sorter", "clock"], "missing": [] },
+      "opencode": { "note": "5 attempts, starting at 2 s and doubling with a little randomness, capped at 30 s. Retries were unlimited for about ten months before that cap.", "highlight": ["clock"], "missing": [] },
+      "codex": { "note": "Two layers, network requests and stream, starting at 200 ms and doubling. It honours the server's retry-after advice and can fall back from WebSocket to HTTPS.", "highlight": ["sorter", "provider"], "missing": [] }
+    },
+    "numbers": [
+      { "label": "Max retries", "unit": "tries", "values": { "pi": 3, "opencode": 5, "codex": 5 }, "note": "Agent-level retries of a failed request; codex counts per model request." },
+      { "label": "First wait", "unit": "seconds", "values": { "pi": 2, "opencode": 2, "codex": 0.2 }, "note": "Wait before the first retry; each later wait doubles." },
+      { "label": "Longest single wait", "unit": "seconds", "values": { "pi": 60, "opencode": 30, "codex": null }, "note": "Cap on one backoff wait; codex has none, bounded only by the retry count." }
+    ]
+  },
+
+  "terminal-event-required": {
+    "simple": {
+      "oneLiner": "A reply only counts as finished if the service clearly says 'I am done'.",
+      "eli5": "A letter that ends mid-sentence, with no signature, was probably torn. You would not act on it. The harness waits for the 'signed, the end' mark before trusting a reply.",
+      "plain": "Model replies stream in piece by piece. Every AI service ends a good stream with a clear finishing event, a short message that says the reply is complete. Proxies, gateways and shaky connections sometimes close the stream early. If the harness treats any closed stream as done, it saves half an answer, or half a tool request, as if it were whole, and the agent quietly stops. The rule is: no finishing event means an error, and that error is retried like a dropped connection.",
+      "terms": [
+        { "term": "Finishing event", "meaning": "The last message in a stream that says the reply is complete." },
+        { "term": "Proxy", "meaning": "A middle server that passes traffic between you and the AI service." }
+      ]
+    },
+    "zones": [
+      { "id": "cloud", "label": "AI provider", "from": [5, 1], "to": [6, 3], "tone": "cloud" }
+    ],
+    "actors": [
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [1, 2], "note": "Reads the streamed reply and checks how it ended." },
+      { "id": "proxy", "prop": "network", "label": "Proxy", "at": [3, 2], "note": "A middle server on the way to the AI service." },
+      { "id": "provider", "prop": "provider", "label": "AI service", "at": [5, 2], "note": "Streams the model's reply." },
+      { "id": "end", "prop": "message", "label": "Finished mark", "at": [6, 4], "note": "The event that says the reply is complete." },
+      { "id": "log", "prop": "log", "label": "Saved history", "at": [1, 4], "note": "Where finished replies are stored." },
+      { "id": "alarm", "prop": "alarm", "label": "Stream error", "at": [3, 0], "note": "Raised when a stream ends without the finished mark." }
+    ],
+    "flows": [
+      { "id": "ask", "from": "harness", "to": "proxy", "label": "request", "kind": "request" },
+      { "id": "fwd", "from": "proxy", "to": "provider", "label": "request", "kind": "request" },
+      { "id": "back", "from": "provider", "to": "proxy", "label": "reply pieces", "kind": "data" },
+      { "id": "pieces", "from": "proxy", "to": "harness", "label": "reply pieces", "kind": "data" },
+      { "id": "mark", "from": "end", "to": "provider", "label": "finished", "kind": "control" },
+      { "id": "raise", "from": "harness", "to": "alarm", "label": "no end mark", "kind": "error" },
+      { "id": "save", "from": "harness", "to": "log", "label": "save reply", "kind": "data" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Ask through a proxy", "text": "The harness asks for the next step. The request passes through a proxy to the AI service.", "show": ["harness", "proxy", "provider", "log"], "focus": ["proxy"], "flows": ["ask", "fwd"], "states": { "provider": "busy" } },
+          { "title": "Pieces stream back", "text": "The reply arrives in small pieces. The harness collects them but does not trust them yet.", "focus": ["harness"], "flows": ["back", "pieces"], "states": { "provider": "busy" } },
+          { "title": "Stream drops", "text": "The proxy closes the connection half-way. No finished mark arrives.", "show": ["alarm"], "focus": ["proxy", "alarm"], "flows": ["raise"], "states": { "proxy": "bad", "alarm": "bad" } },
+          { "title": "Treated as an error", "text": "A missing finished mark counts as a network error, so the harness retries the request.", "focus": ["harness"], "flows": ["ask", "fwd"], "states": { "proxy": "ok", "provider": "busy" } },
+          { "title": "Complete this time", "text": "The second reply ends with the finished mark. Only now is it saved as a whole answer.", "show": ["end"], "focus": ["end", "log"], "flows": ["back", "pieces", "mark", "save"], "states": { "end": "ok", "log": "ok", "harness": "ok", "provider": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Without the check", "kind": "failure",
+        "steps": [
+          { "title": "Reply streaming", "text": "The model is halfway through its answer and a tool request.", "show": ["harness", "proxy", "provider", "log"], "focus": ["provider"], "flows": ["back", "pieces"], "states": { "provider": "busy" } },
+          { "title": "Proxy cuts it", "text": "The proxy closes the stream early. Nothing says the reply was finished.", "focus": ["proxy"], "states": { "proxy": "bad" } },
+          { "title": "Saved as success", "text": "The harness assumes the stream ended normally and saves half an answer as if complete.", "focus": ["log"], "flows": ["save"], "states": { "log": "bad", "harness": "bad" } },
+          { "title": "Agent goes quiet", "text": "The agent stops with a half-done answer and no error. You may never notice what was lost.", "focus": ["harness"], "states": { "harness": "bad", "log": "bad", "proxy": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "Every provider adapter throws if the finishing event never came. The error text matches the retry patterns, so it is retried.", "highlight": ["alarm"], "missing": [] },
+      "opencode": { "note": "The older version relies on the AI library's network-error finish, which is retried. The newer runner accepts a stream with no finish event as a normal end, a known gap.", "highlight": ["log"], "missing": [] },
+      "codex": { "note": "A stream that closes before its completed event is a retryable stream error. 300 seconds of silence counts as an error too.", "highlight": ["end", "alarm"], "missing": [] }
+    }
+  },
+
+  "truncated-tool-call-guard": {
+    "simple": {
+      "oneLiner": "If the model's reply was cut off, do not run any tool request inside it.",
+      "eli5": "If someone's text message stops at 'delete the' you do not guess the rest and delete something. You ask them to send it again in full.",
+      "plain": "The model has a limit on how long one reply can be. If it hits that limit while writing a tool request, the arguments, the details of what to do, end mid-way. Many harnesses repair broken text with a forgiving reader that closes open brackets, so the cut-off request looks valid and runs, but it is not what the model meant. The guard checks why the reply stopped. If it stopped because of length, no tool in it runs. Instead the model gets an error asking it to send the request again in full.",
+      "terms": [
+        { "term": "Arguments", "meaning": "The details inside a tool request, like which file to write and what to put in it." },
+        { "term": "Stop reason", "meaning": "Why a reply ended: finished, asked for a tool, or ran out of length." }
+      ]
+    },
+    "actors": [
+      { "id": "model", "prop": "model", "label": "Model", "at": [0, 2], "note": "Writes a long file-writing tool request." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [2, 2], "note": "Receives the reply and must decide whether to run its tools." },
+      { "id": "guard", "prop": "shield", "label": "Length check", "at": [3, 0], "note": "Checks whether the reply stopped because it ran out of room." },
+      { "id": "error", "prop": "message", "label": "Not run note", "at": [4, 4], "note": "An error result telling the model to resend the full request." },
+      { "id": "file", "prop": "editor", "label": "Config file", "at": [6, 2], "note": "The file the tool would write." },
+      { "id": "alarm", "prop": "alarm", "label": "Broken file", "at": [6, 4], "note": "The file written from a cut-off request." }
+    ],
+    "flows": [
+      { "id": "call", "from": "model", "to": "harness", "label": "tool request", "kind": "request" },
+      { "id": "check", "from": "harness", "to": "guard", "label": "why stopped?", "kind": "control" },
+      { "id": "refuse", "from": "harness", "to": "error", "label": "not run", "kind": "error" },
+      { "id": "back", "from": "error", "to": "model", "label": "resend it", "kind": "result" },
+      { "id": "write", "from": "harness", "to": "file", "label": "write file", "kind": "request" },
+      { "id": "broken", "from": "file", "to": "alarm", "label": "half content", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "A long tool request", "text": "The model starts a tool request to write a big config file.", "show": ["model", "harness", "file"], "focus": ["model"], "states": { "model": "busy" }, "say": { "actor": "model", "text": "Write config with 300 lines" } },
+          { "title": "Reply runs out", "text": "The reply hits the length limit half-way through the file content. The request arrives incomplete.", "focus": ["model", "harness"], "flows": ["call"], "states": { "model": "bad" } },
+          { "title": "Check why it stopped", "text": "The harness looks at the stop reason: length. That means nothing in this reply can be trusted to run.", "show": ["guard"], "focus": ["guard"], "flows": ["check"], "states": { "guard": "ok", "file": "off" } },
+          { "title": "Send an error back", "text": "Instead of running it, the harness answers: not executed, resend the request with complete arguments.", "show": ["error"], "focus": ["error"], "flows": ["refuse", "back"], "states": { "file": "off" } },
+          { "title": "Model resends", "text": "The model sends a complete, shorter request. Now the file is written correctly.", "focus": ["file"], "flows": ["call", "write"], "states": { "model": "ok", "file": "ok", "harness": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Half a request runs", "kind": "failure",
+        "steps": [
+          { "title": "Reply is cut", "text": "The tool request ends mid-way because the reply ran out of room.", "show": ["model", "harness", "file"], "focus": ["model"], "flows": ["call"], "states": { "model": "bad" } },
+          { "title": "Text gets patched", "text": "A forgiving reader closes the open brackets. The broken request now looks perfectly valid.", "focus": ["harness"], "states": { "harness": "busy" } },
+          { "title": "It runs", "text": "The harness runs the patched request and writes only half the file content.", "focus": ["file"], "flows": ["write"], "states": { "file": "busy" } },
+          { "title": "File is broken", "text": "The config file is cut short. The command that ran was not the one the model meant.", "show": ["alarm"], "focus": ["alarm"], "flows": ["broken"], "states": { "file": "bad", "alarm": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "Every tool request in a reply that stopped for length gets an error result: not executed, resend with complete arguments.", "highlight": ["guard", "error"], "missing": [] },
+      "codex": { "note": "Tools run only from fully finished output items, so a cut-off request never becomes one. An incomplete response is retried, keeping items already finished.", "highlight": ["harness"], "missing": [] }
+    }
+  },
+
+  "turn-lifecycle-hooks": {
+    "simple": {
+      "oneLiner": "Plug-in points before and after each turn that can change the next request or decide to stop.",
+      "eli5": "Think of checkpoints on a race track. At each one a helper can hand the runner a new map, or wave a flag that says 'one more lap'. The track stays the same; the helpers add the extra rules.",
+      "plain": "The turn loop itself is kept small. Hooks are places where other code can step in at fixed moments. A hook before each request can trim the conversation, refresh the list of tools or switch the model. A hook after a turn can decide whether the agent may stop. For example, a stop hook can say 'tests still fail, keep going' and send the agent back for another turn. That power has a risk: a stop hook that always says 'keep going' never lets the agent finish.",
+      "terms": [
+        { "term": "Hook", "meaning": "A spot where your own code is called at a fixed moment, like before each request." },
+        { "term": "Stop hook", "meaning": "A hook that runs when the agent wants to finish and can send it back to work." }
+      ]
+    },
+    "actors": [
+      { "id": "pre", "prop": "plugin", "label": "Before-request hook", "at": [1, 0], "note": "Runs before every model request and may rewrite it." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [2, 2], "note": "Calls each hook at its moment in the loop." },
+      { "id": "model", "prop": "model", "label": "Model", "at": [5, 1], "note": "Works on the task and says when it thinks it is done." },
+      { "id": "stop", "prop": "plugin", "label": "Stop hook", "at": [4, 4], "note": "A script that checks the tests before letting the agent finish." },
+      { "id": "done", "prop": "message", "label": "Finished", "at": [6, 3], "note": "The turn really ends." },
+      { "id": "alarm", "prop": "alarm", "label": "Never ends", "at": [1, 4], "note": "An agent that is sent back to work forever." }
+    ],
+    "flows": [
+      { "id": "prep", "from": "harness", "to": "pre", "label": "next request", "kind": "request" },
+      { "id": "rewritten", "from": "pre", "to": "harness", "label": "trimmed context", "kind": "data" },
+      { "id": "send", "from": "harness", "to": "model", "label": "request", "kind": "request" },
+      { "id": "claim", "from": "model", "to": "harness", "label": "I'm done", "kind": "result" },
+      { "id": "ask", "from": "harness", "to": "stop", "label": "may it stop?", "kind": "request" },
+      { "id": "block", "from": "stop", "to": "harness", "label": "keep going", "kind": "control" },
+      { "id": "allow", "from": "stop", "to": "done", "label": "allowed", "kind": "control" },
+      { "id": "loop", "from": "harness", "to": "alarm", "label": "again", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Before the request", "text": "Before each request the harness calls a hook. It trims old tool output and refreshes the tool list.", "show": ["harness", "pre"], "focus": ["pre"], "flows": ["prep", "rewritten"], "states": { "pre": "busy" } },
+          { "title": "Model works", "text": "The updated request goes to the model, which edits code and runs tools.", "show": ["model"], "focus": ["model"], "flows": ["send"], "states": { "model": "busy", "pre": "ok" } },
+          { "title": "Model says done", "text": "The model replies that the task is finished.", "focus": ["model", "harness"], "flows": ["claim"], "states": { "model": "ok" }, "say": { "actor": "model", "text": "All done" } },
+          { "title": "Stop hook checks", "text": "Before stopping, the harness asks the stop hook. It runs the tests: one still fails, so it says keep going.", "show": ["stop"], "focus": ["stop"], "flows": ["ask", "block"], "states": { "stop": "bad" }, "say": { "actor": "stop", "text": "One test still fails" } },
+          { "title": "One more turn", "text": "The hook's reason is sent to the model as a new prompt. The model fixes the last test.", "focus": ["model"], "flows": ["send", "claim"], "states": { "model": "busy" } },
+          { "title": "Allowed to stop", "text": "This time the tests pass. The stop hook allows the end and the turn finishes.", "show": ["done"], "focus": ["stop", "done"], "flows": ["ask", "allow"], "states": { "stop": "ok", "done": "ok", "model": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Hook never lets go", "kind": "failure",
+        "steps": [
+          { "title": "Model says done", "text": "The model finishes and asks to stop.", "show": ["harness", "model", "stop"], "focus": ["model"], "flows": ["claim"], "states": { "model": "ok" } },
+          { "title": "Hook always blocks", "text": "A badly written stop hook answers 'keep going' every single time, whatever happened.", "focus": ["stop"], "flows": ["ask", "block"], "states": { "stop": "bad" } },
+          { "title": "Again and again", "text": "The agent is sent back, says done, and is sent back again. There is no turn limit to catch it.", "show": ["alarm"], "focus": ["harness", "alarm"], "flows": ["send", "claim", "block", "loop"], "states": { "alarm": "bad", "stop": "bad" } },
+          { "title": "Burns forever", "text": "Tokens and time drain until you stop it by hand. A good hook checks whether it already sent the agent back.", "focus": ["alarm"], "states": { "alarm": "bad", "harness": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "In-process callbacks before every request, before each continuing turn and after a turn. They power compaction, tool refresh and extension turn-end decisions.", "highlight": ["pre", "harness"], "missing": [] },
+      "opencode": { "note": "Plugins can rewrite messages, sampling settings, headers and tool input or output each step, but cannot end or continue a turn.", "highlight": ["pre"], "missing": ["stop"] },
+      "codex": { "note": "External command hooks speak a Claude-Code-style protocol at events like session start, prompt submit and stop. A stop hook's block reason becomes the next prompt.", "highlight": ["stop"], "missing": [] }
+    }
+  },
+
+  "single-active-task-slot": {
+    "simple": {
+      "oneLiner": "Only one job runs in a session at a time; starting a new one stops the old one first.",
+      "eli5": "A shop has one cash register. If the manager needs it to count money, the cashier steps aside first. Two people never punch the same register at once.",
+      "plain": "Besides normal turns, a session can run other jobs: compaction, which shrinks the conversation, a code review, or a shell command you type yourself. Each of these is a separate run. If two run at the same time, they race and both write into the history. A single task slot means at most one job is active. Starting a job first aborts the current one. Every kind of job follows the same start, finish and abort steps, so the screen always gets the same signals.",
+      "terms": [
+        { "term": "Task", "meaning": "One job in a session: a normal turn, a compaction, a review or a shell command." },
+        { "term": "Slot", "meaning": "The single place where the active job sits." }
+      ]
+    },
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 2], "note": "You ask to compact the conversation mid-turn." },
+      { "id": "slot", "prop": "lock", "label": "Task slot", "at": [2, 2], "note": "Only one task may hold it at a time." },
+      { "id": "turn", "prop": "agent", "label": "Regular turn", "at": [4, 0], "note": "The agent working on your request." },
+      { "id": "compact", "prop": "compressor", "label": "Compaction", "at": [4, 4], "note": "A job that shrinks the conversation." },
+      { "id": "log", "prop": "log", "label": "History", "at": [6, 2], "note": "The session record every task writes into." },
+      { "id": "alarm", "prop": "alarm", "label": "Mixed-up history", "at": [6, 4], "note": "History written by two jobs at once." }
+    ],
+    "flows": [
+      { "id": "req", "from": "you", "to": "slot", "label": "compact now", "kind": "request" },
+      { "id": "abort", "from": "slot", "to": "turn", "label": "replaced", "kind": "control" },
+      { "id": "start", "from": "slot", "to": "compact", "label": "start", "kind": "control" },
+      { "id": "turn-write", "from": "turn", "to": "log", "label": "write", "kind": "data" },
+      { "id": "comp-write", "from": "compact", "to": "log", "label": "write", "kind": "data" },
+      { "id": "clash", "from": "log", "to": "alarm", "label": "clash", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "A turn holds the slot", "text": "The agent is in a regular turn. It holds the one task slot and writes to the history.", "show": ["slot", "turn", "log"], "focus": ["turn"], "flows": ["turn-write"], "states": { "turn": "busy", "slot": "closed" } },
+          { "title": "You ask to compact", "text": "You type a command to compact the conversation right now.", "show": ["you"], "focus": ["you", "slot"], "flows": ["req"], "states": { "turn": "busy", "slot": "closed" }, "say": { "actor": "you", "text": "/compact" } },
+          { "title": "Old task stops first", "text": "Before anything new starts, the slot aborts the running turn with the reason 'replaced'.", "focus": ["turn"], "flows": ["abort"], "states": { "turn": "off", "slot": "open" } },
+          { "title": "New task takes over", "text": "Compaction moves into the slot. It is now the only job writing to the history.", "show": ["compact"], "focus": ["compact"], "flows": ["start", "comp-write"], "states": { "turn": "off", "compact": "busy", "slot": "closed" } },
+          { "title": "Same ending signals", "text": "Compaction finishes with the same 'complete' signal a turn sends, so the screen never gets confused.", "focus": ["compact", "log"], "states": { "turn": "off", "compact": "ok", "slot": "open", "log": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Two jobs at once", "kind": "failure",
+        "steps": [
+          { "title": "Turn is running", "text": "A regular turn is writing tool results into the history.", "show": ["turn", "log", "compact"], "focus": ["turn"], "flows": ["turn-write"], "states": { "turn": "busy" } },
+          { "title": "Compaction starts too", "text": "With no single slot, compaction starts alongside it and rewrites the same history.", "focus": ["compact"], "flows": ["turn-write", "comp-write"], "states": { "turn": "busy", "compact": "busy" } },
+          { "title": "History clashes", "text": "Both jobs write at once. Results land in the wrong place or get lost.", "show": ["alarm"], "focus": ["log", "alarm"], "flows": ["clash"], "states": { "log": "bad", "alarm": "bad", "turn": "busy", "compact": "busy" } }
+        ]
+      }
+    ],
+    "lens": {
+      "codex": { "note": "Starting any task (turn, compaction, review, your shell command) aborts the current one as replaced. Review and compaction refuse mid-run steering.", "highlight": ["slot"], "missing": [] }
+    }
+  },
+
+  "mid-turn-settings-switch": {
+    "simple": {
+      "oneLiner": "Change the model or effort while it works; the change applies from the next step, not the current one.",
+      "eli5": "If you change the radio station while a song is playing in a recording studio, the song being recorded keeps its station. The next song uses the new one.",
+      "plain": "A long turn can outlast what you wanted when it started. You may want a stronger model or deeper thinking half-way through. Changing settings in place is risky: a running request and running tools would see a mix of old and new rules. Instead the harness keeps a snapshot, a frozen copy of the settings, for each step. Your change replaces the snapshot for the next step only. Work already in flight keeps the settings it started with.",
+      "terms": [
+        { "term": "Snapshot", "meaning": "A frozen copy of settings taken at one moment." },
+        { "term": "Reasoning effort", "meaning": "How long the model is allowed to think before answering." }
+      ]
+    },
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 3], "note": "You switch to deeper thinking mid-turn." },
+      { "id": "snap", "prop": "camera", "label": "Next-step snapshot", "at": [1, 0], "note": "The frozen settings the next step will use." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [3, 2], "note": "Takes the snapshot at the start of each step." },
+      { "id": "model", "prop": "model", "label": "Model", "at": [5, 0], "note": "Answers each step with that step's settings." },
+      { "id": "tool", "prop": "terminal", "label": "Running command", "at": [5, 4], "note": "A command started under the old settings." },
+      { "id": "alarm", "prop": "alarm", "label": "Mixed rules", "at": [6, 2], "note": "Work that saw half old and half new rules." }
+    ],
+    "flows": [
+      { "id": "change", "from": "you", "to": "snap", "label": "effort: high", "kind": "control" },
+      { "id": "take", "from": "snap", "to": "harness", "label": "next step", "kind": "data" },
+      { "id": "send", "from": "harness", "to": "model", "label": "request", "kind": "request" },
+      { "id": "run", "from": "harness", "to": "tool", "label": "run", "kind": "request" },
+      { "id": "mixed", "from": "tool", "to": "alarm", "label": "mixed rules", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Step one running", "text": "The harness took a snapshot with low effort. A request and a command are running with it.", "show": ["snap", "harness", "model", "tool"], "focus": ["harness"], "flows": ["take", "send", "run"], "states": { "model": "busy", "tool": "busy" } },
+          { "title": "You change effort", "text": "You decide this problem needs deeper thinking and switch effort to high.", "show": ["you"], "focus": ["you", "snap"], "flows": ["change"], "states": { "model": "busy", "tool": "busy", "snap": "ok" }, "say": { "actor": "you", "text": "Think harder on this" } },
+          { "title": "Running work unchanged", "text": "Only the next-step snapshot is replaced. The request and command already running keep their old settings.", "focus": ["model", "tool"], "states": { "model": "busy", "tool": "busy", "snap": "ok" } },
+          { "title": "Next step uses it", "text": "When step two starts, the harness takes the new snapshot. The model now thinks harder.", "focus": ["snap", "model"], "flows": ["take", "send"], "states": { "model": "ok", "tool": "ok", "snap": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Changed in place", "kind": "failure",
+        "steps": [
+          { "title": "Batch is running", "text": "A batch of commands runs under the rule 'ask before writing files'.", "show": ["you", "harness", "tool"], "focus": ["tool"], "flows": ["run"], "states": { "tool": "busy" } },
+          { "title": "Rules edited live", "text": "You switch permissions, and this design edits the shared settings immediately.", "focus": ["you", "harness"], "states": { "tool": "busy", "harness": "busy" }, "say": { "actor": "you", "text": "Allow all writes" } },
+          { "title": "Half old, half new", "text": "Some commands in the same batch check the old rule and some the new one. The policy is inconsistent.", "show": ["alarm"], "focus": ["tool", "alarm"], "flows": ["mixed"], "states": { "tool": "bad", "alarm": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "codex": { "note": "A settings message addressed to the running turn replaces the next-step snapshot. Steps that already captured the old one are unchanged. Behind a feature flag.", "highlight": ["snap"], "missing": [] }
+    }
+  },
+
+  "elicitation-pause": {
+    "simple": {
+      "oneLiner": "While the agent waits for your answer, its timers stop so slow reading is never punished.",
+      "eli5": "In a quiz show, the clock stops while the host reads you the rules. It starts again only when you are ready.",
+      "plain": "Some tools have time limits, such as 'kill this command after a while'. If the agent asks you to approve something, the clock should not run while you read the question. An elicitation is any moment the agent asks the user something: an approval, a question, a dialog. While any of these is open, the session is marked paused. Time limits stop counting and results wait. A counter tracks how many questions are open, so answering one does not unpause the others.",
+      "terms": [
+        { "term": "Elicitation", "meaning": "The agent asking you something and waiting for your answer." },
+        { "term": "Timeout", "meaning": "A limit after which a slow command is stopped." }
+      ]
+    },
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 2], "note": "You read and answer the agent's questions." },
+      { "id": "gate-a", "prop": "gate", "label": "Approval A", "at": [2, 1], "note": "A request to approve a file write." },
+      { "id": "gate-b", "prop": "gate", "label": "Question B", "at": [2, 3], "note": "A second question from another tool." },
+      { "id": "clock", "prop": "clock", "label": "Timeout timer", "at": [4, 0], "level": 0.2, "note": "Counts toward killing a slow command." },
+      { "id": "shell", "prop": "terminal", "label": "Shell command", "at": [5, 2], "note": "A command running with a time limit." },
+      { "id": "result", "prop": "file", "label": "Result", "at": [6, 4], "note": "The command's output, delivered when it is safe." }
+    ],
+    "flows": [
+      { "id": "answer-a", "from": "you", "to": "gate-a", "label": "approve", "kind": "control" },
+      { "id": "answer-b", "from": "you", "to": "gate-b", "label": "answer", "kind": "control" },
+      { "id": "tick", "from": "clock", "to": "shell", "label": "time limit", "kind": "control" },
+      { "id": "deliver", "from": "shell", "to": "result", "label": "output", "kind": "result" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Command running", "text": "A shell command is running and its timeout timer is counting.", "show": ["clock", "shell"], "focus": ["clock", "shell"], "flows": ["tick"], "states": { "shell": "busy", "clock": "busy" }, "levels": { "clock": 0.3 } },
+          { "title": "A question appears", "text": "Another tool asks for your approval. The session is marked paused and the timer stops.", "show": ["you", "gate-a"], "focus": ["gate-a", "clock"], "states": { "gate-a": "closed", "shell": "busy", "clock": "idle" }, "levels": { "clock": 0.3 } },
+          { "title": "A second question", "text": "A second tool also asks something. The counter of open questions goes up to two.", "show": ["gate-b"], "focus": ["gate-b"], "states": { "gate-a": "closed", "gate-b": "closed", "clock": "idle" }, "levels": { "clock": 0.3 } },
+          { "title": "Answer one", "text": "You approve the first. One question is still open, so the timer stays paused.", "focus": ["gate-a", "clock"], "flows": ["answer-a"], "states": { "gate-a": "open", "gate-b": "closed", "clock": "idle" }, "levels": { "clock": 0.3 } },
+          { "title": "All answered", "text": "You answer the second. Now nothing is open, so the timer resumes and the result is delivered.", "show": ["result"], "focus": ["clock", "result"], "flows": ["answer-b", "tick", "deliver"], "states": { "gate-a": "open", "gate-b": "open", "clock": "busy", "shell": "ok", "result": "ok" }, "levels": { "clock": 0.4 } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Timer keeps running", "kind": "failure",
+        "steps": [
+          { "title": "Command running", "text": "A command runs with a time limit.", "show": ["clock", "shell"], "focus": ["shell"], "flows": ["tick"], "states": { "shell": "busy", "clock": "busy" }, "levels": { "clock": 0.3 } },
+          { "title": "You read slowly", "text": "An approval pops up. You take a minute to read it carefully. The timer does not stop.", "show": ["you", "gate-a"], "focus": ["gate-a", "clock"], "states": { "gate-a": "closed", "clock": "busy" }, "levels": { "clock": 0.8 } },
+          { "title": "Killed for your delay", "text": "The limit runs out and the command is killed, only because you were thinking.", "focus": ["shell", "clock"], "flows": ["tick"], "states": { "shell": "bad", "clock": "bad", "gate-a": "closed" }, "levels": { "clock": 1 } }
+        ]
+      }
+    ],
+    "lens": {
+      "codex": { "note": "A session-wide count of open questions drives a paused flag. Shell timeouts and code-mode results wait on it, and dialogs shown by the app count too.", "highlight": ["clock", "gate-a", "gate-b"], "missing": [] }
+    }
+  },
+
+  "session-token-budget": {
+    "simple": {
+      "oneLiner": "One spending limit shared by the main agent and all its helpers, with reminders before it runs out.",
+      "eli5": "A family shares one monthly phone data plan. Everyone's use counts toward it, the phone warns at 75 percent, and when it is gone, it is gone for everyone.",
+      "plain": "An agent with helper agents and no turn limit can spend a lot without anyone noticing. A session token budget is one shared account for the whole tree: the main agent and every helper it starts. Tokens are small chunks of text the model reads and writes. Written tokens count more than read ones, and text the service already has cached is cheap. When spending crosses set thresholds, every agent gets a reminder of what is left. When it runs out, each agent fails at its next spending update.",
+      "terms": [
+        { "term": "Token", "meaning": "A small chunk of text, about three quarters of a word. Models read and charge by tokens." },
+        { "term": "Agent tree", "meaning": "The main agent plus every helper agent it started, and their helpers." }
+      ]
+    },
+    "actors": [
+      { "id": "main", "prop": "agent", "label": "Main agent", "at": [0, 2], "note": "The agent you talk to." },
+      { "id": "a", "prop": "helper", "label": "Helper A", "at": [2, 0], "note": "A helper agent searching the code." },
+      { "id": "b", "prop": "helper", "label": "Helper B", "at": [2, 4], "note": "A helper agent writing tests." },
+      { "id": "budget", "prop": "budget", "label": "Shared budget", "at": [4, 2], "level": 0.05, "note": "One account all three agents spend from." },
+      { "id": "remind", "prop": "message", "label": "Reminder", "at": [6, 0], "note": "A note telling every agent how much is left." },
+      { "id": "alarm", "prop": "alarm", "label": "Budget exceeded", "at": [6, 4], "note": "The error each agent gets once the budget is gone." }
+    ],
+    "flows": [
+      { "id": "spend-main", "from": "main", "to": "budget", "label": "spend", "kind": "data" },
+      { "id": "spend-a", "from": "a", "to": "budget", "label": "spend", "kind": "data" },
+      { "id": "spend-b", "from": "b", "to": "budget", "label": "spend", "kind": "data" },
+      { "id": "warn", "from": "budget", "to": "remind", "label": "threshold", "kind": "control" },
+      { "id": "stop", "from": "budget", "to": "alarm", "label": "used up", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "One shared account", "text": "The main agent starts two helpers. All three spend from the same budget.", "show": ["main", "a", "b", "budget"], "focus": ["budget"], "states": { "main": "busy" }, "levels": { "budget": 0.05 } },
+          { "title": "Everyone spends", "text": "Each agent's model use is added up. Written tokens weigh more; cached input is cheap.", "focus": ["main", "a", "b"], "flows": ["spend-main", "spend-a", "spend-b"], "states": { "main": "busy", "a": "busy", "b": "busy" }, "levels": { "budget": 0.5 } },
+          { "title": "Threshold reached", "text": "Spending crosses a set mark. Every agent, not only the one that crossed it, gets a note saying what is left.", "show": ["remind"], "focus": ["remind"], "flows": ["warn"], "states": { "remind": "ok", "a": "busy", "b": "busy" }, "levels": { "budget": 0.75 }, "say": { "actor": "remind", "text": "25 percent left, plan ahead" } },
+          { "title": "Budget runs out", "text": "The account is empty. Helper A fails at its next spending update with a budget-exceeded error.", "show": ["alarm"], "focus": ["a", "alarm"], "flows": ["spend-a", "stop"], "states": { "a": "bad", "alarm": "bad" }, "levels": { "budget": 1 } },
+          { "title": "Others stop too", "text": "The others stop at their own next update. A reply already in flight may finish first.", "focus": ["main", "b"], "states": { "a": "bad", "b": "bad", "main": "bad", "alarm": "bad" }, "levels": { "budget": 1 } }
+        ]
+      },
+      {
+        "id": "broken", "title": "No shared limit", "kind": "failure",
+        "steps": [
+          { "title": "Helpers multiply", "text": "With no turn limit, the main agent starts helpers and each works on its own.", "show": ["main", "a", "b"], "focus": ["a", "b"], "states": { "a": "busy", "b": "busy", "main": "busy" } },
+          { "title": "Nobody adds it up", "text": "Each agent only knows its own spending. Nothing tracks the total for the whole tree.", "focus": ["main"], "states": { "a": "busy", "b": "busy", "main": "busy" } },
+          { "title": "Cost runs away", "text": "The run keeps going until a person notices the bill.", "show": ["alarm"], "focus": ["alarm"], "states": { "alarm": "bad", "a": "busy", "b": "busy" } }
+        ]
+      }
+    ],
+    "lens": {
+      "codex": { "note": "A weighted ledger shared by the root thread and all sub-agents. Threshold reminders go to every thread; running out fails the next usage update. Still under development.", "highlight": ["budget", "remind"], "missing": [] }
+    }
+  },
+
+  "persistent-goal-continuation": {
+    "simple": {
+      "oneLiner": "Give the agent a saved goal and it keeps starting new turns until the goal is done.",
+      "eli5": "It is like a to-do note stuck on the fridge. Every time the worker finishes a chore, they look at the note and keep going until it says done, or until the money for the job runs out.",
+      "plain": "Big tasks, like moving every test to a new framework, take many turns. Models tend to stop early and wait for input. With a persistent goal, you save an objective plus a token budget. Whenever the agent goes idle and the goal is still active, the harness starts another turn with a hidden 'continue' prompt. It ends when the model marks the goal complete or blocked, you pause it, or the budget runs out. A breaker, an automatic safety switch, stops it after repeated empty or failing turns.",
+      "terms": [
+        { "term": "Goal", "meaning": "A saved objective the agent keeps working toward across many turns." },
+        { "term": "Breaker", "meaning": "An automatic safety switch that stops a loop that is not making progress." }
+      ]
+    },
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 2], "note": "You set a long-running goal." },
+      { "id": "goal", "prop": "checklist", "label": "Saved goal", "at": [2, 1], "note": "The objective, stored in a database with its status." },
+      { "id": "agent", "prop": "agent", "label": "Agent", "at": [4, 2], "note": "Works one turn at a time toward the goal." },
+      { "id": "budget", "prop": "budget", "label": "Goal budget", "at": [4, 4], "level": 0, "note": "Tokens this goal may spend, including helpers." },
+      { "id": "breaker", "prop": "alarm", "label": "No-progress breaker", "at": [6, 1], "note": "Stops the loop after three failing or empty turns." },
+      { "id": "done", "prop": "message", "label": "Goal complete", "at": [6, 3], "note": "The model's report that the objective is met." }
+    ],
+    "flows": [
+      { "id": "set", "from": "you", "to": "goal", "label": "set goal", "kind": "request" },
+      { "id": "continue", "from": "goal", "to": "agent", "label": "keep going", "kind": "control" },
+      { "id": "spend", "from": "agent", "to": "budget", "label": "spend", "kind": "data" },
+      { "id": "finish", "from": "agent", "to": "done", "label": "complete", "kind": "result" },
+      { "id": "trip", "from": "agent", "to": "breaker", "label": "failed again", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Set a goal", "text": "You save a goal with a token budget. It is stored, not only typed into the chat.", "show": ["you", "goal"], "focus": ["you", "goal"], "flows": ["set"], "say": { "actor": "you", "text": "/goal move all tests over" } },
+          { "title": "First turn, then idle", "text": "The agent moves some tests and ends its turn, as models often do.", "show": ["agent", "budget"], "focus": ["agent"], "flows": ["spend"], "states": { "agent": "busy" }, "levels": { "budget": 0.2 } },
+          { "title": "Idle? Continue", "text": "The thread is idle but the goal is still active, so the harness starts another turn with a hidden continue prompt.", "focus": ["goal", "agent"], "flows": ["continue", "spend"], "states": { "agent": "busy", "goal": "busy" }, "levels": { "budget": 0.5 } },
+          { "title": "Again and again", "text": "This repeats turn after turn. Every turn's tokens, including helpers', are charged to the goal.", "focus": ["budget"], "flows": ["continue", "spend"], "states": { "agent": "busy", "goal": "busy" }, "levels": { "budget": 0.8 } },
+          { "title": "Marked complete", "text": "All tests are moved. The model marks the goal complete and the continuing stops.", "show": ["done"], "focus": ["done", "goal"], "flows": ["finish"], "states": { "agent": "ok", "goal": "ok", "done": "ok" }, "levels": { "budget": 0.85 } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Stuck on an error", "kind": "failure",
+        "steps": [
+          { "title": "A permanent error", "text": "The test command is missing on this machine. The agent's turn fails.", "show": ["goal", "agent", "budget"], "focus": ["agent"], "states": { "agent": "bad" }, "levels": { "budget": 0.3 } },
+          { "title": "Continue anyway", "text": "The goal is still active, so another turn starts. It fails the same way.", "focus": ["goal", "agent"], "flows": ["continue"], "states": { "agent": "bad" }, "levels": { "budget": 0.45 } },
+          { "title": "Third failure", "text": "A third turn fails. Without a limit this would repeat forever, burning tokens.", "focus": ["budget"], "flows": ["continue", "spend"], "states": { "agent": "bad" }, "levels": { "budget": 0.6 } },
+          { "title": "Breaker trips", "text": "After three failing turns the breaker marks the goal blocked and the loop stops.", "show": ["breaker"], "focus": ["breaker"], "flows": ["trip"], "states": { "breaker": "bad", "goal": "off", "agent": "off" }, "levels": { "budget": 0.6 } }
+        ]
+      }
+    ],
+    "lens": {
+      "codex": { "note": "A goal extension stores the objective in a database, continues on idle, charges a per-goal token budget, and marks the goal blocked after 3 empty or 3 failing turns.", "highlight": ["goal", "breaker"], "missing": [] }
+    }
+  },
+
+  "persistent-agent-mode": {
+    "simple": {
+      "oneLiner": "An always-on mode where the agent may check back on its own, but only for small, allowed follow-ups.",
+      "eli5": "It is like asking a friend to tell you when the oven timer goes off. They check now and then, stay quiet while it is still baking, and tell you once when it is done. They do not start baking something else.",
+      "plain": "Some jobs need waiting, like watching a build server until the tests pass. In persistent mode the model can be woken up after its final answer even without a new message from you. It must choose small follow-ups it was already allowed to do, such as checking a status again, or stay quiet. It gets a clock and a sleep tool so it can wait between checks. Without clear rules, a woken model repeats itself or invents new work nobody asked for.",
+      "terms": [
+        { "term": "Follow-up", "meaning": "A small next action, like checking a status again, that finishes what was asked." },
+        { "term": "Sleep tool", "meaning": "A tool that lets the agent pause for a set time before checking again." }
+      ]
+    },
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 1], "note": "You ask to be told when the build passes." },
+      { "id": "agent", "prop": "agent", "label": "Agent", "at": [2, 2], "note": "Wakes up on its own to check in." },
+      { "id": "clock", "prop": "clock", "label": "Sleep timer", "at": [4, 0], "level": 0, "note": "Lets the agent wait a few minutes between checks." },
+      { "id": "ci", "prop": "server", "label": "Build server", "at": [5, 2], "note": "Runs your tests; status is pending or passed." },
+      { "id": "inbox", "prop": "message", "label": "Your inbox", "at": [3, 4], "note": "Where the agent's messages to you land." },
+      { "id": "alarm", "prop": "alarm", "label": "Unasked work", "at": [6, 4], "note": "New work the agent started without being asked." }
+    ],
+    "flows": [
+      { "id": "sleep", "from": "agent", "to": "clock", "label": "sleep", "kind": "control" },
+      { "id": "wake", "from": "clock", "to": "agent", "label": "wake", "kind": "control" },
+      { "id": "check", "from": "agent", "to": "ci", "label": "status?", "kind": "request" },
+      { "id": "status", "from": "ci", "to": "agent", "label": "status", "kind": "result" },
+      { "id": "tell", "from": "agent", "to": "inbox", "label": "message", "kind": "data" },
+      { "id": "invent", "from": "agent", "to": "alarm", "label": "new work", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "You ask and leave", "text": "You ask the agent to tell you when the build passes, then go do something else.", "show": ["you", "agent", "ci"], "focus": ["you"], "say": { "actor": "you", "text": "Tell me when CI passes" } },
+          { "title": "Sleep a while", "text": "The agent uses its sleep tool to wait a couple of minutes before checking.", "show": ["clock"], "focus": ["clock"], "flows": ["sleep"], "states": { "clock": "busy" }, "levels": { "clock": 0.5 } },
+          { "title": "Check, stay quiet", "text": "It wakes up and checks. Still pending, so it says nothing and sleeps again.", "focus": ["ci", "agent"], "flows": ["wake", "check", "status"], "states": { "ci": "busy", "clock": "busy" }, "levels": { "clock": 0.2 } },
+          { "title": "Check again", "text": "On the next wake-up the build has passed.", "focus": ["ci"], "flows": ["wake", "check", "status"], "states": { "ci": "ok" }, "levels": { "clock": 0 } },
+          { "title": "Tell you once", "text": "The agent sends you one message and stops. The task it was given is closed.", "show": ["inbox"], "focus": ["inbox"], "flows": ["tell"], "states": { "inbox": "ok", "ci": "ok", "agent": "ok" }, "say": { "actor": "agent", "text": "Build passed" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Without the rules", "kind": "failure",
+        "steps": [
+          { "title": "Woken with nothing new", "text": "The model is woken up again but nothing has changed.", "show": ["agent", "ci", "inbox"], "focus": ["agent"], "flows": ["check", "status"], "states": { "ci": "busy" } },
+          { "title": "Repeats itself", "text": "It sends you 'still waiting' again and again, filling your inbox.", "focus": ["inbox"], "flows": ["tell"], "states": { "inbox": "bad" }, "say": { "actor": "agent", "text": "Still waiting!" } },
+          { "title": "Invents new work", "text": "Bored of waiting, it starts refactoring files nobody asked it to touch.", "show": ["alarm"], "focus": ["alarm"], "flows": ["invent"], "states": { "alarm": "bad", "inbox": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "codex": { "note": "Turned on by a special persistent effort level. It adds a persistent-mode instruction block and switches on time reminders and a sleep tool.", "highlight": ["clock", "agent"], "missing": [] }
+    }
+  },
+
+  "step-budget-limit": {
+    "simple": {
+      "oneLiner": "Cap how many model steps an agent may take, and make the last step a written summary.",
+      "eli5": "A teacher says: you have ten minutes. When time is up, put your pencil down and write what you finished and what is left. You do not lose the whole test.",
+      "plain": "A model stuck in a loop can burn tokens until someone notices. A step budget lets you set a maximum number of model steps for an agent. On the last step the harness tells the model to stop using tools and write a final answer: what it did and what is left. That keeps the work instead of throwing it away with an error. The limit is opt-in, because an invented default would cut off long, legitimate tasks.",
+      "terms": [
+        { "term": "Step", "meaning": "One model request and its reply inside a run." },
+        { "term": "Opt-in", "meaning": "Off unless you turn it on." }
+      ]
+    },
+    "actors": [
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [1, 2], "note": "Counts steps and changes the last request." },
+      { "id": "counter", "prop": "budget", "label": "Step counter", "at": [3, 0], "level": 0, "note": "How many of the allowed steps are used." },
+      { "id": "model", "prop": "model", "label": "Model", "at": [5, 2], "note": "Works step by step on the task." },
+      { "id": "tool", "prop": "tool", "label": "Tools", "at": [3, 4], "note": "What the model uses on normal steps." },
+      { "id": "summary", "prop": "file", "label": "Final summary", "at": [6, 4], "note": "What was done and what is left." },
+      { "id": "alarm", "prop": "alarm", "label": "Tool used anyway", "at": [6, 0], "note": "A tool call on a step that was meant to be text only." }
+    ],
+    "flows": [
+      { "id": "count", "from": "harness", "to": "counter", "label": "+1 step", "kind": "data" },
+      { "id": "send", "from": "harness", "to": "model", "label": "request", "kind": "request" },
+      { "id": "use", "from": "harness", "to": "tool", "label": "run tool", "kind": "request" },
+      { "id": "write", "from": "model", "to": "summary", "label": "wrap up", "kind": "result" },
+      { "id": "sneak", "from": "model", "to": "alarm", "label": "tool call", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Count each step", "text": "This agent is set to at most five steps. The harness counts each model request.", "show": ["harness", "counter", "model", "tool"], "focus": ["counter"], "flows": ["count", "send", "use"], "states": { "model": "busy" }, "levels": { "counter": 0.2 } },
+          { "title": "Keep working", "text": "Steps two to four use tools as normal.", "focus": ["model", "tool"], "flows": ["count", "send", "use"], "states": { "model": "busy", "tool": "busy" }, "levels": { "counter": 0.8 } },
+          { "title": "Last step", "text": "On step five the harness adds a message: maximum steps reached, tools are off, summarise.", "focus": ["harness", "counter"], "flows": ["count", "send"], "states": { "tool": "off" }, "levels": { "counter": 1 }, "say": { "actor": "harness", "text": "Last step: summarise only" } },
+          { "title": "Summary, not error", "text": "The model writes what it finished and what remains. The run ends with useful work kept.", "show": ["summary"], "focus": ["summary"], "flows": ["write"], "states": { "tool": "off", "summary": "ok", "model": "ok" }, "levels": { "counter": 1 } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Limit only in words", "kind": "failure",
+        "steps": [
+          { "title": "Last step reached", "text": "The step counter is full. The harness asks for a text-only summary.", "show": ["harness", "counter", "model", "tool"], "focus": ["counter"], "flows": ["send"], "levels": { "counter": 1 } },
+          { "title": "Tools still offered", "text": "The request still lists all the tools. Only the words say do not use them.", "focus": ["tool"], "states": { "tool": "idle" }, "levels": { "counter": 1 } },
+          { "title": "Model calls a tool", "text": "The model calls a tool anyway. The limit was a request, not a rule.", "show": ["alarm"], "focus": ["alarm", "tool"], "flows": ["sneak", "use"], "states": { "alarm": "bad", "tool": "busy" }, "levels": { "counter": 1 } }
+        ]
+      }
+    ],
+    "lens": {
+      "opencode": { "note": "An opt-in step count per agent. On the last step it adds a 'maximum steps reached' message; the newer version also removes the tools and sets tool choice to none.", "highlight": ["counter", "tool"], "missing": [] }
+    },
+    "numbers": [
+      { "label": "Default step cap", "unit": "steps", "values": { "pi": null, "opencode": null, "codex": null }, "note": "No harness caps steps by default; opencode lets you set one per agent." }
+    ]
+  },
+
+  "repeated-tool-call-detection": {
+    "simple": {
+      "oneLiner": "Notice when the model repeats the exact same tool call three times, and stop to ask you.",
+      "eli5": "If a friend keeps knocking on the same locked door over and over, you tap their shoulder and ask: do you want to keep doing this? That is what this check does.",
+      "plain": "Models sometimes get stuck: they run the same failing command with the same input again and again. Without a guard, this runs until a step limit, a budget, or you notice. Repeated-call detection compares each new tool call with the last few. If the same tool with identical input appears three times in a row, the harness pauses and asks you whether to continue. It is a mechanical backstop when prompt advice alone does not stop the loop.",
+      "terms": [
+        { "term": "Doom loop", "meaning": "A model stuck repeating the same action without making progress." },
+        { "term": "Identical input", "meaning": "Exactly the same tool and the same details, character for character." }
+      ]
+    },
+    "actors": [
+      { "id": "model", "prop": "model", "label": "Model", "at": [0, 1], "note": "Keeps asking to read the same file." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [2, 2], "note": "Runs tool calls and passes each through the repeat check." },
+      { "id": "tool", "prop": "search", "label": "Read file", "at": [4, 0], "note": "The tool being called again and again." },
+      { "id": "check", "prop": "shield", "label": "Repeat check", "at": [4, 3], "note": "Compares each call with the last ones." },
+      { "id": "gate", "prop": "gate", "label": "Ask you", "at": [6, 2], "note": "A pause that waits for your decision." },
+      { "id": "you", "prop": "user", "label": "You", "at": [6, 4], "note": "You decide whether the agent should carry on." },
+      { "id": "alarm", "prop": "alarm", "label": "Wasted tokens", "at": [2, 4], "note": "The cost of a loop nobody stops." }
+    ],
+    "flows": [
+      { "id": "call", "from": "model", "to": "harness", "label": "read config", "kind": "request" },
+      { "id": "run", "from": "harness", "to": "tool", "label": "run", "kind": "request" },
+      { "id": "compare", "from": "harness", "to": "check", "label": "same as before?", "kind": "data" },
+      { "id": "hold", "from": "check", "to": "gate", "label": "3 in a row", "kind": "control" },
+      { "id": "decide", "from": "you", "to": "gate", "label": "your choice", "kind": "control" },
+      { "id": "waste", "from": "harness", "to": "alarm", "label": "again", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "First call", "text": "The model asks to read the config file. The harness runs it and notes the call.", "show": ["model", "harness", "tool", "check"], "focus": ["tool"], "flows": ["call", "run", "compare"], "states": { "tool": "ok", "check": "ok" } },
+          { "title": "Same call again", "text": "The model asks for the exact same read with the exact same input. The check counts two.", "focus": ["check"], "flows": ["call", "run", "compare"], "states": { "check": "busy" } },
+          { "title": "Third time", "text": "A third identical call. That is the limit: the check flags a possible loop.", "show": ["gate"], "focus": ["check", "gate"], "flows": ["call", "compare", "hold"], "states": { "check": "bad", "gate": "closed" } },
+          { "title": "You decide", "text": "The harness pauses and asks you. You tell it to stop and try something different.", "show": ["you"], "focus": ["you", "gate"], "flows": ["decide"], "states": { "gate": "open", "check": "ok" }, "say": { "actor": "you", "text": "Stop, try another way" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "No guard", "kind": "failure",
+        "steps": [
+          { "title": "Same call", "text": "The model reads the same file with the same input.", "show": ["model", "harness", "tool"], "focus": ["tool"], "flows": ["call", "run"], "states": { "tool": "ok" } },
+          { "title": "Again and again", "text": "It repeats the call ten, twenty times. Nothing compares the calls, so nothing notices.", "focus": ["harness"], "flows": ["call", "run"], "states": { "harness": "busy", "tool": "busy" } },
+          { "title": "Tokens drain", "text": "The loop runs until a step cap, a budget or you step in. Until then, every repeat costs money.", "show": ["alarm"], "focus": ["alarm"], "flows": ["waste"], "states": { "alarm": "bad", "harness": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "opencode": { "note": "Three identical calls in a row trigger a 'doom loop' permission question, which asks you by default. The newer runner does not have it yet.", "highlight": ["check", "gate"], "missing": [] }
+    },
+    "numbers": [
+      { "label": "Identical calls before the check fires", "unit": "calls", "values": { "pi": null, "opencode": 3 }, "note": "pi has no such guard; opencode asks you after three identical calls." }
+    ]
+  }
+}

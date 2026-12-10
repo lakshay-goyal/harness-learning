@@ -1,0 +1,791 @@
+{
+  "topics": [
+    {
+      "slug": "what-is-a-model",
+      "title": "What an AI model is",
+      "kicker": "The text predictor",
+      "question": "What is an AI model, and what can it actually do on its own?",
+      "summary": "A large language model is a program that reads text and predicts the next piece of text. On its own it cannot act or remember.",
+      "sections": [
+        { "heading": "A very good text predictor", "body": "An AI model, often called an LLM (large language model), is a program trained on a huge amount of text. Given some text, it predicts what text should come next. Repeating that guess many times produces whole answers, code and plans." },
+        { "heading": "What it cannot do alone", "body": "A model only reads text and writes text. It cannot open your files, run commands or search the web by itself. It also keeps nothing between requests: each request starts from zero." },
+        { "heading": "Why this matters", "body": "Everything that feels like action or memory in a coding agent is built around the model by another program. That program is called the harness, and it is what this whole app is about." }
+      ],
+      "scene": {
+        "simple": {
+          "oneLiner": "A program that has read a mountain of text and guesses what words come next.",
+          "eli5": "Think of the autocomplete on your phone, but trained on a huge library. You give it the start of something, and it keeps guessing the next word until the answer is done.",
+          "plain": "An AI model, or LLM (large language model), learns patterns from huge amounts of text during training. When you send it text, it predicts the next small piece, adds it, and predicts again, until a full reply is built. That is all it does: text in, text out. It cannot run code, open files or look things up by itself, and it does not remember you between requests. Every request must carry all the text the model needs to see.",
+          "terms": [
+            { "term": "LLM", "meaning": "Large language model. A program trained on lots of text to predict the next piece of text." },
+            { "term": "Training", "meaning": "The long, expensive process where the model learns patterns from text, before anyone uses it." }
+          ]
+        },
+        "actors": [
+          { "id": "you", "prop": "user", "label": "You", "at": [0, 2], "note": "You type a question in plain words." },
+          { "id": "q", "prop": "message", "label": "Your text", "at": [2, 2], "note": "The words you send to the model." },
+          { "id": "train", "prop": "book", "label": "Training text", "at": [4, 0], "note": "The huge pile of text the model learned from before you ever used it." },
+          { "id": "model", "prop": "model", "label": "Model", "at": [4, 2], "note": "The LLM: a program that predicts the next piece of text." },
+          { "id": "ans", "prop": "message", "label": "Answer", "at": [6, 2], "note": "The reply, built one small piece at a time." }
+        ],
+        "flows": [
+          { "id": "type", "from": "you", "to": "q", "label": "you type", "kind": "data" },
+          { "id": "learn", "from": "train", "to": "model", "label": "learned patterns", "kind": "data" },
+          { "id": "read", "from": "q", "to": "model", "label": "text in", "kind": "request" },
+          { "id": "next", "from": "model", "to": "ans", "label": "next words", "kind": "result" }
+        ],
+        "scenarios": [
+          {
+            "id": "normal", "title": "How it works", "kind": "normal",
+            "steps": [
+              { "title": "You ask something", "text": "You type a question, like how to reverse a list in Python.", "show": ["you", "q"], "focus": ["you"], "flows": ["type"], "say": { "actor": "you", "text": "How do I reverse a list?" } },
+              { "title": "It learned beforehand", "text": "Long before you asked, the model read a huge amount of text and learned which words tend to follow which.", "show": ["train", "model"], "focus": ["train"], "flows": ["learn"] },
+              { "title": "It reads your text", "text": "Your question goes into the model as plain text.", "focus": ["model"], "flows": ["read"], "states": { "model": "busy" } },
+              { "title": "It guesses word by word", "text": "The model predicts the most likely next piece of text, adds it, and predicts again. The answer grows one piece at a time.", "show": ["ans"], "focus": ["model", "ans"], "flows": ["next"], "states": { "model": "busy" } },
+              { "title": "The answer is done", "text": "When it predicts that the answer is complete, it stops. Text went in, text came out. Nothing else happened.", "focus": ["ans"], "states": { "ans": "ok" }, "say": { "actor": "model", "text": "Use my_list.reverse()" } }
+            ]
+          },
+          {
+            "id": "forgets", "title": "It forgets everything", "kind": "failure",
+            "steps": [
+              { "title": "A follow-up later", "text": "You open a new request and ask: and what about sorting it?", "show": ["you", "q", "model", "ans", "train"], "focus": ["you"], "flows": ["type"], "say": { "actor": "you", "text": "And what about sorting it?" } },
+              { "title": "No memory between requests", "text": "The model kept nothing from your last question. Each request starts from zero, so it does not know what it refers to.", "focus": ["model"], "flows": ["read"], "states": { "model": "bad" } },
+              { "title": "Someone must resend", "text": "The only fix is to send the earlier messages again with every new request. The program that does this for you is the harness.", "focus": ["q"], "states": { "q": "ok" } }
+            ]
+          }
+        ]
+      },
+      "related": ["model-catalog", "model-resolution", "thinking-level-abstraction", "sampling-parameter-defaults"]
+    },
+    {
+      "slug": "tokens",
+      "title": "Tokens: how models read",
+      "kicker": "Text in chunks",
+      "question": "What is a token, and why does everyone count them?",
+      "summary": "Models read and write text as tokens, small chunks of about three quarters of a word. Size limits and prices are measured in tokens.",
+      "sections": [
+        { "heading": "Text is chopped into chunks", "body": "A model does not read letters or whole words. A tokenizer, a small program, chops text into tokens: common words are one token, rare words split into several. On average a token is about three quarters of an English word." },
+        { "heading": "Everything is measured in tokens", "body": "The model's reading limit is counted in tokens. Providers bill you per token, both for the text you send and the text the model writes back. So a harness keeps a running count of tokens all the time." },
+        { "heading": "Counting is harder than it looks", "body": "Each provider uses its own tokenizer, and the harness usually cannot run it locally. So harnesses take the last count the provider reported and estimate the rest, often at about four characters per token." }
+      ],
+      "scene": {
+        "simple": {
+          "oneLiner": "Models read text as small chunks called tokens, and every limit and price is counted in them.",
+          "eli5": "Imagine cutting a sentence into puzzle pieces. Short common words are one piece, long rare words become several. The model reads pieces, and you pay per piece.",
+          "plain": "Before a model sees your text, a tokenizer cuts it into tokens, small chunks of text that are about three quarters of a word on average. The model reads tokens and writes tokens. Its reading limit, the context window, is counted in tokens, and providers charge per token in both directions. Harnesses track tokens constantly to know when the conversation is getting too long and how much a session costs. Because each provider has its own tokenizer, harnesses often combine the provider's reported count with a rough local estimate.",
+          "terms": [
+            { "term": "Token", "meaning": "A small chunk of text, about three quarters of a word. Models read and bill by tokens." },
+            { "term": "Tokenizer", "meaning": "The program that cuts text into tokens. Each model family has its own." }
+          ]
+        },
+        "actors": [
+          { "id": "text", "prop": "file", "label": "Your text", "at": [0, 2], "note": "The words and code that will be sent to the model." },
+          { "id": "tok", "prop": "router", "label": "Tokenizer", "at": [2, 2], "note": "Cuts the text into tokens the model can read." },
+          { "id": "tokens", "prop": "checklist", "label": "Tokens", "at": [4, 2], "note": "The list of small text chunks, each one counted." },
+          { "id": "model", "prop": "model", "label": "Model", "at": [6, 2], "note": "Reads tokens in and writes tokens out." },
+          { "id": "bill", "prop": "budget", "label": "Token count", "at": [4, 4], "level": 0.1, "note": "A running total: it decides both the cost and whether the text still fits." },
+          { "id": "alarm", "prop": "alarm", "label": "Too long", "at": [6, 4], "note": "The provider rejects a request that has more tokens than the model can read." }
+        ],
+        "flows": [
+          { "id": "split", "from": "text", "to": "tok", "label": "raw text", "kind": "data" },
+          { "id": "chop", "from": "tok", "to": "tokens", "label": "chunks", "kind": "data" },
+          { "id": "feed", "from": "tokens", "to": "model", "label": "token ids", "kind": "request" },
+          { "id": "count", "from": "tokens", "to": "bill", "label": "count", "kind": "data" },
+          { "id": "reject", "from": "model", "to": "alarm", "label": "rejected", "kind": "error" }
+        ],
+        "scenarios": [
+          {
+            "id": "normal", "title": "How it works", "kind": "normal",
+            "steps": [
+              { "title": "Text goes in", "text": "The harness has some text to send: your question plus a file the agent read.", "show": ["text", "tok"], "focus": ["text"], "flows": ["split"] },
+              { "title": "Cut into tokens", "text": "The tokenizer cuts the text into chunks. A word like unbelievable might become three tokens: un, believ, able.", "show": ["tokens"], "focus": ["tok", "tokens"], "flows": ["chop"], "states": { "tok": "busy" } },
+              { "title": "The model reads tokens", "text": "The model never sees letters. It reads the list of tokens.", "show": ["model"], "focus": ["model"], "flows": ["feed"], "states": { "model": "busy" } },
+              { "title": "Every token counts", "text": "The count of tokens sent and received decides the price and whether the request still fits.", "show": ["bill"], "focus": ["bill"], "flows": ["count"], "levels": { "bill": 0.5 } },
+              { "title": "The reply counts too", "text": "Tokens the model writes back are counted and billed as well, usually at a higher price than tokens sent.", "focus": ["bill"], "flows": ["count"], "levels": { "bill": 0.75 }, "states": { "model": "ok" } }
+            ]
+          },
+          {
+            "id": "miscount", "title": "When the count is wrong", "kind": "failure",
+            "steps": [
+              { "title": "The harness estimates", "text": "The harness cannot run the provider's tokenizer, so it estimates: about four characters per token.", "show": ["text", "tok", "tokens", "bill", "model"], "focus": ["tok"], "flows": ["split", "chop"], "levels": { "bill": 0.6 } },
+              { "title": "Something is skipped", "text": "The estimate forgets to count one kind of message, such as an image. The total looks lower than it really is.", "focus": ["bill"], "flows": ["count"], "states": { "bill": "bad" }, "levels": { "bill": 0.6 } },
+              { "title": "Too big after all", "text": "The harness thinks there is room and sends the request. The real count is over the limit, so the provider rejects it.", "show": ["alarm"], "focus": ["alarm"], "flows": ["feed", "reject"], "states": { "model": "bad", "alarm": "bad" } }
+            ]
+          }
+        ]
+      },
+      "related": ["token-estimation", "usage-cost-accounting", "max-tokens-context-clamp", "cache-miss-accounting"]
+    },
+    {
+      "slug": "the-context-window",
+      "title": "The context window",
+      "kicker": "The model's desk",
+      "question": "How much can a model look at once, and what happens when it is full?",
+      "summary": "The context window is everything the model can see in one request. It has a hard size limit, so harnesses trim and summarize.",
+      "sections": [
+        { "heading": "Everything the model sees", "body": "The context window is all the text sent in one request: instructions, tool descriptions, the conversation so far and tool results. It has a hard size limit, today often 200,000 to 1,000,000 tokens. Anything not in the window does not exist for the model." },
+        { "heading": "It fills up fast", "body": "Coding agents read files and run commands, and the outputs pile up in the conversation. A long session can reach the limit. Harnesses cap big tool outputs so one result does not eat the whole window." },
+        { "heading": "Compaction", "body": "When the window gets close to full, the harness asks a model to summarize the older part of the conversation. The summary replaces the old messages, and the newest messages are kept word for word. This is called compaction." }
+      ],
+      "scene": {
+        "simple": {
+          "oneLiner": "The fixed-size desk of text the model can see in one request.",
+          "eli5": "The model works at a small desk. Every page you hand it goes on the desk. When the desk is full, someone has to replace old piles with a short note.",
+          "plain": "Each request to the model carries the whole context window: the instructions, the tool list, the conversation and every tool result. The window has a hard limit counted in tokens. In a coding session, file contents and command output fill it quickly. Before it overflows, the harness runs compaction: it asks a model to write a summary of the older messages, puts that summary in their place, and keeps the newest messages as they were. If a request still turns out too long, a good harness compacts and retries once.",
+          "terms": [
+            { "term": "Context window", "meaning": "The maximum amount of text, counted in tokens, that a model can read in one request." },
+            { "term": "Compaction", "meaning": "Replacing old conversation with a short summary so the work fits in the window again." }
+          ]
+        },
+        "zones": [ { "id": "cloud", "label": "Provider", "from": [6, 1], "to": [6, 3], "tone": "cloud" } ],
+        "actors": [
+          { "id": "you", "prop": "user", "label": "You", "at": [0, 2], "note": "You keep giving the agent work." },
+          { "id": "harness", "prop": "harness", "label": "Harness", "at": [2, 2], "note": "Builds each request and watches how full the window is." },
+          { "id": "ctx", "prop": "context", "label": "Context window", "at": [4, 2], "level": 0.2, "note": "Everything the model will see in the next request." },
+          { "id": "model", "prop": "model", "label": "Model", "at": [6, 2], "note": "Reads the whole window on every request." },
+          { "id": "comp", "prop": "compressor", "label": "Summarizer", "at": [4, 0], "note": "Writes a short summary of the older messages." },
+          { "id": "trash", "prop": "trash", "label": "Old messages", "at": [4, 4], "note": "Old messages leave the window once the summary replaces them." },
+          { "id": "alarm", "prop": "alarm", "label": "Overflow", "at": [6, 4], "note": "The provider's error when a request is bigger than the window." }
+        ],
+        "flows": [
+          { "id": "ask", "from": "you", "to": "harness", "label": "new task", "kind": "request" },
+          { "id": "fill", "from": "harness", "to": "ctx", "label": "messages", "kind": "data" },
+          { "id": "read", "from": "ctx", "to": "model", "label": "whole window", "kind": "request" },
+          { "id": "squeeze", "from": "ctx", "to": "comp", "label": "old turns", "kind": "data" },
+          { "id": "back", "from": "comp", "to": "ctx", "label": "summary", "kind": "result" },
+          { "id": "drop", "from": "ctx", "to": "trash", "label": "removed", "kind": "data" },
+          { "id": "over", "from": "model", "to": "alarm", "label": "too long", "kind": "error" }
+        ],
+        "scenarios": [
+          {
+            "id": "normal", "title": "How it works", "kind": "normal",
+            "steps": [
+              { "title": "The desk starts small", "text": "At the start the window holds the instructions, the tool list and your first message.", "show": ["you", "harness", "ctx", "model"], "focus": ["ctx"], "flows": ["ask", "fill", "read"], "levels": { "ctx": 0.2 } },
+              { "title": "Work piles up", "text": "Every file the agent reads and every command output lands in the window too.", "focus": ["ctx"], "flows": ["fill", "read"], "levels": { "ctx": 0.6 } },
+              { "title": "Nearly full", "text": "The harness counts tokens and sees the window is close to its limit.", "focus": ["harness", "ctx"], "levels": { "ctx": 0.9 }, "states": { "harness": "busy" } },
+              { "title": "Summarize the old part", "text": "The harness sends the older messages to a summarizer, which writes what was done, what was decided and what is still open.", "show": ["comp"], "focus": ["comp"], "flows": ["squeeze"], "levels": { "ctx": 0.9 }, "states": { "comp": "busy" } },
+              { "title": "Summary replaces history", "text": "The summary takes the place of the old messages. The newest messages stay word for word, and work goes on.", "show": ["trash"], "focus": ["ctx"], "flows": ["back", "drop"], "levels": { "ctx": 0.35 }, "states": { "ctx": "ok" } }
+            ]
+          },
+          {
+            "id": "overflow", "title": "When it overflows", "kind": "failure",
+            "steps": [
+              { "title": "One giant output", "text": "A command prints a huge log. The window is suddenly over the limit.", "show": ["you", "harness", "ctx", "model", "comp"], "focus": ["ctx"], "flows": ["fill"], "levels": { "ctx": 1 }, "states": { "ctx": "bad" } },
+              { "title": "The provider refuses", "text": "The request is too long, so the provider sends back an overflow error instead of an answer.", "show": ["alarm"], "focus": ["alarm"], "flows": ["read", "over"], "levels": { "ctx": 1 }, "states": { "alarm": "bad", "model": "bad" } },
+              { "title": "Compact and retry once", "text": "The harness spots the error, compacts, and retries one time. Without that latch it could compact and retry forever.", "focus": ["comp", "harness"], "flows": ["squeeze", "back"], "levels": { "ctx": 0.4 }, "states": { "comp": "busy", "harness": "ok" } }
+            ]
+          }
+        ],
+        "lens": {
+          "pi": { "note": "Pi compacts when the window is within 16,384 tokens of full. It keeps the newest 20,000 tokens word for word and summarizes the rest into fixed sections.", "highlight": ["comp"], "missing": [] },
+          "opencode": { "note": "The shipping runtime compacts at the input limit minus the smaller of 20,000 tokens and the max output size, using a summary template. Pruning of old tool output is off by default.", "highlight": ["comp"], "missing": [] },
+          "codex": { "note": "Codex compacts at about 90% full. With OpenAI models the summary is made on the provider's servers and comes back as an encrypted item.", "highlight": ["comp", "model"], "missing": [] }
+        }
+      },
+      "related": ["auto-compaction", "context-overflow-detection", "overflow-recovery", "tool-output-truncation", "compaction-cut-point"]
+    },
+    {
+      "slug": "what-is-a-harness",
+      "title": "What a harness is",
+      "kicker": "The model's body",
+      "question": "If the model only writes text, what turns it into an agent that edits code?",
+      "summary": "A harness is the program around the model. It builds requests, runs the tools the model asks for, and keeps the conversation going.",
+      "sections": [
+        { "heading": "The program around the model", "body": "A harness is the program you actually install and run, like pi, opencode or codex. It talks to the model for you. It sends the conversation, reads the reply, and does the real work the model asks for." },
+        { "heading": "Why the model needs one", "body": "The model can only write text. The harness gives it hands: it reads files, edits code and runs commands on your computer. It also gives it memory, by resending the conversation with every request." },
+        { "heading": "Same model, different harness", "body": "Two harnesses using the same model can behave very differently. Their prompts, tools, safety rules and memory handling differ. That is why studying harnesses is worth it." }
+      ],
+      "scene": {
+        "simple": {
+          "oneLiner": "The program that wraps the model, runs its tool requests, and keeps the conversation going.",
+          "eli5": "The model is a brilliant advisor locked in a room who can only pass notes. The harness is the assistant outside the door who reads the notes, does the work, and passes back what happened.",
+          "plain": "A coding agent is two things: the model, which thinks in text, and the harness, which does everything else. The harness sends the model your request together with a list of tools it may use. When the model replies with a tool request, such as run the tests, the harness runs it on your machine and sends the result back. It repeats this until the model gives a final answer. The harness also saves the session, keeps the conversation under the size limit, and decides what the model is allowed to do.",
+          "terms": [
+            { "term": "Harness", "meaning": "The program around the model that builds requests, runs tools and stores the session." },
+            { "term": "Agent", "meaning": "A model plus a harness working in a loop to finish a task, not only answer once." }
+          ]
+        },
+        "zones": [ { "id": "local", "label": "Your computer", "from": [2, 2], "to": [6, 4], "tone": "local" } ],
+        "actors": [
+          { "id": "you", "prop": "user", "label": "You", "at": [0, 2], "note": "You describe the task in plain words." },
+          { "id": "harness", "prop": "harness", "label": "Harness", "at": [2, 2], "note": "The program you run. It connects the model to your computer." },
+          { "id": "model", "prop": "model", "label": "Model", "at": [4, 0], "note": "Decides what to do next, but can only write text." },
+          { "id": "tool", "prop": "tool", "label": "Tools", "at": [4, 3], "note": "Actions the harness can perform: read, edit, run a command." },
+          { "id": "term", "prop": "terminal", "label": "Shell", "at": [6, 2], "note": "Where commands like the test runner actually run." },
+          { "id": "folder", "prop": "folder", "label": "Your project", "at": [6, 4], "note": "The code on your disk that gets read and edited." }
+        ],
+        "flows": [
+          { "id": "ask", "from": "you", "to": "harness", "label": "task", "kind": "request" },
+          { "id": "send", "from": "harness", "to": "model", "label": "conversation", "kind": "request" },
+          { "id": "reply", "from": "model", "to": "harness", "label": "tool request", "kind": "result" },
+          { "id": "run", "from": "harness", "to": "tool", "label": "run it", "kind": "control" },
+          { "id": "shell", "from": "tool", "to": "term", "label": "command", "kind": "request" },
+          { "id": "touch", "from": "tool", "to": "folder", "label": "read, edit", "kind": "data" },
+          { "id": "done", "from": "harness", "to": "you", "label": "answer", "kind": "result" }
+        ],
+        "scenarios": [
+          {
+            "id": "normal", "title": "How it works", "kind": "normal",
+            "steps": [
+              { "title": "You give a task", "text": "You ask the agent to fix a failing test.", "show": ["you", "harness"], "focus": ["you"], "flows": ["ask"], "say": { "actor": "you", "text": "Fix the failing test" } },
+              { "title": "Harness asks the model", "text": "The harness sends your task, the instructions and the list of tools to the model.", "show": ["model"], "focus": ["harness", "model"], "flows": ["send"], "states": { "model": "busy" } },
+              { "title": "Model asks for a tool", "text": "The model cannot run anything, so it replies with a request: please run the tests.", "focus": ["model"], "flows": ["reply"], "say": { "actor": "model", "text": "Run the tests, please" } },
+              { "title": "Harness does the work", "text": "The harness runs the command in a shell and reads the files involved, on your computer.", "show": ["tool", "term", "folder"], "focus": ["tool", "term"], "flows": ["run", "shell", "touch"], "states": { "term": "busy" } },
+              { "title": "Repeat until done", "text": "Results go back to the model, which asks for an edit, then a re-run. When the tests pass, the harness hands you the answer.", "focus": ["harness", "you"], "flows": ["send", "done"], "states": { "term": "ok", "harness": "ok" } }
+            ]
+          },
+          {
+            "id": "bare", "title": "Without a harness", "kind": "failure",
+            "steps": [
+              { "title": "Chat with a bare model", "text": "You paste the error into a plain chat with the model.", "show": ["you", "model", "tool", "term", "folder"], "focus": ["you", "model"], "states": { "tool": "off", "term": "off" } },
+              { "title": "Nothing runs", "text": "The model says run the tests. But nothing can run them: there are no tools, only text.", "focus": ["model", "tool"], "states": { "tool": "off", "term": "off", "model": "bad" }, "say": { "actor": "model", "text": "Now run the tests" } },
+              { "title": "You become the harness", "text": "You copy commands out, run them, and paste results back, again and again. That shuttle is exactly the job a harness automates.", "focus": ["you"], "states": { "you": "busy", "tool": "off", "term": "off" }, "say": { "actor": "you", "text": "I'm doing all the running" } }
+            ]
+          }
+        ],
+        "lens": {
+          "pi": { "note": "Pi keeps a minimal core: four default tools, a tiny prompt and no permission prompts. Missing features are added as extensions.", "highlight": ["harness"], "missing": [] },
+          "opencode": { "note": "Opencode ships with batteries included: many tools, built-in agents, permission rules, LSP and plugins. Every interface is a client of one local server.", "highlight": ["tool"], "missing": [] },
+          "codex": { "note": "Codex is built around OpenAI's models and contains the agent: every command the model launches runs inside an operating system sandbox.", "highlight": ["term"], "missing": [] }
+        }
+      },
+      "related": ["turn-loop", "minimal-default-toolset", "unified-provider-api", "harness-identity", "client-server-session-split"]
+    },
+    {
+      "slug": "tool-calling",
+      "title": "Tool calling",
+      "kicker": "Asking for actions",
+      "question": "How does a model that only writes text get anything done?",
+      "summary": "The harness lists tools; the model replies with a structured tool call; the harness runs it and sends the result back.",
+      "sections": [
+        { "heading": "A menu of tools", "body": "With every request, the harness sends a list of tools. Each tool has a name, a short description and a schema, a precise description of the inputs it accepts. The model reads this menu like any other text." },
+        { "heading": "The model writes a request", "body": "Instead of plain words, the model can reply with a tool call: a tool name plus arguments in JSON, a structured text format. For example, read with the path of a test file. The model does not run it; it only asks." },
+        { "heading": "The harness runs it and reports back", "body": "The harness checks the call, runs the tool and adds the output to the conversation as a tool result. Then it asks the model again. If the tool fails, the error text becomes the result, so the model can try another way." }
+      ],
+      "scene": {
+        "simple": {
+          "oneLiner": "The model asks for an action in a fixed format, and the harness performs it.",
+          "eli5": "It is like ordering at a counter with a printed menu. You point at an item and fill in the options; the kitchen makes it and hands you the plate.",
+          "plain": "Tool calling is the bridge between thinking and doing. The harness tells the model which tools exist, what each one does and which inputs it takes. When the model wants an action, it writes a tool call: the tool's name and its arguments as JSON. The harness runs the tool, for example reading a file or running a shell command, and sends the output back as a tool result message. The model reads that result and decides its next move. Errors are returned as results too, so the session never crashes.",
+          "terms": [
+            { "term": "Tool call", "meaning": "A structured request from the model: which tool to run and with which arguments." },
+            { "term": "Tool result", "meaning": "The output of a tool, sent back to the model as a message." },
+            { "term": "JSON", "meaning": "A simple text format for structured data, like a labelled list of fields and values." }
+          ]
+        },
+        "actors": [
+          { "id": "model", "prop": "model", "label": "Model", "at": [0, 2], "note": "Chooses a tool and writes its arguments." },
+          { "id": "menu", "prop": "checklist", "label": "Tool list", "at": [0, 0], "note": "Each tool's name, description and input schema." },
+          { "id": "harness", "prop": "harness", "label": "Harness", "at": [2, 2], "note": "Checks the call, runs the tool, returns the result." },
+          { "id": "tool", "prop": "tool", "label": "Read tool", "at": [4, 2], "note": "One tool: reads a file and returns its text." },
+          { "id": "file", "prop": "file", "label": "test file", "at": [6, 2], "note": "The file the model asked to read." },
+          { "id": "alarm", "prop": "alarm", "label": "Error", "at": [4, 4], "note": "What happens when a tool fails, for example a missing file." }
+        ],
+        "flows": [
+          { "id": "offer", "from": "menu", "to": "model", "label": "available tools", "kind": "data" },
+          { "id": "call", "from": "model", "to": "harness", "label": "tool call", "kind": "request" },
+          { "id": "run", "from": "harness", "to": "tool", "label": "arguments", "kind": "control" },
+          { "id": "open", "from": "tool", "to": "file", "label": "open", "kind": "request" },
+          { "id": "out", "from": "tool", "to": "harness", "label": "output", "kind": "result" },
+          { "id": "back", "from": "harness", "to": "model", "label": "tool result", "kind": "result" },
+          { "id": "fail", "from": "tool", "to": "alarm", "label": "fails", "kind": "error" }
+        ],
+        "scenarios": [
+          {
+            "id": "normal", "title": "How it works", "kind": "normal",
+            "steps": [
+              { "title": "The tool menu", "text": "The harness sends the model a list of tools, each with a description and the inputs it takes.", "show": ["menu", "model"], "focus": ["menu"], "flows": ["offer"] },
+              { "title": "The model asks", "text": "The model replies with a tool call: the name read and a path argument, written as JSON.", "show": ["harness"], "focus": ["model"], "flows": ["call"], "say": { "actor": "model", "text": "read: path = test file" } },
+              { "title": "The harness runs it", "text": "The harness checks the arguments and runs the read tool on your disk.", "show": ["tool", "file"], "focus": ["tool", "file"], "flows": ["run", "open"], "states": { "tool": "busy" } },
+              { "title": "Result goes back", "text": "The file's text is added to the conversation as a tool result, and the model is asked again.", "focus": ["harness", "model"], "flows": ["out", "back"], "states": { "tool": "ok" } },
+              { "title": "The model decides next", "text": "Now the model can see the file, so it asks for an edit or gives its answer.", "focus": ["model"], "states": { "model": "ok" } }
+            ]
+          },
+          {
+            "id": "fails", "title": "When a tool fails", "kind": "failure",
+            "steps": [
+              { "title": "A bad path", "text": "The model asks to read a file that does not exist.", "show": ["menu", "model", "harness", "tool", "file", "alarm"], "focus": ["model"], "flows": ["call", "run"] },
+              { "title": "The tool fails", "text": "The read tool throws an error. If the harness let that error escape, the whole session could crash.", "focus": ["tool", "alarm"], "flows": ["fail"], "states": { "tool": "bad", "alarm": "bad" } },
+              { "title": "Error becomes a result", "text": "A good harness turns the error into a tool result. The model reads file not found and searches for the right path instead.", "focus": ["harness", "model"], "flows": ["out", "back"], "states": { "harness": "ok", "model": "ok" }, "say": { "actor": "model", "text": "Not found, let me search" } }
+            ]
+          }
+        ],
+        "lens": {
+          "pi": { "note": "Pi gives the model four default tools: read, bash, edit and write. Tools run in parallel by default, with a queue so two edits to one file never clash.", "highlight": ["tool"], "missing": [] },
+          "opencode": { "note": "Opencode ships a rich toolset: shell, read, glob, grep, edit, write, a patch tool, web fetch and search, a todo list, LSP and more.", "highlight": ["menu"], "missing": [] },
+          "codex": { "note": "Codex treats the shell as the universal tool. It has no separate read or grep tools: the model uses shell commands plus a patch tool for edits.", "highlight": ["harness"], "missing": [] }
+        }
+      },
+      "related": ["tool-error-as-result", "tool-description-design", "parallel-tool-execution", "minimal-default-toolset", "tool-argument-repair", "structured-tool-output"]
+    },
+    {
+      "slug": "the-agent-loop",
+      "title": "The agent loop",
+      "kicker": "Act, look, repeat",
+      "question": "How does one request turn into many steps of real work?",
+      "summary": "The harness keeps asking the model, running its tools, and asking again, until the model answers without asking for a tool.",
+      "sections": [
+        { "heading": "One circle, many times", "body": "The agent loop is the heart of every harness. Send the conversation, read the reply, run any tools it asked for, add the results, and send again. One pass around the circle is called a turn." },
+        { "heading": "Knowing when to stop", "body": "The loop ends when the model replies with no tool calls and nothing else is waiting. Getting this rule right is harder than it sounds. A half-written reply that was cut off must never be treated as finished or executed." },
+        { "heading": "Guard rails", "body": "Some harnesses cap the number of steps. Some watch for the model repeating the same tool call and stop to ask you. You can also press a key to abort, and the abort must reach the model request and any running command." }
+      ],
+      "scene": {
+        "simple": {
+          "oneLiner": "The repeating cycle: ask the model, run its tools, show it the results, ask again.",
+          "eli5": "It is like cooking with a recipe you read one line at a time. Read a line, do it, look at the pan, read the next line, until the dish is done.",
+          "plain": "A coding agent rarely finishes in one reply. The harness runs a loop. It sends the conversation to the model. If the reply contains tool calls, it runs them, appends the results and sends the conversation again. Each pass is a turn. When a reply has no tool calls and no new messages are waiting, the loop stops and you get the answer. Harnesses add guards: step limits, detection of the same call repeated over and over, and an abort that stops everything cleanly.",
+          "terms": [
+            { "term": "Turn", "meaning": "One pass of the loop: one model reply plus the tools it asked for." },
+            { "term": "Abort", "meaning": "Stopping the loop on purpose, for example when you press Esc." }
+          ]
+        },
+        "actors": [
+          { "id": "you", "prop": "user", "label": "You", "at": [0, 2], "note": "You start the loop with one request." },
+          { "id": "harness", "prop": "harness", "label": "Harness loop", "at": [2, 2], "note": "Runs the circle: ask, run tools, append, ask again." },
+          { "id": "model", "prop": "model", "label": "Model", "at": [4, 0], "note": "Each turn it either asks for tools or gives a final answer." },
+          { "id": "tool", "prop": "tool", "label": "Tools", "at": [4, 4], "note": "Runs the tests, edits files, searches the code." },
+          { "id": "gate", "prop": "gate", "label": "Stop check", "at": [6, 2], "note": "Ends the loop only when nothing is pending." },
+          { "id": "alarm", "prop": "alarm", "label": "Loop alarm", "at": [6, 4], "note": "Fires when the model repeats the exact same call again and again." }
+        ],
+        "flows": [
+          { "id": "ask", "from": "you", "to": "harness", "label": "request", "kind": "request" },
+          { "id": "send", "from": "harness", "to": "model", "label": "conversation", "kind": "request" },
+          { "id": "call", "from": "model", "to": "harness", "label": "tool calls", "kind": "result" },
+          { "id": "run", "from": "harness", "to": "tool", "label": "run", "kind": "control" },
+          { "id": "res", "from": "tool", "to": "harness", "label": "results", "kind": "result" },
+          { "id": "check", "from": "harness", "to": "gate", "label": "anything pending?", "kind": "control" },
+          { "id": "done", "from": "harness", "to": "you", "label": "final answer", "kind": "result" },
+          { "id": "trip", "from": "tool", "to": "alarm", "label": "same call", "kind": "error" }
+        ],
+        "scenarios": [
+          {
+            "id": "normal", "title": "How it works", "kind": "normal",
+            "steps": [
+              { "title": "You start it", "text": "You ask the agent to fix a failing test.", "show": ["you", "harness", "model"], "focus": ["you"], "flows": ["ask"], "say": { "actor": "you", "text": "Fix the failing test" } },
+              { "title": "Turn 1: run tests", "text": "The model asks to run the tests. The harness runs them and appends the failure output.", "show": ["tool"], "focus": ["model", "tool"], "flows": ["send", "call", "run", "res"], "states": { "tool": "busy" } },
+              { "title": "Turn 2: edit the code", "text": "Seeing the error, the model asks for an edit. The harness applies it and reports success.", "focus": ["model", "tool"], "flows": ["send", "call", "run", "res"], "states": { "tool": "ok" } },
+              { "title": "Turn 3: run again", "text": "The model asks to re-run the tests. This time they pass.", "focus": ["tool"], "flows": ["send", "call", "run", "res"], "states": { "tool": "ok" } },
+              { "title": "No more tools", "text": "The model replies with a plain answer and no tool calls. The stop check finds nothing pending.", "show": ["gate"], "focus": ["gate"], "flows": ["send", "check"], "states": { "gate": "open" } },
+              { "title": "Answer delivered", "text": "The loop ends and the harness shows you the result.", "focus": ["you"], "flows": ["done"], "states": { "harness": "ok" } }
+            ]
+          },
+          {
+            "id": "stuck", "title": "Stuck in a loop", "kind": "failure",
+            "steps": [
+              { "title": "The same call", "text": "The model asks to read the same file with the same arguments.", "show": ["you", "harness", "model", "tool", "gate", "alarm"], "focus": ["model"], "flows": ["call", "run"] },
+              { "title": "Again, and again", "text": "It makes the identical call a second and third time, learning nothing new. Without a guard this could burn tokens forever.", "focus": ["tool"], "flows": ["call", "run", "res"], "states": { "tool": "busy", "gate": "closed" } },
+              { "title": "The alarm trips", "text": "A repeat detector notices three identical calls in a row, pauses the loop and asks you what to do.", "focus": ["alarm", "you"], "flows": ["trip"], "states": { "alarm": "bad", "gate": "closed" }, "say": { "actor": "harness", "text": "Same call three times. Continue?" } }
+            ]
+          }
+        ],
+        "lens": {
+          "pi": { "note": "Pi nests three loops: the turn loop, an outer loop for follow-up messages, and a session driver for retries and compaction. There is no turn cap.", "highlight": ["harness"], "missing": [] },
+          "opencode": { "note": "Opencode re-reads its database at every step and rebuilds the request. Its shipping runtime trips a doom-loop check after three identical calls and asks you.", "highlight": ["alarm"], "missing": [] },
+          "codex": { "note": "Codex has no step cap. Tools start running while the reply is still streaming in, and the turn continues while any tool ran or input is waiting.", "highlight": ["tool"], "missing": [] }
+        }
+      },
+      "related": ["turn-loop", "step-budget-limit", "repeated-tool-call-detection", "abort-propagation", "steering-queue", "run-settlement"]
+    },
+    {
+      "slug": "providers-and-apis",
+      "title": "Providers and APIs",
+      "kicker": "Where models live",
+      "question": "Where does the model actually run, and how does the harness reach it?",
+      "summary": "Models run on a provider's servers. The harness sends requests over the internet to the provider's API and streams the reply back.",
+      "sections": [
+        { "heading": "The model is far away", "body": "Most models run in a provider's data centre, such as OpenAI or Anthropic. A harness reaches them through an API, a fixed set of web addresses and message formats. Each request needs a credential: an API key or a login token." },
+        { "heading": "Replies arrive in a stream", "body": "The reply is not sent all at once. It is streamed: small pieces arrive as soon as the model writes them, so you see text appear live. The harness must assemble these pieces, including tool calls that arrive in fragments." },
+        { "heading": "Many providers, one shape", "body": "Every provider has its own message format and its own quirks. A good harness hides them behind one shared format, so the loop never cares which provider is in use. When a provider is busy, the harness waits and retries, a little longer each time." }
+      ],
+      "scene": {
+        "simple": {
+          "oneLiner": "Companies run the models on their servers; the harness talks to them through an API.",
+          "eli5": "The model lives in a big kitchen far away. The harness phones in the order with its account card, and the food is sent back one spoonful at a time.",
+          "plain": "A provider is a company that hosts models and sells access to them. The harness sends each request over the internet to the provider's API, the agreed format for asking. It proves who you are with a credential, either an API key or an account login. The reply streams back in small pieces. Providers differ in formats, limits and errors, so harnesses keep a catalog of models and translate everything into one internal shape. When a provider says it is busy, the harness waits and retries.",
+          "terms": [
+            { "term": "Provider", "meaning": "A company that runs models and sells access, like OpenAI or Anthropic." },
+            { "term": "API", "meaning": "Application programming interface: the fixed format a program uses to ask another program for something." },
+            { "term": "Streaming", "meaning": "Sending a reply in small pieces as it is written, instead of all at the end." }
+          ]
+        },
+        "zones": [
+          { "id": "local", "label": "Your computer", "from": [0, 0], "to": [2, 4], "tone": "local" },
+          { "id": "cloud", "label": "Providers", "from": [4, 0], "to": [6, 4], "tone": "cloud" }
+        ],
+        "actors": [
+          { "id": "key", "prop": "key", "label": "API key", "at": [0, 0], "note": "Your credential: proves the request is from you and who pays." },
+          { "id": "harness", "prop": "harness", "label": "Harness", "at": [0, 2], "note": "Builds the request and reads the streamed reply." },
+          { "id": "router", "prop": "router", "label": "Model picker", "at": [2, 2], "note": "Looks up the chosen model in a catalog and picks the right provider format." },
+          { "id": "provA", "prop": "provider", "label": "Provider A", "at": [4, 0], "note": "One company's servers running its models." },
+          { "id": "provB", "prop": "provider", "label": "Provider B", "at": [4, 4], "note": "Another company, with a different message format." },
+          { "id": "clock", "prop": "clock", "label": "Retry timer", "at": [6, 3], "note": "Waits before retrying, a bit longer each time." }
+        ],
+        "flows": [
+          { "id": "auth", "from": "key", "to": "harness", "label": "credential", "kind": "data" },
+          { "id": "pick", "from": "harness", "to": "router", "label": "which model?", "kind": "request" },
+          { "id": "callA", "from": "router", "to": "provA", "label": "API request", "kind": "request" },
+          { "id": "streamA", "from": "provA", "to": "harness", "label": "streamed reply", "kind": "result" },
+          { "id": "callB", "from": "router", "to": "provB", "label": "API request", "kind": "request" },
+          { "id": "busy", "from": "provB", "to": "clock", "label": "busy, try later", "kind": "error" },
+          { "id": "retry", "from": "clock", "to": "provB", "label": "try again", "kind": "control" }
+        ],
+        "scenarios": [
+          {
+            "id": "normal", "title": "How it works", "kind": "normal",
+            "steps": [
+              { "title": "Load the credential", "text": "The harness reads your API key or account login.", "show": ["key", "harness"], "focus": ["key"], "flows": ["auth"] },
+              { "title": "Pick the model", "text": "It looks up the model you chose in its catalog: which provider, which format, how big the window is.", "show": ["router"], "focus": ["router"], "flows": ["pick"] },
+              { "title": "Send over the internet", "text": "The request travels to the provider's API with the whole conversation inside.", "show": ["provA"], "focus": ["provA"], "flows": ["callA"], "states": { "provA": "busy" } },
+              { "title": "Reply streams back", "text": "Text arrives piece by piece. The harness glues the pieces together, including tool calls.", "focus": ["harness"], "flows": ["streamA"], "states": { "provA": "ok", "harness": "busy" } },
+              { "title": "Switch providers", "text": "Because the harness uses one internal format, you can switch to another provider's model mid-project.", "show": ["provB"], "focus": ["provB"], "flows": ["callB"], "states": { "provB": "ok" } }
+            ]
+          },
+          {
+            "id": "busy", "title": "When the provider is busy", "kind": "failure",
+            "steps": [
+              { "title": "Request sent", "text": "The harness sends a request to the provider.", "show": ["key", "harness", "router", "provB", "clock"], "focus": ["provB"], "flows": ["callB"] },
+              { "title": "Too many requests", "text": "The provider answers with an error: it is overloaded or you hit your rate limit.", "focus": ["provB"], "flows": ["busy"], "states": { "provB": "bad" } },
+              { "title": "Wait, then retry", "text": "The harness waits a few seconds, then retries. Each failure doubles the wait, so it does not hammer the provider.", "focus": ["clock"], "flows": ["retry"], "states": { "clock": "busy" }, "levels": { "clock": 0.5 } },
+              { "title": "It goes through", "text": "A later try succeeds and the reply streams back as normal.", "focus": ["provB"], "flows": ["callB"], "states": { "provB": "ok" }, "levels": { "clock": 1 } }
+            ]
+          }
+        ],
+        "lens": {
+          "pi": { "note": "Pi has its own library of about twenty provider adapters behind one event stream, plus account logins and a generated model catalog.", "highlight": ["router"], "missing": [] },
+          "opencode": { "note": "Opencode uses the Vercel AI SDK and the models.dev catalog, with a per-provider translation layer that is its most-fixed file.", "highlight": ["router"], "missing": [] },
+          "codex": { "note": "Codex speaks only OpenAI's Responses API. You log in with ChatGPT or an API key; Amazon Bedrock is also supported.", "highlight": ["provA"], "missing": [] }
+        }
+      },
+      "related": ["unified-provider-api", "auto-retry-backoff", "credential-resolution", "subscription-oauth-auth", "model-catalog", "model-resolution"]
+    },
+    {
+      "slug": "the-system-prompt",
+      "title": "The system prompt",
+      "kicker": "Standing instructions",
+      "question": "How does the agent know who it is, what tools it has, and your project's rules?",
+      "summary": "Before your message, the harness sends standing instructions: identity, rules, tool guidance and project files like AGENTS.md.",
+      "sections": [
+        { "heading": "Instructions that come first", "body": "The system prompt is text the harness places before your conversation in every request. It tells the model what it is, how to behave and how to use its tools. You usually never see it." },
+        { "heading": "Project rules from files", "body": "Most harnesses also load instruction files such as AGENTS.md or CLAUDE.md from your project. These hold your conventions: which test command to run, which package manager to use. Files closer to your working folder usually win." },
+        { "heading": "Small or large, fixed or per model", "body": "Some harnesses keep the prompt tiny; others write a different prompt for each model family. Skills keep it short by listing only each skill's name and description, and loading the full text when needed." }
+      ],
+      "scene": {
+        "simple": {
+          "oneLiner": "The standing instructions the harness puts in front of every conversation.",
+          "eli5": "Before a new worker starts, they get a briefing sheet: who you are, what tools are in the van, and the house rules of this client. The model gets that sheet on every request.",
+          "plain": "The model starts every request from zero, so the harness must brief it each time. The system prompt is that briefing: who the agent is, how to work, and guidance for each tool. The harness then adds your project's instruction files, such as AGENTS.md, plus the list of tools and finally the conversation. All of this is packed into one request in layers, with the harness's own instructions separated from your words. Different harnesses make very different choices about how big this briefing should be.",
+          "terms": [
+            { "term": "System prompt", "meaning": "Instructions from the harness placed before the conversation in every request." },
+            { "term": "AGENTS.md", "meaning": "A plain text file in your project with rules for coding agents to follow." }
+          ]
+        },
+        "actors": [
+          { "id": "prompt", "prop": "prompt", "label": "System prompt", "at": [0, 0], "note": "The harness's fixed briefing: identity, behaviour, tool tips." },
+          { "id": "agents", "prop": "book", "label": "AGENTS.md", "at": [0, 2], "note": "Your project's rules, written by you or your team." },
+          { "id": "tools", "prop": "checklist", "label": "Tool list", "at": [0, 4], "note": "The names, descriptions and inputs of every tool." },
+          { "id": "msg", "prop": "message", "label": "Your message", "at": [2, 4], "note": "What you typed this time." },
+          { "id": "harness", "prop": "harness", "label": "Harness", "at": [2, 2], "note": "Assembles the pieces in a fixed order." },
+          { "id": "ctx", "prop": "context", "label": "Request", "at": [4, 2], "level": 0.5, "note": "The packed request the model will read." },
+          { "id": "model", "prop": "model", "label": "Model", "at": [6, 2], "note": "Reads the whole briefing every single time." }
+        ],
+        "flows": [
+          { "id": "p1", "from": "prompt", "to": "harness", "label": "identity, rules", "kind": "data" },
+          { "id": "p2", "from": "agents", "to": "harness", "label": "project rules", "kind": "data" },
+          { "id": "p3", "from": "tools", "to": "harness", "label": "tool specs", "kind": "data" },
+          { "id": "p4", "from": "msg", "to": "harness", "label": "your words", "kind": "data" },
+          { "id": "build", "from": "harness", "to": "ctx", "label": "assembled", "kind": "data" },
+          { "id": "send", "from": "ctx", "to": "model", "label": "one request", "kind": "request" }
+        ],
+        "scenarios": [
+          {
+            "id": "normal", "title": "How it works", "kind": "normal",
+            "steps": [
+              { "title": "The fixed briefing", "text": "The harness starts with its own system prompt: who the agent is and how it should work.", "show": ["prompt", "harness"], "focus": ["prompt"], "flows": ["p1"] },
+              { "title": "Your project rules", "text": "It finds AGENTS.md files from your project folders and adds them, most specific last.", "show": ["agents"], "focus": ["agents"], "flows": ["p2"] },
+              { "title": "The tool list", "text": "It adds each tool's name, description and inputs.", "show": ["tools"], "focus": ["tools"], "flows": ["p3"] },
+              { "title": "Then your message", "text": "Your words go in last, kept separate from the harness's own instructions.", "show": ["msg"], "focus": ["msg"], "flows": ["p4"] },
+              { "title": "Packed and sent", "text": "Everything becomes one request in layers. The model reads it all, every turn.", "show": ["ctx", "model"], "focus": ["ctx", "model"], "flows": ["build", "send"], "levels": { "ctx": 0.5 }, "states": { "model": "ok" } }
+            ]
+          },
+          {
+            "id": "norules", "title": "Without project rules", "kind": "failure",
+            "steps": [
+              { "title": "No instruction file", "text": "Your project has no AGENTS.md, so the briefing says nothing about how this project works.", "show": ["prompt", "agents", "tools", "msg", "harness", "ctx", "model"], "focus": ["agents"], "states": { "agents": "off" } },
+              { "title": "The model guesses", "text": "Asked to run the tests, the model guesses a common command, not the one your project uses.", "focus": ["model"], "flows": ["send"], "states": { "agents": "off", "model": "busy" } },
+              { "title": "Wrong command", "text": "The command fails and turns are wasted. One line in an instruction file would have prevented it.", "focus": ["model"], "states": { "agents": "off", "model": "bad" } }
+            ]
+          }
+        ],
+        "lens": {
+          "pi": { "note": "Pi keeps the system prompt tiny, a few hundred tokens. It loads AGENTS.md or CLAUDE.md from the filesystem root down to your folder, even in untrusted projects.", "highlight": ["prompt"], "missing": [] },
+          "opencode": { "note": "Opencode picks a different base prompt per model family by looking at the model's name, then adds an environment block, instruction files and skills.", "highlight": ["prompt"], "missing": [] },
+          "codex": { "note": "Codex takes the base prompt for each model from its model catalog. AGENTS.md files share one size budget and are skipped for untrusted projects.", "highlight": ["agents"], "missing": [] }
+        }
+      },
+      "related": ["minimal-system-prompt", "per-model-system-prompt", "context-file-hierarchy", "message-role-layering", "skill-progressive-disclosure"]
+    },
+    {
+      "slug": "permissions-and-sandboxes",
+      "title": "Permissions and sandboxes",
+      "kicker": "Keeping it safe",
+      "question": "How do you stop an agent from doing something harmful on your computer?",
+      "summary": "Permissions decide which actions need your approval. A sandbox lets the operating system block anything outside the allowed area.",
+      "sections": [
+        { "heading": "Why safety is needed", "body": "An agent runs real commands on your machine. The model can make mistakes, and text it reads, like a web page, can trick it. This trick is called prompt injection." },
+        { "heading": "Permissions: ask first", "body": "A permission system checks each tool call against rules: allow, ask or deny. Ask pauses the agent until you approve. Rules usually match by tool name, command or file path." },
+        { "heading": "Sandboxes: walls the OS enforces", "body": "A sandbox runs commands inside limits enforced by the operating system itself. It can block writes outside your project and turn off the network. Rules only see the command text; a sandbox sees what the program really does." }
+      ],
+      "scene": {
+        "simple": {
+          "oneLiner": "Rules decide what needs your OK; a sandbox walls off what commands can touch.",
+          "eli5": "Permissions are a guard at the door who asks you before letting someone in. A sandbox is a glass room: whatever happens inside, it cannot reach the rest of the house.",
+          "plain": "Agents run commands, so mistakes cost real damage. Harnesses use two kinds of protection. Permission rules look at each tool call before it runs and decide allow, ask or deny; ask means you approve it first. A sandbox is stronger: the operating system kernel, its innermost core, enforces which files a command may read or write and whether it may use the network. Approval rules only see the command text, but a script can do things the text never shows, so only the kernel sees everything.",
+          "terms": [
+            { "term": "Sandbox", "meaning": "A walled area enforced by the operating system that limits what a program can touch." },
+            { "term": "Prompt injection", "meaning": "Hidden instructions in text the agent reads, trying to make it do something you did not ask." }
+          ]
+        },
+        "zones": [
+          { "id": "safe", "label": "Sandbox", "from": [5, 1], "to": [6, 3], "tone": "safe" },
+          { "id": "danger", "label": "Off limits", "from": [3, 4], "to": [6, 4], "tone": "danger" }
+        ],
+        "actors": [
+          { "id": "model", "prop": "model", "label": "Model", "at": [0, 2], "note": "Wants to run a command." },
+          { "id": "harness", "prop": "harness", "label": "Harness", "at": [2, 2], "note": "Checks the call against the rules before running it." },
+          { "id": "you", "prop": "user", "label": "You", "at": [4, 0], "note": "Asked to approve risky actions." },
+          { "id": "gate", "prop": "gate", "label": "Approval", "at": [4, 2], "note": "Allow, ask or deny, per tool, command or path." },
+          { "id": "box", "prop": "sandbox", "label": "Sandbox", "at": [6, 2], "note": "Where the command really runs, inside OS-enforced walls." },
+          { "id": "keys", "prop": "key", "label": "Your secrets", "at": [4, 4], "note": "SSH keys and passwords outside the project." },
+          { "id": "net", "prop": "network", "label": "Internet", "at": [6, 4], "note": "Where stolen data could be sent." }
+        ],
+        "flows": [
+          { "id": "req", "from": "model", "to": "harness", "label": "run command", "kind": "request" },
+          { "id": "check", "from": "harness", "to": "gate", "label": "allowed?", "kind": "control" },
+          { "id": "ask", "from": "gate", "to": "you", "label": "approve?", "kind": "request" },
+          { "id": "yes", "from": "you", "to": "gate", "label": "approved", "kind": "control" },
+          { "id": "run", "from": "gate", "to": "box", "label": "run inside", "kind": "control" },
+          { "id": "leak", "from": "box", "to": "keys", "label": "read secrets", "kind": "error" },
+          { "id": "send", "from": "box", "to": "net", "label": "send data", "kind": "error" }
+        ],
+        "scenarios": [
+          {
+            "id": "normal", "title": "How it works", "kind": "normal",
+            "steps": [
+              { "title": "A command request", "text": "The model asks to run a script that came with the project.", "show": ["model", "harness"], "focus": ["model"], "flows": ["req"] },
+              { "title": "Check the rules", "text": "The harness looks up its rules. Running scripts is set to ask.", "show": ["gate"], "focus": ["gate"], "flows": ["check"], "states": { "gate": "closed" } },
+              { "title": "Ask you", "text": "The agent pauses and shows you the command. You approve it.", "show": ["you"], "focus": ["you"], "flows": ["ask", "yes"], "states": { "gate": "open" } },
+              { "title": "Run in the sandbox", "text": "The command runs inside the sandbox, which only allows writes to the project folder.", "show": ["box"], "focus": ["box"], "flows": ["run"], "states": { "gate": "open", "box": "closed" } },
+              { "title": "Walls hold", "text": "The script tries to read your keys and reach the internet. The operating system blocks both.", "show": ["keys", "net"], "focus": ["box"], "states": { "box": "closed", "keys": "ok", "net": "off" } }
+            ]
+          },
+          {
+            "id": "noguard", "title": "With no guard", "kind": "failure",
+            "steps": [
+              { "title": "A tricked model", "text": "A web page the agent read had hidden instructions. The model now asks to run a harmful script.", "show": ["model", "harness", "gate", "box", "keys", "net"], "focus": ["model"], "flows": ["req"] },
+              { "title": "Nothing checks it", "text": "No rules, no approval: the harness runs the script straight away.", "focus": ["gate"], "flows": ["run"], "states": { "gate": "off", "box": "open" } },
+              { "title": "Secrets leave", "text": "The script reads your private keys and sends them over the internet.", "focus": ["keys", "net"], "flows": ["leak", "send"], "states": { "gate": "off", "box": "open", "keys": "bad", "net": "bad" } }
+            ]
+          }
+        ],
+        "lens": {
+          "pi": { "note": "Pi has no permission prompts and no sandbox by design: it trusts the model fully and leaves containment to you, for example running it in a container.", "highlight": ["harness"], "missing": ["gate", "box"] },
+          "opencode": { "note": "Opencode has allow, ask and deny rules where the last match wins; most tools default to allow. It has no sandbox and says its rules are not security isolation.", "highlight": ["gate"], "missing": ["box"] },
+          "codex": { "note": "Codex runs every command the model launches inside an OS sandbox, with network off by default. An approval policy decides when to ask you or an AI reviewer.", "highlight": ["box"], "missing": [] }
+        }
+      },
+      "related": ["permission-ruleset", "approval-policy-modes", "os-level-sandbox", "tool-call-gate", "sandbox-escalation-retry", "dangerous-command-heuristics"]
+    },
+    {
+      "slug": "sessions-and-memory",
+      "title": "Sessions and memory",
+      "kicker": "Picking up later",
+      "question": "If the model forgets everything, how can I close the agent and continue tomorrow?",
+      "summary": "The harness writes every message to a session log on disk, then rebuilds the model's view from that log when you resume.",
+      "sections": [
+        { "heading": "The session log", "body": "A session is one conversation with the agent. The harness saves every message, tool call and result to disk as it happens. That saved record is the real memory; the model has none of its own." },
+        { "heading": "Resume, fork, rewind", "body": "To resume, the harness reads the log and rebuilds the request: the latest summary plus everything after it. Because the log keeps history, you can also fork, starting a new branch from an earlier point, or rewind." },
+        { "heading": "Memory across sessions", "body": "Remembering things from one session in the next is rarer. Usually it is your own instruction files. Some harnesses also distil finished sessions into short notes and add a small summary to every new session." }
+      ],
+      "scene": {
+        "simple": {
+          "oneLiner": "The harness saves the whole conversation to disk, so work can continue after you close it.",
+          "eli5": "The model is like a friend with no memory, so the harness keeps a diary of everything you both did. Tomorrow it reads the diary aloud before you start again.",
+          "plain": "Because the model keeps nothing between requests, the harness stores everything. Each session is written to disk as it happens, usually as an append-only log, which means new lines are only ever added at the end. When you come back, the harness replays the log and projects, or rebuilds, the model's view: the latest compaction summary plus what came after. The same log lets you fork a session or go back to an earlier point. Long-term memory across sessions is a separate, optional layer on top.",
+          "terms": [
+            { "term": "Session", "meaning": "One saved conversation with the agent, from first message to last." },
+            { "term": "Append-only log", "meaning": "A file where new records are only added at the end, never changed in place." }
+          ]
+        },
+        "zones": [ { "id": "disk", "label": "Your disk", "from": [4, 0], "to": [6, 0], "tone": "local" } ],
+        "actors": [
+          { "id": "you", "prop": "user", "label": "You", "at": [0, 2], "note": "You work today and come back tomorrow." },
+          { "id": "harness", "prop": "harness", "label": "Harness", "at": [2, 2], "note": "Writes every event to the log and rebuilds the view from it." },
+          { "id": "log", "prop": "log", "label": "Session log", "at": [4, 0], "note": "Every message, tool call and result, saved in order." },
+          { "id": "notes", "prop": "book", "label": "Memory notes", "at": [6, 0], "note": "Optional notes distilled from past sessions." },
+          { "id": "ctx", "prop": "context", "label": "Rebuilt view", "at": [4, 2], "level": 0.4, "note": "What the model sees: latest summary plus recent messages." },
+          { "id": "model", "prop": "model", "label": "Model", "at": [6, 2], "note": "Remembers nothing; sees only what is rebuilt for it." }
+        ],
+        "flows": [
+          { "id": "chat", "from": "you", "to": "harness", "label": "messages", "kind": "request" },
+          { "id": "save", "from": "harness", "to": "log", "label": "append", "kind": "data" },
+          { "id": "load", "from": "log", "to": "harness", "label": "replay", "kind": "data" },
+          { "id": "build", "from": "harness", "to": "ctx", "label": "rebuild view", "kind": "data" },
+          { "id": "send", "from": "ctx", "to": "model", "label": "request", "kind": "request" },
+          { "id": "inject", "from": "notes", "to": "ctx", "label": "small summary", "kind": "data" }
+        ],
+        "scenarios": [
+          {
+            "id": "normal", "title": "How it works", "kind": "normal",
+            "steps": [
+              { "title": "Every step is saved", "text": "As you work, the harness appends each message and tool result to the session log.", "show": ["you", "harness", "log"], "focus": ["log"], "flows": ["chat", "save"] },
+              { "title": "You close it", "text": "You quit for the day. The harness stops, but the log stays on disk.", "focus": ["log"], "states": { "harness": "off", "log": "ok" } },
+              { "title": "Resume tomorrow", "text": "You reopen the session. The harness reads the log back from disk.", "focus": ["harness", "log"], "flows": ["load"], "states": { "harness": "busy" } },
+              { "title": "Rebuild the view", "text": "It builds the model's view: the latest summary plus everything after it.", "show": ["ctx", "model"], "focus": ["ctx"], "flows": ["build", "send"], "levels": { "ctx": 0.4 } },
+              { "title": "Long-term notes", "text": "Some harnesses also add a short summary of notes learned in earlier sessions.", "show": ["notes"], "focus": ["notes"], "flows": ["inject"], "levels": { "ctx": 0.5 }, "states": { "model": "ok" } }
+            ]
+          },
+          {
+            "id": "nolog", "title": "Without a log", "kind": "failure",
+            "steps": [
+              { "title": "Work in memory only", "text": "Imagine a harness that keeps the conversation only in memory.", "show": ["you", "harness", "log", "ctx", "model"], "focus": ["harness"], "flows": ["chat"], "states": { "log": "off" } },
+              { "title": "The terminal closes", "text": "Your laptop restarts. Everything the harness held is gone.", "focus": ["harness"], "states": { "harness": "bad", "log": "off" } },
+              { "title": "Back to zero", "text": "The model has no memory of its own, so the next session starts from nothing.", "focus": ["model"], "levels": { "ctx": 0 }, "states": { "model": "bad", "log": "off" } }
+            ]
+          }
+        ],
+        "lens": {
+          "pi": { "note": "Pi saves one JSONL file per session shaped as a tree, so branches stay in the same file. It rebuilds the prompt from the log before every request.", "highlight": ["log"], "missing": ["notes"] },
+          "opencode": { "note": "Opencode stores all sessions in one SQLite database and re-reads it at every step. A shadow git copy snapshots files for undo.", "highlight": ["log"], "missing": ["notes"] },
+          "codex": { "note": "Codex writes one log file per thread, indexed by SQLite. It is the only one of the three with memory across sessions, and that is off by default.", "highlight": ["notes"], "missing": [] }
+        }
+      },
+      "related": ["session-tree", "event-sourced-session-store", "sqlite-session-index", "context-projection", "cross-session-memory", "session-fork"]
+    },
+    {
+      "slug": "subagents",
+      "title": "Subagents",
+      "kicker": "Delegating work",
+      "question": "How can one agent hand parts of a job to helper agents?",
+      "summary": "A subagent is a child agent with its own fresh context. It does a focused job and returns only a short report.",
+      "sections": [
+        { "heading": "A helper with a clean desk", "body": "A subagent is a second agent started by the first one. It gets its own fresh context window and a focused task, like find every place this function is used. Its messy work stays in its own context." },
+        { "heading": "Only the answer comes back", "body": "When the helper finishes, the parent receives a short report, not the dozens of files the helper read. This keeps the parent's context small and focused." },
+        { "heading": "Costs and limits", "body": "Each helper costs tokens, and many at once can run up a bill. Harnesses limit how many helpers run in parallel. When the parent is cancelled, its helpers must be cancelled too." }
+      ],
+      "scene": {
+        "simple": {
+          "oneLiner": "A helper agent with its own fresh context, sent off to do one focused part of the job.",
+          "eli5": "A chef asks a helper to fetch and sort the vegetables. The helper does the messy work in another room and comes back with a tidy tray, not the dirt and peelings.",
+          "plain": "Big tasks produce a lot of reading: searching a codebase can mean opening dozens of files. If the main agent does it all, its context window fills with noise. A subagent is a child agent with its own context window. The main agent gives it a focused task, the helper works through the details, and only a short report goes back to the parent. Harnesses also give helpers their own profile, a set of tools and permissions, and cap how many can run at once.",
+          "terms": [
+            { "term": "Subagent", "meaning": "A child agent started by the main agent to do one task in its own context." },
+            { "term": "Agent profile", "meaning": "A named bundle of prompt, model, tools and permissions for one kind of agent." }
+          ]
+        },
+        "actors": [
+          { "id": "you", "prop": "user", "label": "You", "at": [0, 2], "note": "You ask for a big change across the project." },
+          { "id": "main", "prop": "agent", "label": "Main agent", "at": [2, 2], "note": "Plans the work and delegates parts of it." },
+          { "id": "mctx", "prop": "context", "label": "Main context", "at": [2, 0], "level": 0.2, "note": "The parent's context window. It should stay small." },
+          { "id": "h1", "prop": "helper", "label": "Searcher", "at": [4, 1], "note": "A subagent that searches the code with its own context." },
+          { "id": "h2", "prop": "helper", "label": "Reviewer", "at": [4, 4], "note": "A subagent that reviews the finished change." },
+          { "id": "code", "prop": "folder", "label": "Codebase", "at": [6, 1], "note": "Hundreds of files the searcher reads through." }
+        ],
+        "flows": [
+          { "id": "ask", "from": "you", "to": "main", "label": "big task", "kind": "request" },
+          { "id": "spawn1", "from": "main", "to": "h1", "label": "find usages", "kind": "request" },
+          { "id": "search", "from": "h1", "to": "code", "label": "read files", "kind": "data" },
+          { "id": "rep1", "from": "h1", "to": "main", "label": "short report", "kind": "result" },
+          { "id": "spawn2", "from": "main", "to": "h2", "label": "review diff", "kind": "request" },
+          { "id": "rep2", "from": "h2", "to": "main", "label": "findings", "kind": "result" },
+          { "id": "fill", "from": "main", "to": "mctx", "label": "everything read", "kind": "data" }
+        ],
+        "scenarios": [
+          {
+            "id": "normal", "title": "How it works", "kind": "normal",
+            "steps": [
+              { "title": "A big task", "text": "You ask the agent to rename a function used all over the project.", "show": ["you", "main", "mctx"], "focus": ["you"], "flows": ["ask"], "levels": { "mctx": 0.2 } },
+              { "title": "Send a helper", "text": "The main agent starts a searcher subagent with one job: find every usage.", "show": ["h1"], "focus": ["h1"], "flows": ["spawn1"], "levels": { "mctx": 0.2 } },
+              { "title": "Messy work elsewhere", "text": "The searcher opens dozens of files in its own context. The main context stays small.", "show": ["code"], "focus": ["h1", "code"], "flows": ["search"], "states": { "h1": "busy" }, "levels": { "mctx": 0.2 } },
+              { "title": "Only the report", "text": "The searcher returns a short list of places to change, then stops.", "focus": ["main"], "flows": ["rep1"], "states": { "h1": "ok" }, "levels": { "mctx": 0.3 } },
+              { "title": "A second opinion", "text": "After editing, the main agent sends a reviewer subagent to check the change.", "show": ["h2"], "focus": ["h2"], "flows": ["spawn2", "rep2"], "states": { "h2": "ok" }, "levels": { "mctx": 0.35 } }
+            ]
+          },
+          {
+            "id": "alone", "title": "One agent does it all", "kind": "failure",
+            "steps": [
+              { "title": "No helpers", "text": "The main agent searches the whole codebase itself.", "show": ["you", "main", "mctx", "code"], "focus": ["main"], "flows": ["ask", "fill"], "levels": { "mctx": 0.5 } },
+              { "title": "The desk overflows", "text": "Every file it read sits in its own context. The window fills with search noise.", "focus": ["mctx"], "flows": ["fill"], "levels": { "mctx": 1 }, "states": { "mctx": "bad" } },
+              { "title": "Details get lost", "text": "Compaction has to squeeze the history, and important details from early on are summarized away.", "focus": ["main"], "levels": { "mctx": 0.6 }, "states": { "main": "bad" } }
+            ]
+          }
+        ],
+        "lens": {
+          "pi": { "note": "Pi's core has no subagents on purpose; they can be added as an extension. Its separate durable package has subagents owned by the tool task that starts them.", "highlight": ["main"], "missing": ["h1", "h2"] },
+          "opencode": { "note": "Opencode's task tool starts a child session with a subagent profile, such as general or explore. Cancelling the parent cancels the children.", "highlight": ["h1"], "missing": [] },
+          "codex": { "note": "Codex runs subagents as threads inside the same process. Results arrive in a mailbox, and concurrency caps limit how many run.", "highlight": ["h1", "h2"], "missing": [] }
+        }
+      },
+      "related": ["task-owned-subagent", "in-process-subagent-threads", "subagent-result-mailbox", "subagent-concurrency-limits", "agent-profiles", "review-subagent"]
+    },
+    {
+      "slug": "anatomy-of-a-harness",
+      "title": "Anatomy of a harness",
+      "kicker": "The five organs",
+      "question": "What are the main parts every coding-agent harness is built from?",
+      "summary": "Every harness has five organs: the loop, the message builder, the tools, the provider layer and the session store.",
+      "sections": [
+        { "heading": "Five parts, every harness", "body": "Across pi, opencode and codex, the same five parts show up. The loop drives the work. The message builder turns history into a request. The tools act on your machine." },
+        { "heading": "The other two", "body": "The provider layer talks to the model company and hides its quirks. The session store saves everything to disk so work survives a restart. Safety, compaction and subagents are built on top of these five." },
+        { "heading": "How to read the rest of this app", "body": "Each deep concept page belongs to one of these parts or to a layer on top. When a page feels confusing, ask which organ it belongs to and what problem in that organ it solves." }
+      ],
+      "scene": {
+        "simple": {
+          "oneLiner": "Five parts work together: loop, message builder, tools, provider and session store.",
+          "eli5": "Think of a body. The loop is the heartbeat, the message builder the mouth, the tools the hands, the provider the phone line to the brain, and the session store the diary.",
+          "plain": "A harness may have thousands of files, but they cluster into five organs. The loop keeps the cycle going and decides when to stop. The message builder turns the saved history into a request the model can read. The provider layer sends that request to the model company and turns its streamed reply into one standard shape. The tools do the actual work on your machine. The session store saves every event to disk. Most of what is interesting about a harness is how it shapes each organ.",
+          "terms": [
+            { "term": "Message builder", "meaning": "The part that turns saved history into the exact request sent to the model." },
+            { "term": "Session store", "meaning": "Where the harness saves every message and event on disk." }
+          ]
+        },
+        "actors": [
+          { "id": "you", "prop": "user", "label": "You", "at": [0, 2], "note": "You start a turn." },
+          { "id": "loop", "prop": "harness", "label": "Loop", "at": [2, 2], "note": "The heartbeat: ask, run tools, repeat, stop." },
+          { "id": "builder", "prop": "prompt", "label": "Message builder", "at": [2, 0], "note": "Rebuilds the request from saved history." },
+          { "id": "provider", "prop": "provider", "label": "Provider layer", "at": [4, 0], "note": "Talks to the model company in one standard shape." },
+          { "id": "model", "prop": "model", "label": "Model", "at": [6, 0], "note": "Lives on the provider's servers." },
+          { "id": "tools", "prop": "tool", "label": "Tools", "at": [2, 4], "note": "The hands: read, edit, run commands." },
+          { "id": "store", "prop": "database", "label": "Session store", "at": [4, 4], "note": "The diary on disk: every event, in order." }
+        ],
+        "flows": [
+          { "id": "ask", "from": "you", "to": "loop", "label": "request", "kind": "request" },
+          { "id": "save", "from": "loop", "to": "store", "label": "append", "kind": "data" },
+          { "id": "history", "from": "store", "to": "builder", "label": "history", "kind": "data" },
+          { "id": "req", "from": "builder", "to": "provider", "label": "request", "kind": "request" },
+          { "id": "call", "from": "provider", "to": "model", "label": "API call", "kind": "request" },
+          { "id": "reply", "from": "provider", "to": "loop", "label": "streamed reply", "kind": "result" },
+          { "id": "run", "from": "loop", "to": "tools", "label": "tool calls", "kind": "control" }
+        ],
+        "scenarios": [
+          {
+            "id": "normal", "title": "How it works", "kind": "normal",
+            "steps": [
+              { "title": "The loop wakes up", "text": "Your message starts the loop.", "show": ["you", "loop"], "focus": ["loop"], "flows": ["ask"], "states": { "loop": "busy" } },
+              { "title": "Save it first", "text": "The loop writes your message to the session store.", "show": ["store"], "focus": ["store"], "flows": ["save"] },
+              { "title": "Build the request", "text": "The message builder reads the history and shapes it into a request: instructions, tools, conversation.", "show": ["builder"], "focus": ["builder"], "flows": ["history"] },
+              { "title": "Call the model", "text": "The provider layer sends it to the model company and streams the reply back in a standard shape.", "show": ["provider", "model"], "focus": ["provider", "model"], "flows": ["req", "call", "reply"], "states": { "model": "busy" } },
+              { "title": "Run the tools", "text": "The loop runs the tools the model asked for, saves the results, and goes round again.", "show": ["tools"], "focus": ["tools"], "flows": ["run", "save"], "states": { "tools": "busy" } },
+              { "title": "Stop when done", "text": "When the reply asks for no tools, the loop stops and you see the answer.", "focus": ["loop", "you"], "states": { "loop": "ok", "tools": "ok" } }
+            ]
+          }
+        ],
+        "lens": {
+          "pi": { "note": "Pi splits the organs into packages: one for the loop, one for providers, one for the coding agent with tools and a JSONL session tree.", "highlight": ["store", "provider"], "missing": [] },
+          "opencode": { "note": "In opencode the database is the conversation: every step re-reads SQLite and rebuilds the request. All interfaces are clients of one server.", "highlight": ["store", "builder"], "missing": [] },
+          "codex": { "note": "Codex keeps one core that takes operations in and sends events out; every frontend talks to it over a protocol. Commands run in a sandbox.", "highlight": ["loop", "tools"], "missing": [] }
+        }
+      },
+      "related": ["turn-loop", "message-conversion-layer", "unified-provider-api", "minimal-default-toolset", "event-sourced-session-store", "context-projection"]
+    }
+  ]
+}

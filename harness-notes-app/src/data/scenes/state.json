@@ -1,0 +1,798 @@
+{
+  "stage:state": {
+    "simple": {
+      "oneLiner": "How the harness saves your conversation so it survives crashes, rewinds and updates.",
+      "eli5": "A ship's captain writes every event in a logbook and never tears out pages. If the ship changes course, a new line is added. Anyone can read the book later and know exactly what happened.",
+      "plain": "A coding session is more than a chat. It has messages, tool results, summaries, plugin data and the files the agent changed. State is about keeping all of that on disk in a way that survives a crash, lets you rewind and try again without losing the first attempt, loads correctly after the harness is updated, and can be shown on several screens at once. Most harnesses keep an append-only log, a file that only ever grows, and rebuild what the model sees from it.",
+      "terms": [
+        { "term": "Session", "meaning": "One conversation with the agent, saved so you can come back to it." },
+        { "term": "Append-only log", "meaning": "A file where new lines are added at the end and old lines are never changed." },
+        { "term": "Branch", "meaning": "A second path of the conversation that starts from an earlier point." }
+      ]
+    },
+    "zones": [
+      { "id": "disk", "label": "Saved on disk", "from": [3, 0], "to": [4, 4], "tone": "safe" }
+    ],
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 2], "note": "You chat with the agent across days." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [1, 0], "note": "Writes every change to disk before moving on." },
+      { "id": "log", "prop": "log", "label": "Session log", "at": [3, 2], "note": "The append-only record of everything in the session." },
+      { "id": "snap", "prop": "camera", "label": "File snapshot", "at": [4, 4], "note": "A saved picture of your files at a step." },
+      { "id": "fork", "prop": "branch", "label": "New branch", "at": [6, 0], "note": "A second attempt starting from an earlier message." },
+      { "id": "view", "prop": "context", "label": "Model's view", "at": [6, 2], "level": 0, "note": "What the model sees, rebuilt from the log." }
+    ],
+    "flows": [
+      { "id": "ask", "from": "you", "to": "harness", "label": "messages", "kind": "request" },
+      { "id": "write", "from": "harness", "to": "log", "label": "append", "kind": "data" },
+      { "id": "project", "from": "log", "to": "view", "label": "rebuild view", "kind": "data" },
+      { "id": "picture", "from": "harness", "to": "snap", "label": "snapshot files", "kind": "data" },
+      { "id": "branchOff", "from": "log", "to": "fork", "label": "try again", "kind": "data" },
+      { "id": "reload", "from": "log", "to": "harness", "label": "resume", "kind": "result" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Every message is written", "text": "You chat. Each message and tool result is added to the end of the session log on disk.",
+            "show": ["you", "harness", "log"], "focus": ["log"], "flows": ["ask", "write"], "states": { "harness": "busy" } },
+          { "title": "The view comes from the log", "text": "Before each request, the model's view is rebuilt from the log, so the two never disagree.",
+            "show": ["view"], "focus": ["view"], "flows": ["project"], "levels": { "view": 0.5 } },
+          { "title": "Files get a snapshot", "text": "Some harnesses also take a picture of your files at each step, so edits can be undone too.",
+            "show": ["snap"], "focus": ["snap"], "flows": ["picture"], "levels": { "view": 0.5 } },
+          { "title": "Rewind and retry", "text": "You go back to an earlier message and try something else. The first attempt stays in the log.",
+            "show": ["fork"], "focus": ["fork"], "flows": ["branchOff"], "levels": { "view": 0.5 } },
+          { "title": "Resume tomorrow", "text": "The harness closes overnight. Next day it reads the log back and you continue where you stopped.",
+            "focus": ["harness", "log"], "flows": ["reload", "project"], "levels": { "view": 0.5 }, "states": { "harness": "ok", "log": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Memory only", "kind": "failure",
+        "steps": [
+          { "title": "Kept in memory", "text": "Imagine the harness keeps the conversation only in memory and plans to save it later.",
+            "show": ["you", "harness", "log"], "focus": ["harness"], "flows": ["ask"], "states": { "harness": "busy", "log": "off" } },
+          { "title": "A crash", "text": "You press Ctrl+C during the first reply, or the laptop crashes.",
+            "focus": ["harness"], "states": { "harness": "bad", "log": "off" } },
+          { "title": "Session gone", "text": "Nothing reached the disk, so the whole session, including your first message, is lost.",
+            "focus": ["log"], "states": { "harness": "off", "log": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "Pi keeps one plain text log file per session as a tree of entries, so rewinds never delete anything.", "highlight": ["log", "fork"], "missing": [] },
+      "opencode": { "note": "OpenCode stores sessions as rows in one SQLite database, written through events, and snapshots your files in a private git store.", "highlight": ["snap"], "missing": [] },
+      "codex": { "note": "Codex keeps a straight-line log file per thread, writes a new file for a rewind, and mirrors details into SQLite for quick listing.", "highlight": ["log"], "missing": [] }
+    }
+  },
+  "session-tree": {
+    "simple": {
+      "oneLiner": "The session is saved as a tree, so going back and trying again never deletes the first try.",
+      "eli5": "A choose-your-own-adventure book keeps every path printed. Going back to page 10 and picking the other door does not rip out the pages you already read.",
+      "plain": "When an attempt goes wrong, you want to jump back to an earlier message and try differently. A plain list would force the harness to delete the bad part. A tree keeps it: every entry in the log file has its own id and points to its parent entry. Going back just means new entries point to an older parent. The latest entry marks the active branch, and the model sees only that path. Crash rules matter too: when the file is created, and how a half-written last line is repaired.",
+      "terms": [
+        { "term": "Entry", "meaning": "One line in the session file: a message, tool result, summary or label." },
+        { "term": "Parent id", "meaning": "A pointer saying which entry came right before this one." },
+        { "term": "Leaf", "meaning": "The newest entry on a branch, which marks the path you are on." }
+      ]
+    },
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 2], "note": "You ask for a fix, then change your mind." },
+      { "id": "file", "prop": "log", "label": "Session file", "at": [2, 2], "note": "One text file, one entry per line, never edited in place." },
+      { "id": "crash", "prop": "alarm", "label": "Crash", "at": [2, 4], "note": "The power cuts out in the middle of writing a line." },
+      { "id": "tree", "prop": "branch", "label": "Entry tree", "at": [4, 2], "note": "Entries linked by parent ids form a tree." },
+      { "id": "tryA", "prop": "message", "label": "Attempt A", "at": [5, 0], "note": "The first fix, which did not work." },
+      { "id": "tryB", "prop": "message", "label": "Attempt B", "at": [5, 4], "note": "The second fix, starting from the same earlier message." },
+      { "id": "view", "prop": "context", "label": "Model's view", "at": [6, 2], "level": 0, "note": "Only the active path, from the first message to the newest entry." }
+    ],
+    "flows": [
+      { "id": "write", "from": "you", "to": "file", "label": "new line", "kind": "data" },
+      { "id": "grow", "from": "file", "to": "tree", "label": "id + parent", "kind": "data" },
+      { "id": "toA", "from": "tree", "to": "tryA", "label": "first try", "kind": "data" },
+      { "id": "toB", "from": "tree", "to": "tryB", "label": "second try", "kind": "data" },
+      { "id": "path", "from": "tryB", "to": "view", "label": "active path", "kind": "data" },
+      { "id": "torn", "from": "crash", "to": "file", "label": "half a line", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Each message, one line", "text": "Each message is added as a new line with its own id and a pointer to the entry before it.",
+            "show": ["you", "file"], "focus": ["file"], "flows": ["write"], "states": { "file": "busy" } },
+          { "title": "Try fix A", "text": "The agent tries fix A. Its entries hang under your last message in the tree.",
+            "show": ["tree", "tryA"], "focus": ["tryA"], "flows": ["grow", "toA"] },
+          { "title": "Go back", "text": "Fix A fails. You jump back to your earlier message. Nothing is deleted.",
+            "focus": ["tree"], "states": { "tryA": "off" }, "say": { "actor": "you", "text": "Go back, try another way" } },
+          { "title": "Try fix B", "text": "The new attempt points to the same parent, so the file now holds two branches side by side.",
+            "show": ["tryB"], "focus": ["tryB"], "flows": ["toB"], "states": { "tryA": "off", "tryB": "ok" } },
+          { "title": "Model sees one path", "text": "The newest entry marks the active branch. The model sees only that path; attempt A stays for history.",
+            "show": ["view"], "focus": ["view"], "flows": ["path"], "levels": { "view": 0.5 }, "states": { "tryA": "off", "view": "ok" } }
+        ]
+      },
+      {
+        "id": "torn", "title": "A torn last line", "kind": "failure",
+        "steps": [
+          { "title": "Crash mid-write", "text": "The power cuts out while a line is being written. The file ends with half a line and no line break.",
+            "show": ["you", "file", "crash"], "focus": ["crash"], "flows": ["torn"], "states": { "crash": "bad", "file": "busy" } },
+          { "title": "Next line glued on", "text": "You restart and send a message. Without a repair, the new entry is glued onto the broken half.",
+            "focus": ["file"], "flows": ["write"], "states": { "file": "bad" } },
+          { "title": "Both entries lost", "text": "The merged line cannot be read, so your new message is lost too. Pi now adds a line break on load to prevent this.",
+            "show": ["tree"], "focus": ["tree"], "flows": ["grow"], "states": { "file": "bad", "tree": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "Pi keeps one plain text log file per session, creates it at your first message, treats the last entry as the active leaf, and repairs a torn last line on load.", "highlight": ["file", "tree"], "missing": [] },
+      "codex": { "note": "Codex keeps a straight-line log per thread with no tree. A rewind writes a new file, and a SQLite index handles listing.", "highlight": ["file"], "missing": ["tree"] }
+    },
+    "numbers": [
+      { "label": "Stored command output cap", "unit": "KB", "values": { "pi": null, "codex": 64 },
+        "note": "Codex trims very large command and MCP outputs to 64 KiB before saving them; pi stores them whole." }
+    ]
+  },
+  "session-fork": {
+    "simple": {
+      "oneLiner": "Copy the conversation up to one point into a brand-new session you can take elsewhere.",
+      "eli5": "You photocopy a recipe notebook up to page 12 and start your own version from there. The original notebook is untouched, and your copy has no scribbles from the pages you skipped.",
+      "plain": "Sometimes you want an independent copy of a conversation from a certain point: a separate file, a separate entry in the resume list, its own fresh start with the provider. A fork copies only the path from the start to that point into a new session, linked back to its parent. Abandoned branches stay behind. Internal pointers, such as where a summary begins, must be fixed so they point at real entries in the copy. A fork copies words, not files: your project folder is not rewound.",
+      "terms": [
+        { "term": "Fork", "meaning": "A new, separate session made by copying part of an existing one." },
+        { "term": "Path", "meaning": "The chain of entries from the first message to the chosen point." }
+      ]
+    },
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 4], "note": "You want to explore a different idea separately." },
+      { "id": "old", "prop": "log", "label": "Old session", "at": [0, 1], "note": "The original conversation, with a few dead-end branches." },
+      { "id": "cut", "prop": "branch", "label": "Fork point", "at": [2, 2], "note": "The message you picked to fork from." },
+      { "id": "dead", "prop": "trash", "label": "Dead ends", "at": [2, 0], "note": "Abandoned branches that are not copied." },
+      { "id": "copy", "prop": "log", "label": "New session", "at": [4, 2], "note": "A fresh file holding only the path, linked to its parent." },
+      { "id": "files", "prop": "folder", "label": "Files on disk", "at": [5, 4], "note": "Your project folder, which a fork does not touch." },
+      { "id": "model", "prop": "model", "label": "Model", "at": [6, 1], "note": "Continues the new session on its own." }
+    ],
+    "flows": [
+      { "id": "pick", "from": "you", "to": "cut", "label": "fork here", "kind": "control" },
+      { "id": "hist", "from": "old", "to": "cut", "label": "history", "kind": "data" },
+      { "id": "drop", "from": "old", "to": "dead", "label": "left behind", "kind": "data" },
+      { "id": "copyPath", "from": "cut", "to": "copy", "label": "path only", "kind": "data" },
+      { "id": "go", "from": "copy", "to": "model", "label": "fresh start", "kind": "request" },
+      { "id": "disk", "from": "files", "to": "model", "label": "latest edits", "kind": "data" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Pick a point", "text": "You choose message 3 of a long session as the place to fork from.",
+            "show": ["you", "old", "cut"], "focus": ["cut"], "flows": ["pick", "hist"], "say": { "actor": "you", "text": "Fork from message 3" } },
+          { "title": "Copy only the path", "text": "Entries from the start up to message 3 are copied into a brand-new session file, linked to its parent.",
+            "show": ["copy"], "focus": ["copy"], "flows": ["copyPath"], "states": { "copy": "busy" } },
+          { "title": "Leave dead ends", "text": "Abandoned branches in the old session are not dragged into the copy.",
+            "show": ["dead"], "focus": ["dead"], "flows": ["drop"], "states": { "copy": "busy" } },
+          { "title": "Fix the pointers", "text": "Inside the copy, links such as where a summary begins are remapped so they point at entries that exist.",
+            "focus": ["copy"], "states": { "copy": "ok" } },
+          { "title": "On its own", "text": "The new session resumes independently, with its own entry in the resume list.",
+            "show": ["model"], "focus": ["model"], "flows": ["go"], "states": { "copy": "ok", "model": "ok" } }
+        ]
+      },
+      {
+        "id": "files", "title": "Files are not forked", "kind": "failure",
+        "steps": [
+          { "title": "Edits after message 3", "text": "After message 3, the agent edited several files in your project.",
+            "show": ["old", "cut", "copy", "files", "model"], "focus": ["files"], "states": { "files": "busy" } },
+          { "title": "Fork from message 3", "text": "You fork from message 3. The conversation copy ends before those edits.",
+            "focus": ["copy"], "flows": ["copyPath", "go"] },
+          { "title": "Words and files disagree", "text": "The files on disk still have the later edits. The model reasons as if they never happened.",
+            "focus": ["files", "model"], "flows": ["disk"], "states": { "files": "bad", "model": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "Pi writes a new log holding only the path, re-links labels around dropped entries, remaps summary markers, and records the parent session in the header.", "highlight": ["copy", "cut"], "missing": [] },
+      "opencode": { "note": "OpenCode copies message rows before the chosen message with fresh ids and titles the result as a fork, without a link back to the parent.", "highlight": ["copy"], "missing": [] },
+      "codex": { "note": "Codex cuts a new log before the chosen user message or turn and records where it came from. Helper agents get a full-history fork with the parent's reasoning stripped.", "highlight": ["cut"], "missing": [] }
+    }
+  },
+  "context-projection": {
+    "simple": {
+      "oneLiner": "What the model sees is rebuilt from the saved log before every request, not kept as a separate copy.",
+      "eli5": "Instead of keeping a second notebook and hoping it matches the real one, you make a fresh clean copy from the real notebook each time someone asks.",
+      "plain": "The session log holds everything: old messages, summaries that replaced long stretches, failed retries, notes saying hide this. The model should see a clean version. If the harness keeps that clean version as a separate list in memory, every change must be applied twice, and the two copies drift apart. Instead the harness rebuilds the model's view from the log on each request: start at the latest summary, add what came after, skip anything marked hidden. The log stays append-only and is the single source of truth.",
+      "terms": [
+        { "term": "Projection", "meaning": "A view built from saved data on demand, instead of a separately stored copy." },
+        { "term": "Compaction summary", "meaning": "A short summary that stands in for older messages when the history gets too long." }
+      ]
+    },
+    "actors": [
+      { "id": "log", "prop": "log", "label": "Session log", "at": [0, 2], "note": "Every message, retry and summary, in order. Nothing is edited in place." },
+      { "id": "summary", "prop": "compressor", "label": "Latest summary", "at": [2, 0], "note": "Stands in for everything older than it." },
+      { "id": "failed", "prop": "trash", "label": "Failed attempt", "at": [2, 4], "note": "A retry's broken attempt, marked hidden." },
+      { "id": "builder", "prop": "harness", "label": "View builder", "at": [3, 2], "note": "Builds the model's view from the log each time." },
+      { "id": "mem", "prop": "checklist", "label": "Memory copy", "at": [5, 0], "note": "A separate list kept in memory, which can drift from the log." },
+      { "id": "view", "prop": "context", "label": "Model's view", "at": [5, 2], "level": 0, "note": "The clean history sent with the request." },
+      { "id": "model", "prop": "model", "label": "Model", "at": [6, 4], "note": "Sees only the clean view." }
+    ],
+    "flows": [
+      { "id": "scan", "from": "log", "to": "builder", "label": "read log", "kind": "data" },
+      { "id": "start", "from": "summary", "to": "builder", "label": "start here", "kind": "data" },
+      { "id": "skip", "from": "builder", "to": "failed", "label": "left out", "kind": "data" },
+      { "id": "build", "from": "builder", "to": "view", "label": "clean view", "kind": "data" },
+      { "id": "send", "from": "view", "to": "model", "label": "request", "kind": "request" },
+      { "id": "stale", "from": "mem", "to": "model", "label": "drifted copy", "kind": "request" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "The log is the truth", "text": "Every message, retry and summary is added to the log. Nothing in it is edited.",
+            "show": ["log", "builder"], "focus": ["log"], "flows": ["scan"], "states": { "builder": "busy" } },
+          { "title": "Start at the summary", "text": "The builder finds the latest summary. Everything older is replaced by that summary.",
+            "show": ["summary"], "focus": ["summary"], "flows": ["start"], "states": { "builder": "busy" } },
+          { "title": "Skip the failed try", "text": "A retry left a broken attempt in the log, with a note to hide it. The view leaves it out.",
+            "show": ["failed"], "focus": ["failed"], "flows": ["skip"], "states": { "failed": "off", "builder": "busy" } },
+          { "title": "A fresh clean view", "text": "The builder writes out the clean history for this request.",
+            "show": ["view"], "focus": ["view"], "flows": ["build"], "levels": { "view": 0.5 }, "states": { "failed": "off" } },
+          { "title": "Same again next time", "text": "The model gets the view. Next request, it is rebuilt from the log, so it can never be out of date.",
+            "show": ["model"], "focus": ["model"], "flows": ["send"], "levels": { "view": 0.5 }, "states": { "model": "ok", "failed": "off" } }
+        ]
+      },
+      {
+        "id": "drift", "title": "Two copies drift", "kind": "failure",
+        "steps": [
+          { "title": "Two copies", "text": "The harness writes the log and also keeps its own list in memory for the model.",
+            "show": ["log", "mem", "model"], "focus": ["mem"], "states": { "mem": "busy" } },
+          { "title": "A retry happens", "text": "A request fails and is retried. The log marks the failed attempt hidden, but the memory list still holds it.",
+            "show": ["failed"], "focus": ["failed", "mem"], "states": { "mem": "busy", "failed": "busy" } },
+          { "title": "Model sees the old try", "text": "The next request uses the memory list. The model sees its own broken attempt and builds on it.",
+            "focus": ["model"], "flows": ["stale"], "states": { "mem": "bad", "model": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "Pi rebuilds the request from the log every time, replacing its in-memory list, starting from the latest summary and applying hide notes.", "highlight": ["builder", "view"], "missing": [] },
+      "opencode": { "note": "OpenCode re-reads database pages on every step, and its newer runtime orders entries by sequence number rather than clock time.", "highlight": ["log"], "missing": [] },
+      "codex": { "note": "Codex rebuilds from the log only when resuming or forking. During a live session it keeps an in-memory history and sends only what changed against a baseline.", "highlight": ["mem"], "missing": [] }
+    }
+  },
+  "context-edit-overlay": {
+    "simple": {
+      "oneLiner": "To hide or shorten an old message, add a note to the log instead of deleting it.",
+      "eli5": "In a bank ledger you never erase a wrong entry. You add a new line saying ignore line 7. The book stays honest and readers know what to skip.",
+      "plain": "Sometimes the model should not see an earlier entry any more: a reply that broke off halfway before a retry, or a huge tool output that a plugin wants to shorten. Deleting it would break the append-only log and lose the record. Instead the harness appends an edit note that targets the entry by id: hide it, or show this shorter text instead. The note is applied only when building the model's view. Your history, exports and billing still show the original.",
+      "terms": [
+        { "term": "Overlay", "meaning": "A layer of changes applied on top of the original without altering it." },
+        { "term": "Retry", "meaning": "Sending the same request again after it failed." }
+      ]
+    },
+    "actors": [
+      { "id": "log", "prop": "log", "label": "Session log", "at": [0, 2], "note": "Holds every entry, including the broken reply." },
+      { "id": "plug", "prop": "plugin", "label": "Plugin", "at": [0, 4], "note": "An add-on that wants to shorten a huge tool output." },
+      { "id": "bad", "prop": "message", "label": "Cut-off reply", "at": [2, 0], "note": "Entry 7: a reply that broke off mid-sentence." },
+      { "id": "note", "prop": "editor", "label": "Hide note", "at": [2, 3], "note": "A new entry: hide entry 7 from the model." },
+      { "id": "ui", "prop": "screen", "label": "Your history", "at": [4, 0], "note": "What you see: the full, original record." },
+      { "id": "view", "prop": "context", "label": "Model's view", "at": [4, 2], "level": 0, "note": "Built from the log with edit notes applied." },
+      { "id": "model", "prop": "model", "label": "Model", "at": [6, 2], "note": "Retries without seeing its broken attempt." }
+    ],
+    "flows": [
+      { "id": "saved", "from": "bad", "to": "log", "label": "already saved", "kind": "data" },
+      { "id": "append", "from": "note", "to": "log", "label": "appended", "kind": "data" },
+      { "id": "build", "from": "log", "to": "view", "label": "notes applied", "kind": "data" },
+      { "id": "full", "from": "log", "to": "ui", "label": "full record", "kind": "data" },
+      { "id": "send", "from": "view", "to": "model", "label": "retry", "kind": "request" },
+      { "id": "trim", "from": "plug", "to": "note", "label": "shorten output", "kind": "control" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "A reply breaks off", "text": "The network drops halfway through the model's reply. The broken reply is already saved as entry 7.",
+            "show": ["log", "bad"], "focus": ["bad"], "flows": ["saved"], "states": { "bad": "bad" } },
+          { "title": "Add, do not delete", "text": "The harness appends a small note: hide entry 7 from the model. The log only ever grows.",
+            "show": ["note"], "focus": ["note"], "flows": ["append"], "states": { "bad": "bad", "note": "busy" } },
+          { "title": "Build the view", "text": "When building the model's view, the note is applied and entry 7 is left out.",
+            "show": ["view"], "focus": ["view"], "flows": ["build"], "levels": { "view": 0.5 }, "states": { "bad": "off", "note": "ok" } },
+          { "title": "Clean retry", "text": "The retry goes out without the broken attempt.",
+            "show": ["model"], "focus": ["model"], "flows": ["send"], "levels": { "view": 0.5 }, "states": { "bad": "off", "model": "ok" } },
+          { "title": "Record kept", "text": "Your history, exports and billing still show entry 7 as it happened.",
+            "show": ["ui"], "focus": ["ui"], "flows": ["full"], "levels": { "view": 0.5 }, "states": { "ui": "ok" } },
+          { "title": "Plugins can too", "text": "A plugin can append a note as well, swapping a huge tool output for a short version in the model's view.",
+            "show": ["plug"], "focus": ["plug"], "flows": ["trim", "append"], "levels": { "view": 0.4 } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Left in view", "kind": "failure",
+        "steps": [
+          { "title": "A reply breaks off", "text": "The same broken reply is saved as entry 7.",
+            "show": ["log", "bad", "view", "model"], "focus": ["bad"], "flows": ["saved"], "states": { "bad": "bad" } },
+          { "title": "No note added", "text": "Without an edit note, the view for the retry includes the broken reply.",
+            "focus": ["view"], "flows": ["build"], "levels": { "view": 0.6 }, "states": { "view": "busy" } },
+          { "title": "Builds on the wreck", "text": "The model sees its own cut-off attempt and continues from it instead of starting clean.",
+            "focus": ["model"], "flows": ["send"], "levels": { "view": 0.6 }, "states": { "model": "bad", "view": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "Pi writes these notes during retries and context overflow recovery, keeps only the latest note per entry, and lets plugins add notes between turns.", "highlight": ["note", "plug"], "missing": [] }
+    }
+  },
+  "partial-message-persistence": {
+    "simple": {
+      "oneLiner": "When a reply is cut short, save what you saw, but do not send it back raw.",
+      "eli5": "If a phone call drops mid-sentence, you write down what you heard and mark it unfinished. You do not read the broken sentence back as if it were complete.",
+      "plain": "Replies stream in word by word. If you press stop, or the connection fails, there is a half-finished reply. Throwing it away loses what you already read and paid for. But sending it back to the provider unchanged can break the next request: a tool call with no result, or half-written reasoning the provider rejects. So harnesses decide what to save and when, label it as aborted, and filter or convert it before the history is replayed. A crash-proof runtime also saves partial text every so often.",
+      "terms": [
+        { "term": "Streaming", "meaning": "Receiving the model's reply a few words at a time as it is written." },
+        { "term": "Replay", "meaning": "Sending the saved history back to the provider with the next request." }
+      ]
+    },
+    "actors": [
+      { "id": "model", "prop": "model", "label": "Model", "at": [0, 1], "note": "Streams a long reply word by word." },
+      { "id": "harness", "prop": "harness", "label": "Harness", "at": [2, 1], "note": "Shows the words and decides what to save." },
+      { "id": "you", "prop": "user", "label": "You", "at": [2, 4], "note": "You press stop halfway through." },
+      { "id": "log", "prop": "log", "label": "Saved history", "at": [4, 1], "note": "Where the half reply is saved, labelled aborted." },
+      { "id": "filter", "prop": "shield", "label": "Replay filter", "at": [4, 3], "note": "Skips or converts aborted pieces before replay." },
+      { "id": "provider", "prop": "provider", "label": "Provider", "at": [6, 2], "note": "Receives the history with your next message." }
+    ],
+    "flows": [
+      { "id": "stream", "from": "model", "to": "harness", "label": "words...", "kind": "data" },
+      { "id": "stop", "from": "you", "to": "harness", "label": "stop", "kind": "control" },
+      { "id": "save", "from": "harness", "to": "log", "label": "marked aborted", "kind": "data" },
+      { "id": "replay", "from": "log", "to": "filter", "label": "history", "kind": "data" },
+      { "id": "next", "from": "filter", "to": "provider", "label": "clean history", "kind": "request" },
+      { "id": "raw", "from": "log", "to": "provider", "label": "raw half reply", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "A reply streams in", "text": "The model is writing a long answer, a few words at a time.",
+            "show": ["model", "harness"], "focus": ["model"], "flows": ["stream"], "states": { "model": "busy", "harness": "busy" } },
+          { "title": "You stop it", "text": "Halfway through, you see it is going the wrong way and press stop.",
+            "show": ["you"], "focus": ["you"], "flows": ["stop"], "states": { "model": "off" }, "say": { "actor": "you", "text": "Stop, wrong direction" } },
+          { "title": "Keep what you saw", "text": "The half reply is saved and labelled aborted. You keep what you read and paid for.",
+            "show": ["log"], "focus": ["log"], "flows": ["save"], "states": { "model": "off", "log": "ok" } },
+          { "title": "Filter before replay", "text": "Before your next message goes out, the filter skips or converts the aborted piece.",
+            "show": ["filter"], "focus": ["filter"], "flows": ["replay"], "states": { "model": "off", "filter": "busy" } },
+          { "title": "A clean request", "text": "The provider gets a history it accepts, and the session carries on.",
+            "show": ["provider"], "focus": ["provider"], "flows": ["next"], "states": { "provider": "ok", "filter": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Replayed as is", "kind": "failure",
+        "steps": [
+          { "title": "Half reply saved", "text": "The reply stopped in the middle of a tool call. It is saved exactly as it was.",
+            "show": ["model", "harness", "log", "provider"], "focus": ["log"], "flows": ["stream", "save"], "states": { "model": "off" } },
+          { "title": "Sent back raw", "text": "Your next message goes out with that half reply included, unfiltered.",
+            "focus": ["provider"], "flows": ["raw"], "states": { "model": "off" } },
+          { "title": "Provider refuses", "text": "A tool call with no result, or half-written reasoning, breaks the provider's rules. The request is rejected and the session is stuck.",
+            "focus": ["provider"], "states": { "provider": "bad", "log": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "Pi saves the cut-off reply labelled aborted or error and skips it before replay. Its durable layer saves partial text every 100 ms.", "highlight": ["log", "filter"], "missing": [] },
+      "opencode": { "note": "OpenCode writes full values at the start and end, saves what it has on abort, and replays an aborted turn only when it holds real content.", "highlight": ["filter"], "missing": [] },
+      "codex": { "note": "Codex never saves half items: only finished pieces are stored, and an interrupt leaves a visible turn aborted note for the model.", "highlight": ["log"], "missing": [] }
+    },
+    "numbers": [
+      { "label": "Partial reply save interval", "unit": "ms", "values": { "pi": 100, "opencode": null, "codex": null },
+        "note": "Pi's durable layer saves in-progress text every 100 ms. The others save only finished pieces or full values." }
+    ]
+  },
+  "session-migration": {
+    "simple": {
+      "oneLiner": "Old saved sessions are upgraded to the new format when opened, so they still load after updates.",
+      "eli5": "When your town renumbers its streets, the post office keeps a list to turn old addresses into new ones. Old letters still arrive.",
+      "plain": "Session files live for months, but the harness changes how it writes them. Entries get new ids, message types get renamed, tool arguments change shape. Each saved file records a format version. When an old file is opened, the harness upgrades it one version at a time until it matches today's format, and fixes old tool-call shapes as they are read. Rewriting the file is itself risky: a crash in the middle can leave neither the old nor the new version whole.",
+      "terms": [
+        { "term": "Format version", "meaning": "A number in a saved file saying which layout it uses." },
+        { "term": "Migration", "meaning": "A step that converts saved data from an old layout to a newer one." }
+      ]
+    },
+    "actors": [
+      { "id": "old", "prop": "file", "label": "Version 1 file", "at": [0, 2], "note": "A session saved six months ago in the old format." },
+      { "id": "loader", "prop": "harness", "label": "Loader", "at": [2, 2], "note": "Upgrades the file one version at a time." },
+      { "id": "journal", "prop": "camera", "label": "Safe copy", "at": [2, 4], "note": "A staged copy and journal written before anything is replaced." },
+      { "id": "new", "prop": "file", "label": "Version 3 file", "at": [4, 2], "note": "The same session in today's format." },
+      { "id": "crash", "prop": "alarm", "label": "Crash", "at": [4, 4], "note": "The process dies mid-write." },
+      { "id": "chat", "prop": "screen", "label": "Resumed chat", "at": [6, 2], "note": "Your old conversation, working again." }
+    ],
+    "flows": [
+      { "id": "load", "from": "old", "to": "loader", "label": "old format", "kind": "data" },
+      { "id": "upgrade", "from": "loader", "to": "new", "label": "upgrade steps", "kind": "data" },
+      { "id": "resume", "from": "new", "to": "chat", "label": "resume", "kind": "result" },
+      { "id": "stage", "from": "loader", "to": "journal", "label": "stage first", "kind": "data" },
+      { "id": "publish", "from": "journal", "to": "new", "label": "swap when checked", "kind": "data" },
+      { "id": "hit", "from": "crash", "to": "new", "label": "half written", "kind": "error" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Open an old session", "text": "You open a session from six months ago. Its first line says format version 1.",
+            "show": ["old", "loader"], "focus": ["old"], "flows": ["load"] },
+          { "title": "Upgrade step by step", "text": "The loader upgrades it from 1 to 2, then 2 to 3. Each step handles one change, such as new entry ids.",
+            "show": ["new"], "focus": ["loader"], "flows": ["upgrade"], "states": { "loader": "busy" } },
+          { "title": "Fix old tool shapes", "text": "Old tool calls with outdated arguments are reshaped as they are read, so replay does not break.",
+            "focus": ["new"], "states": { "new": "ok" } },
+          { "title": "Back to work", "text": "The conversation opens as if it were saved yesterday.",
+            "show": ["chat"], "focus": ["chat"], "flows": ["resume"], "states": { "new": "ok", "chat": "ok" } }
+        ]
+      },
+      {
+        "id": "crash", "title": "Crash mid-rewrite", "kind": "failure",
+        "steps": [
+          { "title": "Rewrite in place", "text": "After upgrading, the loader overwrites the old file directly with the new version.",
+            "show": ["old", "loader", "new", "crash"], "focus": ["loader"], "flows": ["load", "upgrade"], "states": { "loader": "busy", "old": "off" } },
+          { "title": "Power cut", "text": "The process dies halfway through writing.",
+            "focus": ["crash"], "flows": ["hit"], "states": { "crash": "bad", "old": "off" } },
+          { "title": "Neither copy whole", "text": "The old file is gone and the new one is half written. The session will not load.",
+            "focus": ["new"], "states": { "new": "bad", "old": "off" } }
+        ]
+      },
+      {
+        "id": "staged", "title": "Stage, check, swap", "kind": "compare",
+        "steps": [
+          { "title": "Write beside it", "text": "A safer path writes the upgraded copy beside the original, with a journal of what is in progress.",
+            "show": ["old", "loader", "journal", "new"], "focus": ["journal"], "flows": ["load", "stage"], "states": { "journal": "busy" } },
+          { "title": "Check it", "text": "The copy is verified before anything is replaced.",
+            "focus": ["journal"], "states": { "journal": "ok" } },
+          { "title": "Swap in one move", "text": "The new version replaces the old in a single step. A crash at any point leaves one whole copy.",
+            "show": ["chat"], "focus": ["new"], "flows": ["publish", "resume"], "states": { "new": "ok", "chat": "ok" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "Pi upgrades through each version on load, currently to version 3, and rewrites the file in place. Its durable layer upgrades stored data lazily on first access.", "highlight": ["loader"], "missing": [] },
+      "opencode": { "note": "OpenCode runs numbered database migrations every time the database opens, and reads old stored shapes leniently.", "highlight": ["loader"], "missing": [] },
+      "codex": { "note": "Codex stages the upgrade of old logs with a journal, verifies the result, then publishes it in one atomic step.", "highlight": ["journal"], "missing": [] }
+    }
+  },
+  "branch-scoped-extension-state": {
+    "simple": {
+      "oneLiner": "Plugin data is saved inside the conversation, so rewinding the chat also rewinds the plugin.",
+      "eli5": "If you keep your shopping list inside your diary, flipping back to Monday shows Monday's list. A list kept on the fridge would still show everything you added since.",
+      "plain": "Plugins keep their own data, like a todo list. If that data lives in a separate file or in memory, it stops matching the conversation the moment you rewind or branch: the list still shows items from an attempt you abandoned. The fix is to save the plugin's data inside the session log itself, attached to the tool result that changed it. On rewind, the plugin replays only the entries on the active path and rebuilds its state from them. It also survives crashes and exports for free.",
+      "terms": [
+        { "term": "Plugin state", "meaning": "Data a plugin remembers between turns, such as a todo list." },
+        { "term": "Rewind", "meaning": "Going back to an earlier point in the conversation to try something else." }
+      ]
+    },
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 3], "note": "You rewind to before a step you regret." },
+      { "id": "plug", "prop": "plugin", "label": "Todo plugin", "at": [0, 0], "note": "Keeps a todo list for the agent." },
+      { "id": "log", "prop": "log", "label": "Session log", "at": [2, 1], "note": "Holds the conversation and the plugin's saved changes." },
+      { "id": "path", "prop": "branch", "label": "Active path", "at": [4, 2], "note": "The branch you are on after rewinding." },
+      { "id": "outside", "prop": "file", "label": "Separate file", "at": [3, 4], "note": "Where a plugin might store its list outside the log." },
+      { "id": "list", "prop": "checklist", "label": "Todo list", "at": [6, 2], "note": "The list as the plugin currently shows it." }
+    ],
+    "flows": [
+      { "id": "save", "from": "plug", "to": "log", "label": "list change", "kind": "data" },
+      { "id": "rewind", "from": "you", "to": "path", "label": "go back", "kind": "control" },
+      { "id": "replay", "from": "path", "to": "list", "label": "rebuild", "kind": "data" },
+      { "id": "pathFrom", "from": "log", "to": "path", "label": "entries on path", "kind": "data" },
+      { "id": "writeOut", "from": "plug", "to": "outside", "label": "write file", "kind": "data" },
+      { "id": "stale", "from": "outside", "to": "list", "label": "everything ever", "kind": "data" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "List saved in the log", "text": "The todo plugin saves each change to its list inside the session log, next to the tool result that made it.",
+            "show": ["plug", "log"], "focus": ["log"], "flows": ["save"] },
+          { "title": "Add deploy", "text": "On this path the agent adds deploy to the list. That change is another log entry.",
+            "show": ["list"], "focus": ["list"], "flows": ["save"], "states": { "list": "busy" } },
+          { "title": "You rewind", "text": "You decide that path was wrong and go back to before deploy was added.",
+            "show": ["you", "path"], "focus": ["you"], "flows": ["rewind", "pathFrom"], "say": { "actor": "you", "text": "Go back before deploy" } },
+          { "title": "Rebuild from the path", "text": "The plugin replays only entries on the active path. Deploy is not there, so it is not on the list.",
+            "focus": ["list"], "flows": ["replay"], "states": { "list": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "State in a separate file", "kind": "failure",
+        "steps": [
+          { "title": "List kept outside", "text": "This plugin writes its list to its own file instead of the log.",
+            "show": ["plug", "outside", "list"], "focus": ["outside"], "flows": ["writeOut"] },
+          { "title": "You rewind", "text": "You rewind the conversation to before deploy was added.",
+            "show": ["you", "log", "path"], "focus": ["path"], "flows": ["rewind", "pathFrom"] },
+          { "title": "List remembers too much", "text": "The file was never rewound. The list still shows deploy from the abandoned path.",
+            "focus": ["list"], "flows": ["stale"], "states": { "list": "bad", "outside": "bad" }, "say": { "actor": "list", "text": "Deploy is still listed" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "Pi rebuilt its todo and stored document state this way. Its durable layer lets typed documents declare how they behave on rewind and fork.", "highlight": ["log", "path"], "missing": [] }
+    }
+  },
+  "durable-execution": {
+    "simple": {
+      "oneLiner": "Every step is saved before it is shown, so a crashed agent can pick up where it stopped.",
+      "eli5": "A careful cook writes each step in a notebook as soon as it is done. If they are called away, another cook can read the notebook and carry on from the right step.",
+      "plain": "Normally the agent loop lives in one running program. If the laptop sleeps, the program crashes, or a server restarts, the turn in progress is lost. Durable execution saves each step, a model request, a tool call, a summary, to storage before showing it. Your screen only shows saved progress, so a crash cannot take back what you saw. A new process can reopen the storage and continue. The hard part is tools: a command cut off mid-run may have partly happened, so running it again is not safe.",
+      "terms": [
+        { "term": "Durable", "meaning": "Saved to disk so it survives a crash or restart." },
+        { "term": "Worker", "meaning": "A running program that does the agent's work." }
+      ]
+    },
+    "actors": [
+      { "id": "w1", "prop": "server", "label": "Worker", "at": [0, 1], "note": "The program running your agent's turn." },
+      { "id": "crash", "prop": "alarm", "label": "Crash", "at": [0, 3], "note": "The laptop sleeps or the process dies." },
+      { "id": "store", "prop": "database", "label": "Storage", "at": [2, 2], "note": "Where each step is saved before it is shown." },
+      { "id": "screen", "prop": "screen", "label": "Your screen", "at": [4, 0], "note": "Shows only progress that is already saved." },
+      { "id": "w2", "prop": "server", "label": "New worker", "at": [4, 4], "note": "A fresh process that reopens the same storage." },
+      { "id": "model", "prop": "model", "label": "Model", "at": [6, 2], "note": "Asked again from the saved history." },
+      { "id": "tool", "prop": "terminal", "label": "Deploy script", "at": [6, 4], "note": "A command that was running when the crash hit." }
+    ],
+    "flows": [
+      { "id": "commit", "from": "w1", "to": "store", "label": "save step", "kind": "data" },
+      { "id": "show", "from": "store", "to": "screen", "label": "saved only", "kind": "result" },
+      { "id": "die", "from": "crash", "to": "w1", "label": "stop", "kind": "error" },
+      { "id": "reopen", "from": "store", "to": "w2", "label": "resume", "kind": "data" },
+      { "id": "ask", "from": "w2", "to": "model", "label": "ask again", "kind": "request" },
+      { "id": "rerun", "from": "w2", "to": "tool", "label": "run again?", "kind": "request" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Save, then show", "text": "Each step is written to storage first. Your screen only shows what has been saved.",
+            "show": ["w1", "store", "screen"], "focus": ["store"], "flows": ["commit", "show"], "states": { "w1": "busy" } },
+          { "title": "A crash", "text": "The laptop sleeps in the middle of a model request, and the worker dies.",
+            "show": ["crash"], "focus": ["crash", "w1"], "flows": ["die"], "states": { "w1": "bad", "crash": "bad" } },
+          { "title": "A new worker", "text": "A fresh process opens the same storage and finds the step that was in progress.",
+            "show": ["w2"], "focus": ["w2"], "flows": ["reopen"], "states": { "w1": "off", "w2": "busy" } },
+          { "title": "Carry on", "text": "It asks the model again from the saved history. Nothing you saw is taken back.",
+            "show": ["model"], "focus": ["model"], "flows": ["ask"], "states": { "w1": "off", "w2": "ok", "model": "ok" } }
+        ]
+      },
+      {
+        "id": "tool", "title": "The tool problem", "kind": "failure",
+        "steps": [
+          { "title": "Crash during a command", "text": "This time the crash hits while a deploy script is running.",
+            "show": ["w1", "crash", "store", "tool"], "focus": ["tool"], "flows": ["die"], "states": { "tool": "busy", "w1": "bad" } },
+          { "title": "Did it happen?", "text": "Storage says the script started, not whether it finished. Part of the deploy may already be done.",
+            "show": ["w2"], "focus": ["store"], "flows": ["reopen"], "states": { "w1": "off", "w2": "busy" } },
+          { "title": "Running again is risky", "text": "Running it again could deploy twice. So by default an interrupted tool is reported as interrupted, not replayed.",
+            "focus": ["tool"], "flows": ["rerun"], "states": { "tool": "bad", "w2": "busy" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "Pi offers this as an experimental layer over memory, SQLite, JSONL and hosted storage. It saves progress about every 100 ms and marks tools unsafe to replay by default.", "highlight": ["store", "screen"], "missing": [] },
+      "codex": { "note": "Codex recovers a whole turn: it saves, stops without a closing event, and another worker picks up the same turn and asks the model again rather than replaying tools.", "highlight": ["w2", "model"], "missing": [] }
+    }
+  },
+  "replicated-state": {
+    "simple": {
+      "oneLiner": "One writer sends a full picture to each new screen, then only the small changes.",
+      "eli5": "A scoreboard operator gives a latecomer the full score, then just shouts each new point. If someone falls too far behind, they get the full score again instead of a long list of points.",
+      "plain": "The same session may show on a terminal, a web page and a phone at once. Each needs the same live view without being sent the whole conversation on every word. One worker owns the state and numbers every change. A new screen first gets a snapshot, the full current state, then small numbered changes. Updates that arrive before the snapshot has gone out are held back, or the screen would apply a change to nothing. If a slow screen falls too far behind, it gets a fresh snapshot.",
+      "terms": [
+        { "term": "Snapshot", "meaning": "A full copy of the current state at one moment." },
+        { "term": "Delta", "meaning": "A small description of what changed since the last version." }
+      ]
+    },
+    "actors": [
+      { "id": "worker", "prop": "server", "label": "Session worker", "at": [0, 2], "note": "The only writer. It numbers every change." },
+      { "id": "term", "prop": "screen", "label": "Terminal", "at": [2, 0], "note": "Already watching the session." },
+      { "id": "queue", "prop": "queue", "label": "Phone's queue", "at": [3, 4], "level": 0, "note": "Changes waiting for a slow reader." },
+      { "id": "web", "prop": "screen", "label": "Web app", "at": [4, 1], "note": "Joins the session late." },
+      { "id": "phone", "prop": "screen", "label": "Phone", "at": [6, 4], "note": "On a slow connection, falling behind." }
+    ],
+    "flows": [
+      { "id": "toTerm", "from": "worker", "to": "term", "label": "change 42", "kind": "data" },
+      { "id": "snap", "from": "worker", "to": "web", "label": "snapshot 42", "kind": "result" },
+      { "id": "toWeb", "from": "worker", "to": "web", "label": "change 43", "kind": "data" },
+      { "id": "toQueue", "from": "worker", "to": "queue", "label": "changes", "kind": "data" },
+      { "id": "drain", "from": "queue", "to": "phone", "label": "slowly", "kind": "data" },
+      { "id": "reset", "from": "worker", "to": "phone", "label": "fresh snapshot", "kind": "result" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Numbered changes", "text": "The worker is the only writer. Each change gets the next number and goes to the terminal.",
+            "show": ["worker", "term"], "focus": ["worker"], "flows": ["toTerm"], "states": { "term": "ok" } },
+          { "title": "A late joiner", "text": "The web app opens the session. It first gets a snapshot of everything up to change 42.",
+            "show": ["web"], "focus": ["web"], "flows": ["snap"], "states": { "web": "busy" } },
+          { "title": "Then small changes", "text": "Change 43 is held until the snapshot has left, then sent. The web app stays in step.",
+            "focus": ["web"], "flows": ["toWeb", "toTerm"], "states": { "web": "ok", "term": "ok" } },
+          { "title": "A slow reader", "text": "The phone is on a weak connection. Changes pile up in its queue.",
+            "show": ["queue", "phone"], "focus": ["queue"], "flows": ["toQueue", "drain"], "levels": { "queue": 0.9 }, "states": { "phone": "busy" } },
+          { "title": "Start over cleanly", "text": "When the queue overflows, it is dropped and the phone gets one fresh snapshot instead.",
+            "focus": ["phone"], "flows": ["reset"], "levels": { "queue": 0 }, "states": { "phone": "ok" } }
+        ]
+      },
+      {
+        "id": "race", "title": "Change before snapshot", "kind": "failure",
+        "steps": [
+          { "title": "Web app joins", "text": "The web app asks for the session. Its snapshot is still being prepared.",
+            "show": ["worker", "web"], "focus": ["web"], "states": { "web": "busy" } },
+          { "title": "Change arrives first", "text": "Without a hold, change 43 reaches the web app before snapshot 42.",
+            "focus": ["web"], "flows": ["toWeb"], "states": { "web": "busy" } },
+          { "title": "Applied to nothing", "text": "The web app has no state to change yet. It shows a broken or missing view.",
+            "focus": ["web"], "flows": ["snap"], "states": { "web": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "pi": { "note": "Pi publishes saved state this way from its durable layer, holds updates until the snapshot reply has left the server, and resets a reader after 100 queued updates.", "highlight": ["worker", "queue"], "missing": [] }
+    }
+  },
+  "sqlite-session-index": {
+    "simple": {
+      "oneLiner": "A small database lists your sessions quickly, while the log files stay the real record.",
+      "eli5": "A library keeps a card catalogue so you can find a book fast. The books are the real thing; if the catalogue gets ruined, you can rebuild it by walking the shelves.",
+      "plain": "Each session is saved as its own log file. With thousands of them, opening every file to show a list of recent sessions is slow. So the harness keeps a SQLite database, a small file-based database, that mirrors each session's title, folder, date and flags such as pinned or archived. Screens query it for one page at a time. Background jobs also use it for state a log file cannot track safely. The log files stay the source of truth, so a broken index can be rebuilt from them.",
+      "terms": [
+        { "term": "SQLite", "meaning": "A small database stored in a single file on your computer." },
+        { "term": "Index", "meaning": "A quick-lookup list built from the real data, like a book's index." }
+      ]
+    },
+    "actors": [
+      { "id": "you", "prop": "user", "label": "You", "at": [0, 2], "note": "You want to resume yesterday's session." },
+      { "id": "picker", "prop": "screen", "label": "Resume picker", "at": [2, 2], "note": "A list of your recent sessions." },
+      { "id": "db", "prop": "database", "label": "Session index", "at": [4, 1], "note": "Mirrors each session's title, folder, date and flags." },
+      { "id": "broken", "prop": "alarm", "label": "Corrupt file", "at": [4, 4], "note": "The index file is damaged." },
+      { "id": "files", "prop": "log", "label": "Session files", "at": [6, 2], "note": "Thousands of log files: the real record." }
+    ],
+    "flows": [
+      { "id": "mirror", "from": "files", "to": "db", "label": "copy details", "kind": "data" },
+      { "id": "open", "from": "you", "to": "picker", "label": "resume", "kind": "request" },
+      { "id": "query", "from": "picker", "to": "db", "label": "newest 20", "kind": "request" },
+      { "id": "rows", "from": "db", "to": "picker", "label": "one page", "kind": "result" },
+      { "id": "scan", "from": "picker", "to": "files", "label": "open each file", "kind": "request" },
+      { "id": "rebuild", "from": "files", "to": "db", "label": "rebuild", "kind": "data" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Logs stay the truth", "text": "Each session is a log file. The index copies each one's title, folder, date and flags.",
+            "show": ["files", "db"], "focus": ["db"], "flows": ["mirror"] },
+          { "title": "You open the picker", "text": "You want to continue yesterday's work and open the resume list.",
+            "show": ["you", "picker"], "focus": ["you"], "flows": ["open"], "states": { "picker": "busy" } },
+          { "title": "One quick query", "text": "The picker asks the index for the newest 20 sessions. No log file is opened.",
+            "focus": ["db"], "flows": ["query", "rows"], "states": { "picker": "ok" } }
+        ]
+      },
+      {
+        "id": "scan", "title": "Opening every file", "kind": "failure",
+        "steps": [
+          { "title": "No index", "text": "Without an index, the picker must open each log file to read its first lines.",
+            "show": ["you", "picker", "files"], "focus": ["picker"], "flows": ["open", "scan"], "states": { "picker": "busy" } },
+          { "title": "Thousands of files", "text": "With thousands of sessions, that is thousands of file reads before anything appears.",
+            "focus": ["files"], "flows": ["scan"], "states": { "picker": "busy", "files": "busy" } },
+          { "title": "Too slow to use", "text": "The list takes ages, and pinned, archived or paged views need queries a pile of files cannot answer.",
+            "focus": ["picker"], "states": { "picker": "bad" } }
+        ]
+      },
+      {
+        "id": "corrupt", "title": "When the index breaks", "kind": "compare",
+        "steps": [
+          { "title": "Index damaged", "text": "A crash damages the index file.",
+            "show": ["db", "broken", "files"], "focus": ["broken"], "states": { "broken": "bad", "db": "bad" } },
+          { "title": "Conversations are safe", "text": "Nothing is lost: every conversation lives in its log file.",
+            "focus": ["files"], "states": { "db": "bad", "files": "ok" } },
+          { "title": "Back up and rebuild", "text": "The harness backs up the damaged file and rebuilds the index from the logs.",
+            "focus": ["db"], "flows": ["rebuild"], "states": { "db": "ok", "files": "ok" } }
+        ]
+      }
+    ],
+    "lens": {
+      "codex": { "note": "Codex mirrors thread details from its log files into SQLite, keeps a separate paged history database, and backs up and rebuilds the index if it is corrupt.", "highlight": ["db"], "missing": [] }
+    }
+  },
+  "workspace-snapshots": {
+    "simple": {
+      "oneLiner": "Take a hidden picture of your files at each step, so undo rewinds the files too.",
+      "eli5": "Before each move in a board game, you snap a photo of the board. If you take a move back, you set the pieces exactly like the photo, not only cross it off the score sheet.",
+      "plain": "Rewinding the conversation is only half an undo. If the agent's file edits stay on disk, the model reasons about code that does not match what it remembers. So before each step the harness snapshots your project's files into its own private git store, separate from your git history, so your branches and staging area stay untouched. Undoing a turn hides its messages and restores the files to the snapshot. Care is needed: files the agent created should be removed, but files that already existed must not be.",
+      "terms": [
+        { "term": "Git", "meaning": "A tool that records versions of files so you can go back to any of them." },
+        { "term": "Revert", "meaning": "Put files back the way they were at an earlier point." }
+      ]
+    },
+    "zones": [
+      { "id": "private", "label": "Harness only", "from": [3, 0], "to": [4, 1], "tone": "safe" }
+    ],
+    "actors": [
+      { "id": "agent", "prop": "agent", "label": "Agent", "at": [0, 2], "note": "Edits your files while working." },
+      { "id": "cam", "prop": "camera", "label": "Snapshot", "at": [2, 0], "note": "A picture of every file, taken before each step." },
+      { "id": "project", "prop": "folder", "label": "Your project", "at": [2, 3], "note": "The real files on your disk." },
+      { "id": "store", "prop": "database", "label": "Private git store", "at": [4, 0], "note": "The harness's own hidden git folder for snapshots." },
+      { "id": "yourgit", "prop": "branch", "label": "Your git", "at": [4, 4], "note": "Your own history and staging area, left alone." },
+      { "id": "you", "prop": "user", "label": "You", "at": [6, 2], "note": "You want to undo the last turn." }
+    ],
+    "flows": [
+      { "id": "snap", "from": "project", "to": "cam", "label": "before step", "kind": "data" },
+      { "id": "keep", "from": "cam", "to": "store", "label": "saved tree", "kind": "data" },
+      { "id": "edit", "from": "agent", "to": "project", "label": "edits", "kind": "data" },
+      { "id": "undo", "from": "you", "to": "store", "label": "undo turn", "kind": "control" },
+      { "id": "restore", "from": "store", "to": "project", "label": "restore files", "kind": "data" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Picture before each step", "text": "Before the model's next step, the harness takes a snapshot of your project's files.",
+            "show": ["agent", "project", "cam"], "focus": ["cam"], "flows": ["snap"] },
+          { "title": "Kept privately", "text": "The snapshot goes into the harness's own hidden git store. Your git history and staging stay untouched.",
+            "show": ["store", "yourgit"], "focus": ["store"], "flows": ["keep"], "states": { "store": "ok" } },
+          { "title": "The agent edits", "text": "The agent changes three files. They were not what you wanted.",
+            "focus": ["project"], "flows": ["edit"], "states": { "project": "busy", "agent": "busy" } },
+          { "title": "You undo", "text": "You undo the last turn.",
+            "show": ["you"], "focus": ["you"], "flows": ["undo"], "states": { "project": "busy" }, "say": { "actor": "you", "text": "Undo that turn" } },
+          { "title": "Files and words rewound", "text": "The files go back to the snapshot and the turn's messages are hidden. You can redo until you send the next prompt.",
+            "focus": ["project"], "flows": ["restore"], "states": { "project": "ok" } }
+        ]
+      },
+      {
+        "id": "broken", "title": "Rewind words only", "kind": "failure",
+        "steps": [
+          { "title": "The agent edits", "text": "Without snapshots, the agent changes three files.",
+            "show": ["agent", "project", "you"], "focus": ["project"], "flows": ["edit"], "states": { "project": "busy" } },
+          { "title": "You rewind the chat", "text": "You rewind the conversation to before those edits.",
+            "focus": ["you"], "say": { "actor": "you", "text": "Go back one turn" } },
+          { "title": "Files still changed", "text": "The edits are still on disk. The model thinks the files are untouched and reasons from the wrong code.",
+            "focus": ["project", "agent"], "states": { "project": "bad", "agent": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "opencode": { "note": "OpenCode keeps a shadow git folder per worktree, skips untracked files over 2 MiB, prunes old snapshots hourly, and only logs a failed capture instead of stopping.", "highlight": ["store", "cam"], "missing": [] }
+    }
+  },
+  "event-sourced-session-store": {
+    "simple": {
+      "oneLiner": "Every change is saved as a numbered event, and all views are built from those events.",
+      "eli5": "A shop writes every sale on a numbered receipt. The till total, the stock count and the daily report are all worked out from the same receipts, so they always agree.",
+      "plain": "A session is read by many things: your screen, an API, sync to other devices, and the model's context. If each wrote its own copy, they would drift. Instead every change becomes a typed event with a sequence number for that session. In the same database transaction, the harness updates the tables everyone reads. A crash never leaves an event without its table update, or the reverse. Order comes from the sequence number, not the clock, because clock times can collide or go backwards. Streaming word fragments are not stored, only finished values.",
+      "terms": [
+        { "term": "Event", "meaning": "A saved record that one thing happened, like reply finished." },
+        { "term": "Transaction", "meaning": "A group of database writes that all succeed together or none happen." },
+        { "term": "Sequence number", "meaning": "A counter that gives each event its place in order: 56, 57, 58." }
+      ]
+    },
+    "actors": [
+      { "id": "model", "prop": "model", "label": "Model", "at": [0, 2], "note": "Finishes writing a reply." },
+      { "id": "evt", "prop": "message", "label": "Event 57", "at": [2, 2], "note": "One typed event: text finished, number 57." },
+      { "id": "log", "prop": "log", "label": "Event table", "at": [4, 0], "note": "Every event, in sequence order." },
+      { "id": "tables", "prop": "database", "label": "Message tables", "at": [4, 4], "note": "The tables everyone reads, updated in the same step." },
+      { "id": "ctx", "prop": "context", "label": "Model context", "at": [6, 1], "level": 0, "note": "Built from the tables." },
+      { "id": "screen", "prop": "screen", "label": "Your screen", "at": [6, 3], "note": "Also built from the tables." }
+    ],
+    "flows": [
+      { "id": "done", "from": "model", "to": "evt", "label": "text finished", "kind": "data" },
+      { "id": "append", "from": "evt", "to": "log", "label": "stored", "kind": "data" },
+      { "id": "project", "from": "evt", "to": "tables", "label": "same transaction", "kind": "data" },
+      { "id": "toCtx", "from": "tables", "to": "ctx", "label": "read", "kind": "result" },
+      { "id": "toUi", "from": "tables", "to": "screen", "label": "read", "kind": "result" }
+    ],
+    "scenarios": [
+      {
+        "id": "normal", "title": "How it works", "kind": "normal",
+        "steps": [
+          { "title": "Something changes", "text": "The model finishes a reply. The harness turns that into one typed event.",
+            "show": ["model", "evt"], "focus": ["evt"], "flows": ["done"] },
+          { "title": "Give it a number", "text": "The event gets the next number for this session: 57. Order comes from this number, not the clock.",
+            "focus": ["evt"], "states": { "evt": "ok" }, "say": { "actor": "evt", "text": "I am number 57" } },
+          { "title": "One transaction", "text": "The event row and the updated message tables are written together. A crash cannot leave one without the other.",
+            "show": ["log", "tables"], "focus": ["log", "tables"], "flows": ["append", "project"], "states": { "log": "ok", "tables": "ok" } },
+          { "title": "Everyone reads the same", "text": "The model's context and your screen are both built from the same tables, so they cannot disagree.",
+            "show": ["ctx", "screen"], "focus": ["ctx", "screen"], "flows": ["toCtx", "toUi"], "levels": { "ctx": 0.5 }, "states": { "ctx": "ok", "screen": "ok" } }
+        ]
+      },
+      {
+        "id": "clock", "title": "Ordered by clock time", "kind": "failure",
+        "steps": [
+          { "title": "Same millisecond", "text": "Imagine entries are ordered by clock time. Two land in the same millisecond, or the clock jumps backwards.",
+            "show": ["model", "evt", "log", "tables", "ctx"], "focus": ["log"], "flows": ["done", "append", "project"], "states": { "log": "busy" } },
+          { "title": "Wrong order", "text": "Sorted by time, the newer entry can come out before the older one.",
+            "focus": ["tables"], "states": { "tables": "bad" } },
+          { "title": "Wrong latest turn", "text": "The model's context picks the wrong entry as the latest turn and answers the wrong thing.",
+            "focus": ["ctx"], "flows": ["toCtx"], "levels": { "ctx": 0.5 }, "states": { "ctx": "bad", "tables": "bad" } }
+        ]
+      }
+    ],
+    "lens": {
+      "opencode": { "note": "OpenCode publishes one event per change. Its newer runtime assigns the sequence number, updates the read tables and writes both in one transaction, storing only full values, not streaming fragments.", "highlight": ["evt", "tables"], "missing": [] }
+    }
+  }
+}

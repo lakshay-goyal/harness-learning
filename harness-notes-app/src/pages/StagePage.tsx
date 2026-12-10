@@ -28,6 +28,9 @@ import { KIND_HINT, KIND_LABEL } from "../components/diagram/kinds";
 import { AdoptionBars, ConceptCard, FailureCard, SectionHead, TierBadge, TradeoffCard } from "../components/ui";
 import { StageLab } from "../components/labs";
 import { Reveal } from "../lib/hooks";
+import { stageScene } from "../lib/content";
+import { ScenePlayer } from "../components/scene/Scene";
+import { AdoptionMatrix, FailureBars } from "../components/charts";
 
 type TierFilter = "all" | "must-have" | "variant";
 
@@ -72,6 +75,12 @@ export default function StagePage() {
   }
 
   const diagramInput = stageDiagramInput(stage);
+  const sScene = stageScene(stage.slug);
+  const failRows = stageCs
+    .map((c) => ({ label: c.name.replace(/-/g, " "), href: `/concept/${c.slug}`, value: c.failures.length }))
+    .filter((r) => r.value > 0)
+    .sort((a, b) => b.value - a.value)
+    .slice(0, 12);
   const tradeCount = trades.length;
 
   const idx = stages.findIndex((s) => s.slug === stage.slug);
@@ -117,6 +126,13 @@ export default function StagePage() {
         </div>
       </header>
 
+      {sScene ? (
+        <section className="stage-scene-v2">
+          <SectionHead kicker="Watch it happen" title={`${stage.title}, as a story`} />
+          <p className="section-lead">Press play, or step through. Click any object to see what it does, and switch to a harness to see how it does this stage.</p>
+          <ScenePlayer scene={sScene} accent={stageColor(stage.slug)} eyebrow={`Stage ${String(stage.index).padStart(2, "0")} · ${stage.title}`} />
+        </section>
+      ) : (
       <section className="stage-scene-section">
         <div className="stage-scene-card">
           <div className="scene-caption-head">
@@ -141,6 +157,22 @@ export default function StagePage() {
             ))}
           </div>
         </div>
+      </section>
+      )}
+
+      <section className="stage-charts">
+        <div>
+          <SectionHead kicker="Who builds what" title="Every idea, every harness" />
+          <p className="section-lead">A filled square means the harness has its own code for that idea. A dashed square means none was found.</p>
+          <AdoptionMatrix concepts={stageCs} />
+        </div>
+        {failRows.length > 0 && (
+          <div>
+            <SectionHead kicker="Where bugs cluster" title="Real failures per idea" />
+            <p className="section-lead">Longer bar, more documented bugs. These are the ideas that are easiest to get wrong.</p>
+            <FailureBars rows={failRows} color={stageColor(stage.slug)} />
+          </div>
+        )}
       </section>
 
       <section className="stage-concepts" id="concepts">

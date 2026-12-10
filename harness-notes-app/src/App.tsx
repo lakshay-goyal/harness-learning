@@ -13,6 +13,8 @@ import { Tradeoffs, TradeoffDetail } from "./pages/Tradeoffs";
 import Absences from "./pages/Absences";
 import Graph from "./pages/Graph";
 import About from "./pages/About";
+import { Compare, Glossary, InsightsIndex, LearnIndex, TopicPage } from "./pages/LearnPages";
+import Legend from "./pages/Legend";
 
 function NotFound() {
   return (
@@ -45,6 +47,13 @@ export default function App() {
         <Route path="/absences" element={<Absences />} />
         <Route path="/graph" element={<Graph />} />
         <Route path="/about" element={<About />} />
+        <Route path="/legend" element={<Legend />} />
+        <Route path="/learn" element={<LearnIndex />} />
+        <Route path="/learn/:slug" element={<TopicPage kind="learn" />} />
+        <Route path="/insights" element={<InsightsIndex />} />
+        <Route path="/insights/:slug" element={<TopicPage kind="insights" />} />
+        <Route path="/glossary" element={<Glossary />} />
+        <Route path="/compare" element={<Compare />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
     </AppShell>

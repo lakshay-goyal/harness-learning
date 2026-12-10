@@ -150,6 +150,37 @@ function boldSection(body, label) {
     .trim();
 }
 
+function softStrip(text) {
+  return text.replace(WIKILINK, (_a, t, l) => l || t).replace(/\*\*|`/g, "").replace(/\s+/g, " ").trim();
+}
+
+function mechSteps(mech) {
+  if (!mech) return [];
+  const out = [];
+  for (const line of mech.split(/\r?\n/)) {
+    const m = line.match(/^\s*(?:\d+\.|[-*])\s+(.*)$/);
+    if (!m) continue;
+    let t = m[1];
+    const bold = t.match(/^\*\*([^*]+)\*\*\s*(.*)$/);
+    let title = "";
+    if (bold) {
+      title = softStrip(bold[1]).replace(/[:.]$/, "");
+      t = bold[2];
+    }
+    const text = clip(
+      softStrip(t.replace(/`[^`]*(?:\/|\.(?:ts|rs|tsx|js|md|py):?\d*)[^`]*`/g, "").replace(/`:?\d+(?:-\d+)?`/g, ""))
+        .replace(/\(\s*(?:[,;:]\s*)*(?:and|or|,|;|\s)*\)/g, "")
+        .replace(/^[:—–-]\s*/, "")
+        .replace(/\s+([,.;:])/g, "$1")
+        .replace(/\s{2,}/g, " "),
+      300
+    );
+    if (text.length > 8) out.push({ title, text });
+    if (out.length >= 8) break;
+  }
+  return out;
+}
+
 // ---------- stage metadata ----------
 const STAGE_ORDER = [
   "loop",
@@ -356,6 +387,7 @@ for (const file of walk(path.join(VAULT, "Implementations"))) {
     commit: String(note.data.commit || ""),
     files: note.data.files || [],
     excerpt: clip(firstMeaningfulBullet(mech) || firstParagraph(note.body), 480),
+    steps: mechSteps(mech),
     body: note.body
   });
 }
@@ -395,7 +427,7 @@ for (const c of concepts) c.tradeoffs = [...new Set(c.tradeoffs)].filter((s) => 
 for (const c of concepts) {
   c.implementations = implementations
     .filter((i) => i.concept === c.slug)
-    .map((i) => ({ harness: i.harness, excerpt: i.excerpt, commit: i.commit, files: i.files, slug: i.slug }));
+    .map((i) => ({ harness: i.harness, excerpt: i.excerpt, steps: i.steps, commit: i.commit, files: i.files, slug: i.slug }));
 }
 
 // stage stats
@@ -480,6 +512,72 @@ for (const c of concepts) {
       };
 }
 
+// ---------- constants ----------
+const constantsByConcept = {};
+const constFile = path.join(VAULT, "Constants.md");
+if (fs.existsSync(constFile)) {
+  let stage = "";
+  for (const line of read(constFile).split(/\r?\n/)) {
+    const h = line.match(/^##\s+\d+-(.+)$/);
+    if (h) stage = h[1].trim();
+    if (!line.startsWith("|") || /^\|\s*-/.test(line) || /constant \(neutral\)/.test(line)) continue;
+    const cells = line.split(/(?<!\\)\|/).slice(1, -1).map((c) => c.trim());
+    if (cells.length < 7) continue;
+    const links = wikilinks(cells[0]).map((l) => slugify(l.target));
+    const name = cells[0].replace(WIKILINK, "").replace(/\*\*|`/g, "").replace(/[·\s]+$/, "").replace(/\s+/g, " ").trim();
+    const soft = (c) => (c || "").replace(WIKILINK, (_a, t, l) => l || t).replace(/\*\*|`/g, "").replace(/\s+/g, " ").trim();
+    const val = (c) => clip(soft(c), 160);
+    const row = { name, stage, pi: val(cells[1]), opencode: val(cells[3]), codex: val(cells[5]), tradeoff: clip(soft(cells[7]), 220) };
+    for (const l of links) (constantsByConcept[l] ||= []).push(row);
+  }
+}
+for (const c of concepts) c.constants = (constantsByConcept[c.slug] || []).slice(0, 8);
+
+// ---------- digests ----------
+const digests = [];
+for (const file of walk(path.join(VAULT, "Digests"))) {
+  const note = parseNote(file);
+  digests.push({
+    slug: slugify(path.basename(file)),
+    harness: String(note.data.harness || ""),
+    date: String(note.data.date || ""),
+    body: note.body
+  });
+}
+digests.sort((a, b) => a.date.localeCompare(b.date));
+
+// ---------- authored content (scenes, learn, profiles) ----------
+// Parsed tolerantly so a half-written file never breaks the app.
+const contentOut = path.join(APP, "src/data/content.json");
+const content = { scenes: {}, learn: {}, profiles: null, skipped: [] };
+const tryJson = (f) => {
+  try {
+    return JSON.parse(read(f));
+  } catch (e) {
+    content.skipped.push(path.relative(APP, f));
+    console.warn("content skipped (invalid JSON):", path.relative(APP, f));
+    return null;
+  }
+};
+const sceneDir = path.join(APP, "src/data/scenes");
+if (fs.existsSync(sceneDir)) {
+  for (const f of fs.readdirSync(sceneDir).filter((x) => x.endsWith(".json"))) {
+    const data = tryJson(path.join(sceneDir, f));
+    if (data) for (const [k, v] of Object.entries(data)) if (v && Array.isArray(v.actors) && v.actors.length) content.scenes[k] = v;
+  }
+}
+const learnDir = path.join(APP, "src/data/learn");
+if (fs.existsSync(learnDir)) {
+  for (const f of fs.readdirSync(learnDir).filter((x) => x.endsWith(".json"))) {
+    const data = tryJson(path.join(learnDir, f));
+    if (data) content.learn[f.replace(/\.json$/, "")] = data;
+  }
+}
+const profFile = path.join(APP, "src/data/harness-profiles.json");
+if (fs.existsSync(profFile)) content.profiles = tryJson(profFile);
+fs.writeFileSync(contentOut, JSON.stringify(content));
+console.log(`content.json written: ${Object.keys(content.scenes).length} scenes, learn [${Object.keys(content.learn).join(", ")}], profiles ${content.profiles ? "yes" : "no"}`);
+
 const payload = {
   meta: {
     generatedAt: new Date().toISOString(),
@@ -498,7 +596,8 @@ const payload = {
   concepts,
   failures,
   tradeoffs,
-  absences
+  absences,
+  digests
 };
 
 fs.mkdirSync(path.dirname(OUT), { recursive: true });

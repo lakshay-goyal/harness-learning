@@ -1,0 +1,442 @@
+{
+  "pi": {
+    "org": "earendil-works on GitHub (early design commits by Mario Zechner)",
+    "repo": "https://github.com/earendil-works/pi",
+    "tagline": "A tiny, trusting core that you grow yourself with extensions.",
+    "intro": "pi is a minimal coding agent written in TypeScript. Its README says it is a harness \"you can make your own\" and that it skips features like sub-agents and plan mode on purpose. Out of the box the model gets four tools (read, bash, edit, write) and a short system prompt. There are no permission pop-ups and no sandbox: pi runs with your own user rights and calls that kind of protection \"security theater\". What it does care about is the session log. Every request is rebuilt from an append-only file, and almost every missing feature can be added back as an extension.",
+    "stats": [
+      { "label": "Language", "value": "TypeScript", "note": "Erasable syntax only, so Node can run the sources directly" },
+      { "label": "Runtime", "value": "Node 22.19+", "note": "Also shipped as Bun standalone binaries" },
+      { "label": "Packages", "value": "14", "note": "One monorepo, all versioned in lockstep" },
+      { "label": "Commits", "value": "6,804", "note": "Aug 2025 to Oct 2026" },
+      { "label": "Default tools", "value": "4", "note": "read, bash, edit, write" },
+      { "label": "System prompt", "value": "~680 tokens", "note": "About 175 tokens in the first version" },
+      { "label": "Built-in providers", "value": "42", "note": "Spoken through 10 chat API formats" },
+      { "label": "Extension events", "value": "41", "note": "Hooks a plugin can listen to" }
+    ],
+    "stack": [
+      { "layer": "Language", "tech": "TypeScript", "role": "The whole harness is TypeScript limited to syntax Node can strip, so dev scripts run the source files without a build step.", "evidence": "AGENTS.md:24; tsconfig.base.json:7 erasableSyntaxOnly" },
+      { "layer": "Runtime", "tech": "Node.js 22.19+", "role": "The normal way to run pi; the core loop, the TUI and the session all live in one Node process.", "evidence": "README.md (Node >= 22.19)" },
+      { "layer": "Packaging", "tech": "Bun standalone binaries + npm", "role": "Each release is built into self-contained Bun 1.3.14 executables and also published to npm with signed provenance.", "evidence": "build-binaries.yml:27-45,312-389; c4a65ad8b" },
+      { "layer": "Packaging", "tech": "Nix flake", "role": "Lets Linux and macOS users install a pinned stable build with one nix command; a nightly job catches packaging drift.", "evidence": "nix.yml:11-38,135-142; c71a496ff" },
+      { "layer": "UI", "tech": "pi-tui", "role": "pi's own terminal UI library: it re-renders the screen each frame and only repaints the lines that changed.", "evidence": "packages/tui/src/tui.ts:507" },
+      { "layer": "Providers", "tech": "pi-ai", "role": "pi's own model library: one event stream on top of about 20 adapters, so you can switch between 42 providers.", "evidence": "packages/ai/src/types.ts:17-27; packages/ai/src/providers/all.ts:136-181" },
+      { "layer": "Storage", "tech": "JSONL files", "role": "Each session is one append-only text file where every entry points to its parent, so a conversation can branch like a tree.", "evidence": "packages/coding-agent/src/core/session-manager.ts (JSONL v3)" },
+      { "layer": "Other", "tech": "jiti", "role": "Loads extension files written in TypeScript at runtime, so a plugin is plain code you drop in a folder.", "evidence": "packages/coding-agent/src/core/extensions/*" },
+      { "layer": "Sandbox", "tech": "QuickJS (WebAssembly)", "role": "Runs model-written code for code mode in a tiny JavaScript engine whose only power is calling tools.", "evidence": "packages/codemode" },
+      { "layer": "Other", "tech": "Rust daemon (pi-env)", "role": "A small program deployed over SSH so tools can run on a remote machine instead of yours.", "evidence": "packages/env" },
+      { "layer": "Protocol", "tech": "CBOR framing", "role": "A compact binary message format for the experimental split between a pi client and a pi server.", "evidence": "packages/protocol, packages/client, packages/server" },
+      { "layer": "Testing", "tech": "Vitest + Biome + tsc", "role": "Tests use a fake model provider so they never touch real API keys; Biome lints and tsc type-checks on every commit.", "evidence": "AGENTS.md:32-39; package.json:20; .husky/pre-commit:6-43" }
+    ],
+    "ideology": [
+      { "title": "Minimal core, extend everything", "body": "The core stays small on purpose. Sub-agents, plan mode and permission gates are left out and can come back as extensions or packages you install.", "concepts": ["replaceable-builtin-extension", "extension-event-hooks", "runtime-plugin-loading"] },
+      { "title": "Tiny prompt, tiny toolset", "body": "The model gets four tools and a system prompt of a few hundred tokens. Fewer words in the prompt means less to pay for and less to confuse the model.", "concepts": ["minimal-default-toolset", "minimal-system-prompt"] },
+      { "title": "Full trust, no fake safety", "body": "There are no approval pop-ups and no sandbox. The team argues that prompts people click through are theater, and treats your user account as the only safety boundary.", "concepts": ["tool-call-gate", "tool-only-isolation", "project-trust-gate"] },
+      { "title": "The log is the truth", "body": "Every request is rebuilt from the session log file, not from memory. Even the system prompt and the tool list are stored in that log as changes.", "concepts": ["session-tree", "context-projection", "transcript-carried-system-prompt", "durable-execution"] }
+    ],
+    "organs": [
+      { "organ": "Loop", "plain": "Three loops sit inside each other: one runs turns while the model calls tools, one picks up messages you queued, and an outer driver handles retries and compaction. There is no cap on the number of turns.", "concepts": ["turn-loop", "run-settlement", "follow-up-queue"] },
+      { "organ": "Message builder", "plain": "pi keeps its own message types and converts them to the provider's format at the last moment. On the way it repairs broken history and translates messages when you switch providers mid-chat.", "concepts": ["message-conversion-layer", "transcript-replay-repair", "cross-provider-handoff"] },
+      { "organ": "Tools", "plain": "Four default tools run in parallel, with a queue per file so two edits to the same file never collide. Long outputs are cut at 2000 lines or 50 KB and the rest goes to a file.", "concepts": ["minimal-default-toolset", "parallel-tool-execution", "per-file-mutation-queue", "tool-output-truncation"] },
+      { "organ": "Provider", "plain": "The pi-ai library turns every vendor's API into one stream of events. It maps a simple thinking level to each vendor's format and spots context overflow with a list of error patterns.", "concepts": ["unified-provider-api", "thinking-level-abstraction", "context-overflow-detection"] },
+      { "organ": "Session store", "plain": "Each session is a JSONL file where each entry has an id and a parent id, so it forms a tree. You can jump back, fork or clone a branch, and hidden failed attempts stay on disk.", "concepts": ["session-tree", "session-fork", "context-edit-overlay"] }
+    ],
+    "architecture": {
+      "simple": {
+        "oneLiner": "One program on your laptop rebuilds the chat from a log file, then asks any model.",
+        "eli5": "Picture a writer who keeps a diary. Before every reply they reread the diary, ask an expert by phone, and write down the answer. Nothing important lives only in their head.",
+        "plain": "pi is a single program running on your computer. When you type a task, it does not trust what it remembers. It rereads the session log, a plain text file where every message is one line, and rebuilds what the model should see. Extensions, small plugins written in TypeScript, can watch and change each step. The pi-ai library translates the request into the format of whichever AI provider you picked. When the model asks for a tool, pi runs it straight on your machine with your own rights, no pop-up and no sandbox. Every result is appended to the log, and the loop repeats until the model stops asking for tools.",
+        "terms": [
+          { "term": "JSONL", "meaning": "A text file with one JSON record per line. New lines are added at the end, old ones are never rewritten." },
+          { "term": "Extension", "meaning": "A small plugin you add to pi. It can add tools or change what happens at each step." },
+          { "term": "Provider", "meaning": "A company or server that runs AI models and answers requests, such as OpenAI or Anthropic." }
+        ]
+      },
+      "zones": [
+        { "id": "local", "label": "Your computer", "from": [0, 0], "to": [4, 4], "tone": "local" },
+        { "id": "cloud", "label": "AI provider", "from": [6, 1], "to": [6, 3], "tone": "cloud" }
+      ],
+      "actors": [
+        { "id": "you", "prop": "user", "label": "You", "at": [0, 2], "note": "You type tasks into pi's terminal screen." },
+        { "id": "session", "prop": "harness", "label": "pi session", "at": [2, 2], "note": "The coding-agent program: the loop, the terminal UI and the session all run in this one process." },
+        { "id": "log", "prop": "log", "label": "Session log", "at": [2, 4], "note": "An append-only JSONL file. pi rebuilds the model's view from it before every request." },
+        { "id": "ext", "prop": "plugin", "label": "Extensions", "at": [2, 0], "note": "TypeScript plugins that listen to 41 kinds of events and can add tools or change requests." },
+        { "id": "ai", "prop": "router", "label": "pi-ai", "at": [4, 2], "note": "pi's model library. It turns one request into whichever provider format you chose." },
+        { "id": "tools", "prop": "tool", "label": "4 tools", "at": [4, 4], "note": "read, bash, edit and write. They run on your machine with your own user rights." },
+        { "id": "cloud", "prop": "provider", "label": "Model provider", "at": [6, 2], "note": "Any of 42 built-in providers, or your own local model." }
+      ],
+      "flows": [
+        { "id": "ask", "from": "you", "to": "session", "label": "your task", "kind": "request" },
+        { "id": "rebuild", "from": "log", "to": "session", "label": "rebuild context", "kind": "data" },
+        { "id": "hooks", "from": "session", "to": "ext", "label": "events", "kind": "control" },
+        { "id": "call", "from": "session", "to": "ai", "label": "request", "kind": "request" },
+        { "id": "api", "from": "ai", "to": "cloud", "label": "API call", "kind": "request" },
+        { "id": "reply", "from": "cloud", "to": "ai", "label": "streamed reply", "kind": "result" },
+        { "id": "events", "from": "ai", "to": "session", "label": "events", "kind": "result" },
+        { "id": "run", "from": "session", "to": "tools", "label": "tool call", "kind": "request" },
+        { "id": "output", "from": "tools", "to": "session", "label": "tool output", "kind": "result" },
+        { "id": "append", "from": "session", "to": "log", "label": "append entry", "kind": "data" }
+      ],
+      "scenarios": [
+        {
+          "id": "normal", "title": "How it works", "kind": "normal",
+          "steps": [
+            { "title": "You type a task", "text": "You ask pi to fix a failing test. Everything runs inside one program on your computer.", "show": ["you", "session"], "focus": ["you"], "flows": ["ask"], "states": { "session": "busy" }, "say": { "actor": "you", "text": "Fix the failing test" } },
+            { "title": "Reread the log", "text": "pi does not trust its memory. It rereads the session log file and rebuilds exactly what the model should see.", "show": ["log"], "focus": ["log", "session"], "flows": ["rebuild"], "states": { "session": "busy" } },
+            { "title": "Extensions get a say", "text": "Extensions hear an event for each step. They can add tools, change the request, or block something. Features pi leaves out ship this way.", "show": ["ext"], "focus": ["ext"], "flows": ["hooks"], "states": { "ext": "busy" } },
+            { "title": "Translate and send", "text": "The pi-ai library turns the request into your provider's own format, one of about ten API styles, and streams the answer back as events.", "show": ["ai", "cloud"], "focus": ["ai", "cloud"], "flows": ["call", "api", "reply", "events"], "states": { "cloud": "busy" } },
+            { "title": "Tools run directly", "text": "The model asks to run the tests. pi runs bash right away with your rights: no pop-up, no sandbox.", "show": ["tools"], "focus": ["tools"], "flows": ["run", "output"], "states": { "tools": "busy" }, "say": { "actor": "session", "text": "Running the tests now" } },
+            { "title": "Write it down", "text": "Each message and tool result is appended to the log. The loop repeats until the model stops asking for tools.", "focus": ["log"], "flows": ["append"], "states": { "log": "ok", "session": "ok" } }
+          ]
+        },
+        {
+          "id": "truncated", "title": "When it breaks", "kind": "failure",
+          "steps": [
+            { "title": "Reply gets cut off", "text": "The model hits its output length limit halfway through writing the arguments of an edit tool call.", "focus": ["cloud", "ai"], "flows": ["reply"], "states": { "cloud": "busy" }, "say": { "actor": "cloud", "text": "...cut off mid-sentence" } },
+            { "title": "Repair hides damage", "text": "A forgiving JSON repair step closed the broken arguments, so the half-written call looked valid.", "focus": ["ai"], "flows": ["events"], "states": { "ai": "busy" } },
+            { "title": "A broken edit runs", "text": "Old pi executed that half-written edit on your files. Today pi refuses to run tool calls from a cut-off reply.", "focus": ["tools"], "flows": ["run"], "states": { "tools": "bad" }, "say": { "actor": "tools", "text": "Edit with missing text" } }
+          ]
+        }
+      ]
+    },
+    "timeline": [
+      { "date": "2025-08", "title": "First commit", "text": "The pi monorepo history starts on 9 August 2025." },
+      { "date": "2025-11", "title": "MCP rejected", "text": "The README argued that a 225-token README beats a 13,000-token MCP server description." },
+      { "date": "2025-12", "title": "No sub-agents, no theater", "text": "A Philosophy section lists no sub-agents and calls permission prompts security theater; standalone binaries start shipping." },
+      { "date": "2026-01", "title": "Rules for parallel agents", "text": "AGENTS.md gains strict git rules because several pi sessions edit the same folder at once." },
+      { "date": "2026-04", "title": "Contribution gate made permanent", "text": "Issues and pull requests from new contributors are auto-closed unless a maintainer approves them, to stop agent-made spam." },
+      { "date": "2026-07", "title": "pi triages its own issues", "text": "A CI job runs pi on labelled GitHub issues and publishes the session so anyone can replay it." },
+      { "date": "2026-09", "title": "Prompt moves into the log", "text": "System prompt sections and tool lists are stored in the transcript as changes, and MCP returns as a built-in extension." },
+      { "date": "2026-10", "title": "Durable harness v1.0", "text": "A second, crash-resumable harness written spec-first by agents replaces the old experimental one (105k lines removed)." }
+    ],
+    "stageApproach": {
+      "loop": "Three nested loops: turns while tools are called, queued follow-ups, then a driver for retries and compaction. No turn cap anywhere; your steering message waits until the current tool batch finishes.",
+      "model-interface": "Its own library, pi-ai, speaks about ten wire formats for 42 providers and maps one thinking level to each. Most bug fixes land here, especially around replaying reasoning between providers.",
+      "tools": "Four default tools (read, bash, edit, write), run in parallel with a per-file queue. MCP tools stay hidden behind code mode and a tool search so the prompt stays small.",
+      "prompting": "A short system prompt built from sections, per-tool guidelines, your AGENTS.md files and a skills list. The date is left out on purpose so the cached prompt never changes.",
+      "context": "Auto-compaction keeps a reserve of 16,384 tokens and the newest 20,000 tokens, and writes a structured summary it updates each time. On overflow pi compacts and retries once.",
+      "caching": "Tool and prompt changes are appended as messages instead of rewriting the start of the prompt. An optional cache warmer pings the cache only when the expected saving is at least 5 cents.",
+      "safety": "None in the core: no approval prompts, no sandbox, no folder confinement. Your user account is the trust boundary, and gates or sandboxes are opt-in extensions.",
+      "state": "One JSONL file per session shaped as a tree, with fork, clone and jump-back. Failed attempts are hidden with overlay entries instead of being deleted.",
+      "subagents": "Not in the core coding agent. The separate durable harness package brings them back as task-owned child conversations.",
+      "platform": "Extensions hook 41 events and load as TypeScript at runtime; packages install from npm or git. Besides the TUI there are print, JSON, RPC and SDK modes."
+    },
+    "distinctive": [
+      { "title": "Prompt and tools live in the log", "body": "When a tool is added, pi appends a change message to the transcript instead of rewriting the system prompt. The start of the prompt stays identical, so the provider's cache keeps working.", "concepts": ["transcript-carried-system-prompt", "cache-stable-prompt-prefix"] },
+      { "title": "Hide mistakes, never delete them", "body": "Failed retries stay on disk but get covered by a later edit entry, so the model never sees them again while your history stays honest.", "concepts": ["context-edit-overlay", "context-projection"] },
+      { "title": "Cache warmer with a money test", "body": "pi can keep the provider's prompt cache alive while you think, but only when the expected saving is at least 5 cents.", "concepts": ["cache-warming"] },
+      { "title": "Code mode instead of many tools", "body": "MCP tools are hidden by default. The model writes a small script that calls them inside a QuickJS sandbox, or finds them with a search tool.", "concepts": ["code-mode", "deferred-tool-loading", "mcp-integration"] },
+      { "title": "A second harness built by agents", "body": "The durable package, a crash-resumable harness, was written from a spec mostly by agents in about six weeks.", "concepts": ["durable-execution", "spec-driven-agentic-development"] },
+      { "title": "Cut-off tool calls never run", "body": "If a reply stopped because it hit the length limit, any tool call in it is refused instead of executed.", "concepts": ["truncated-tool-call-guard"] }
+    ],
+    "lessons": [
+      { "title": "Rebuild context from a log", "body": "Keep an append-only event log and derive each request from it. You get crash-safe resume, an honest audit trail, and failed attempts that never sneak back into context." },
+      { "title": "Store prompt changes as messages", "body": "Append tool or prompt changes to the transcript instead of editing the top of the prompt, so the provider's cache survives." },
+      { "title": "Start small, add with hooks", "body": "A tiny core plus typed events lets users add plan mode, gates or sub-agents themselves, without you carrying them in the core." },
+      { "title": "Expect pain at the provider edge", "body": "pi's biggest fix themes are reasoning replay and error parsing, not the loop. Budget your effort for the adapter layer and test every provider." },
+      { "title": "Test with a fake model", "body": "A faux provider in tests means no real keys and no paid calls, so agent tests can run safely in CI." }
+    ]
+  },
+
+  "opencode": {
+    "org": "anomalyco on GitHub (also known by the alias sst/opencode)",
+    "repo": "https://github.com/anomalyco/opencode",
+    "tagline": "Batteries-included open source agent where one server feeds every app.",
+    "intro": "opencode calls itself \"the open source AI coding agent\". It is a Bun and TypeScript monorepo that ships a rich toolset: shell, file tools, web fetch and search, a todo list, sub-agents, plan mode, LSP feedback, MCP and plugins, plus permission rules and undo. Its core idea is that the server is the product. The terminal UI, desktop app, web app and editor bridges are all clients of one local HTTP server, and every message lives in a SQLite database. It also works hard to fit each model: the system prompt and even the edit tool change with the model family.",
+    "stats": [
+      { "label": "Language", "value": "TypeScript", "note": "On the Bun runtime" },
+      { "label": "Packages", "value": "32", "note": "Top-level folders under packages/" },
+      { "label": "Commits", "value": "15,866", "note": "Mar 2025 to Oct 2026" },
+      { "label": "CLI version", "value": "1.18.35", "note": "At the studied snapshot" },
+      { "label": "Legacy runtime", "value": "~77k lines", "note": "The shipping engine; a v2 engine is being built beside it" },
+      { "label": "Built-in tools", "value": "16", "note": "Plus 7 built-in agents" },
+      { "label": "Top fix hotspot", "value": "162 fixes", "note": "In the per-provider transform file" }
+    ],
+    "stack": [
+      { "layer": "Language", "tech": "TypeScript", "role": "Every package, from the engine to the apps, is written in TypeScript.", "evidence": "packages/opencode/package.json:3" },
+      { "layer": "Runtime", "tech": "Bun", "role": "Runs the CLI and server; it can import plugin files written in TypeScript directly with no build step.", "evidence": "packages/opencode/src/plugin/ (Bun import of TS/JS)" },
+      { "layer": "Providers", "tech": "Vercel AI SDK", "role": "The legacy engine streams model replies through the AI SDK's streamText, then a transform layer fixes each provider's quirks.", "evidence": "packages/opencode/src/session/llm.ts:85-381; packages/opencode/src/provider/transform.ts" },
+      { "layer": "Providers", "tech": "models.dev", "role": "A model catalog run by the opencode team; the harness downloads it and caches it on disk for 5 minutes.", "evidence": "Model catalog notes (OPENCODE_MODELS_URL)" },
+      { "layer": "Storage", "tech": "SQLite (WAL mode)", "role": "One shared database holds every session, message and message part; the loop rereads it before each step.", "evidence": "packages/core/src/session/sql.ts:22-98; packages/core/src/database/database.ts:27-30" },
+      { "layer": "Effects", "tech": "Effect", "role": "A TypeScript library for structured async work; cancelling a run interrupts its fibers instead of passing abort signals by hand.", "evidence": "specs/v2/tools.md:52; packages/codemode (Effect generators)" },
+      { "layer": "Protocol", "tech": "HTTP + Server-Sent Events", "role": "The server exposes an HTTP API and streams live events to every client with a 10-second heartbeat.", "evidence": "packages/opencode/src/server/routes/instance/httpapi/handlers/event.ts:63" },
+      { "layer": "Protocol", "tech": "OpenAPI + hey-api SDK", "role": "The client SDK is generated from the server's API description, so apps and scripts share one contract.", "evidence": "packages/sdk/js/script/build.ts:10-16" },
+      { "layer": "Protocol", "tech": "ACP over stdio", "role": "Agent Client Protocol bridge so code editors can drive opencode.", "evidence": "packages/opencode/src/acp/agent.ts:35-80" },
+      { "layer": "Other", "tech": "web-tree-sitter", "role": "Parses each bash or PowerShell command into sub-commands so permission rules can check every piece.", "evidence": "Shell command permission parsing (tree-sitter wasm grammars)" },
+      { "layer": "Other", "tech": "ripgrep 15.1.0", "role": "Powers the glob and grep tools; downloaded per platform when not installed.", "evidence": "packages/core/src/ripgrep/binary.ts:14" },
+      { "layer": "Storage", "tech": "Shadow git repository", "role": "A hidden git repo per project snapshots your files at each step, which makes undo possible.", "evidence": "packages/opencode/src/snapshot/index.ts" },
+      { "layer": "Sandbox", "tech": "Own interpreter (Acorn parser)", "role": "Code mode runs model-written JavaScript in opencode's own tree-walking interpreter instead of V8 or QuickJS.", "evidence": "packages/codemode/codemode.md:35; packages/opencode/src/tool/code-mode.ts:239-260" },
+      { "layer": "UI", "tech": "TUI, desktop and web packages", "role": "Several apps, all clients of the same server; the TUI starts the server in a worker thread.", "evidence": "packages/opencode/src/cli/cmd/tui.ts:22-56,199-256" }
+    ],
+    "ideology": [
+      { "title": "Batteries included", "body": "You get many tools and seven built-in agents from day one, plus permission prompts, LSP feedback, MCP, plugins, sharing and undo. The opposite of pi's minimal core.", "concepts": ["agent-profiles", "permission-ruleset", "plan-mode", "web-tools", "lsp-diagnostics-feedback", "workspace-snapshots"] },
+      { "title": "Fit the model, not one prompt", "body": "The base system prompt is chosen by model family, and GPT models get a patch tool instead of edit and write. A per-provider transform layer smooths out each API's quirks.", "concepts": ["per-model-system-prompt", "model-specific-toolset", "transcript-replay-repair", "tool-schema-lowering"] },
+      { "title": "The database is the conversation", "body": "There is no transcript held in memory. Every step rereads SQLite and rebuilds the request, and every write is an event turned into rows.", "concepts": ["context-projection", "event-sourced-session-store"] },
+      { "title": "The server is the product", "body": "The TUI, desktop app, web app, editor bridge, GitHub agent and SDK all talk to one HTTP server. One session can be watched from several screens at once.", "concepts": ["client-server-session-split", "location-scoped-runtime", "sdk-embedding"] }
+    ],
+    "organs": [
+      { "organ": "Loop", "plain": "A while-true loop reloads history from the database, checks whether the model is done, then runs one step. Three identical tool calls in a row trigger a question to you instead of an abort.", "concepts": ["turn-loop", "repeated-tool-call-detection", "step-budget-limit"] },
+      { "organ": "Message builder", "plain": "Stored messages are converted to the AI SDK's format, then normalized per provider. The system part is the model's prompt plus an environment block with the date, your instruction files and skills.", "concepts": ["message-conversion-layer", "ephemeral-reminder-injection", "context-file-hierarchy"] },
+      { "organ": "Tools", "plain": "A registry gathers built-in tools, your own tool files and plugin tools, then filters them by permission rules. Outputs over 2000 lines or 50 KB are cut and saved to a file.", "concepts": ["plugin-tools", "tool-output-truncation", "tool-output-spill", "mcp-integration"] },
+      { "organ": "Provider", "plain": "The legacy engine uses the Vercel AI SDK with a models.dev catalog. The new v2 engine has its own provider package that speaks OpenAI Responses, Anthropic Messages and OpenAI-compatible chat.", "concepts": ["unified-provider-api", "model-catalog", "signed-reasoning-replay"] },
+      { "organ": "Session store", "plain": "One global SQLite database stores messages and their parts as JSON. Each write is an event that a projector turns into rows; text deltas mid-stream are never saved.", "concepts": ["event-sourced-session-store", "partial-message-persistence", "session-migration"] }
+    ],
+    "architecture": {
+      "simple": {
+        "oneLiner": "Your screen is a client; a local server and its database run the whole conversation.",
+        "eli5": "Think of a restaurant. You order at a table screen, but the kitchen does the work and writes every order in a big book. Any screen in the room can show the same order.",
+        "plain": "In opencode the app you type into is only a client. Your message goes over HTTP to the opencode server, a program running on your machine. The server saves it to a SQLite database first, then, on every step, rereads the history from that database and builds a request. A provider layer picks the right system prompt for your model and fixes the message shape for that vendor. Before a tool runs, permission rules decide allow, ask or deny. Every change is saved as an event and streamed back to all connected clients, so the TUI, desktop app and web app can show the same session.",
+        "terms": [
+          { "term": "Server", "meaning": "A program that waits for requests from other programs and answers them. Here it runs on your own computer." },
+          { "term": "SQLite", "meaning": "A small database that lives in a single file on disk." },
+          { "term": "SSE", "meaning": "Server-Sent Events: a way for a server to keep pushing updates to an app over one open connection." }
+        ]
+      },
+      "zones": [
+        { "id": "local", "label": "Your computer", "from": [0, 0], "to": [4, 4], "tone": "local" },
+        { "id": "cloud", "label": "AI provider", "from": [6, 2], "to": [6, 4], "tone": "cloud" }
+      ],
+      "actors": [
+        { "id": "you", "prop": "user", "label": "You", "at": [0, 1], "note": "You type into one of opencode's apps." },
+        { "id": "client", "prop": "screen", "label": "TUI client", "at": [0, 3], "note": "The terminal app. The desktop app, web app and editor bridges are clients just like it." },
+        { "id": "server", "prop": "server", "label": "opencode server", "at": [2, 2], "note": "The local HTTP server that owns the loop, the tools and the sessions." },
+        { "id": "db", "prop": "database", "label": "SQLite DB", "at": [2, 4], "note": "One database holding every session. The loop rereads it before each step." },
+        { "id": "gate", "prop": "gate", "label": "Permission rules", "at": [2, 0], "note": "Allow, ask or deny rules; the last matching rule wins." },
+        { "id": "tools", "prop": "tool", "label": "Built-in tools", "at": [4, 0], "note": "Shell, read, edit, grep, web fetch, todo, task and more." },
+        { "id": "sdk", "prop": "router", "label": "Provider layer", "at": [4, 3], "note": "The AI SDK plus a transform layer that reshapes messages for each provider." },
+        { "id": "cloud", "prop": "provider", "label": "Model provider", "at": [6, 3], "note": "Any model listed in the models.dev catalog." }
+      ],
+      "flows": [
+        { "id": "type", "from": "you", "to": "client", "label": "your message", "kind": "request" },
+        { "id": "post", "from": "client", "to": "server", "label": "HTTP request", "kind": "request" },
+        { "id": "save", "from": "server", "to": "db", "label": "save event", "kind": "data" },
+        { "id": "reload", "from": "db", "to": "server", "label": "reload history", "kind": "data" },
+        { "id": "build", "from": "server", "to": "sdk", "label": "build request", "kind": "request" },
+        { "id": "api", "from": "sdk", "to": "cloud", "label": "API call", "kind": "request" },
+        { "id": "stream", "from": "cloud", "to": "sdk", "label": "streamed reply", "kind": "result" },
+        { "id": "check", "from": "server", "to": "gate", "label": "may I?", "kind": "control" },
+        { "id": "run", "from": "gate", "to": "tools", "label": "allowed call", "kind": "request" },
+        { "id": "sse", "from": "server", "to": "client", "label": "live events", "kind": "result" }
+      ],
+      "scenarios": [
+        {
+          "id": "normal", "title": "How it works", "kind": "normal",
+          "steps": [
+            { "title": "You type a task", "text": "You ask opencode to fix a failing test in the terminal app.", "show": ["you", "client"], "focus": ["you"], "flows": ["type"], "say": { "actor": "you", "text": "Fix the failing test" } },
+            { "title": "The app asks the server", "text": "The terminal app is only a client. It sends your message over HTTP to the opencode server running on your machine.", "show": ["server"], "focus": ["client", "server"], "flows": ["post"], "states": { "server": "busy" } },
+            { "title": "Saved before anything", "text": "The server stores your message as rows in one SQLite database. There is no separate copy of the chat in memory.", "show": ["db"], "focus": ["db"], "flows": ["save"], "states": { "db": "busy" } },
+            { "title": "Reread and build", "text": "Each step rereads history from the database. The provider layer picks a system prompt for your model family and fixes the message shape for that vendor.", "show": ["sdk"], "focus": ["server", "sdk"], "flows": ["reload", "build"], "states": { "sdk": "busy" } },
+            { "title": "The model replies", "text": "The request goes to your provider and the answer streams back. This time the model wants to run the tests.", "show": ["cloud"], "focus": ["cloud"], "flows": ["api", "stream"], "states": { "cloud": "busy" } },
+            { "title": "Rules check the tool", "text": "Before bash runs, permission rules check each sub-command. Most things are allowed by default; some, like reading .env files, ask you first.", "show": ["gate", "tools"], "focus": ["gate", "tools"], "flows": ["check", "run"], "states": { "gate": "open", "tools": "busy" } },
+            { "title": "Every screen updates", "text": "Each change is saved as an event and pushed live to every connected app. The loop goes on until the model is done.", "focus": ["client", "db"], "flows": ["save", "sse"], "states": { "client": "ok", "db": "ok" } }
+          ]
+        },
+        {
+          "id": "doom", "title": "When it gets stuck", "kind": "failure",
+          "steps": [
+            { "title": "Same call again", "text": "The model asks to run the exact same command with the same arguments, again and again.", "focus": ["cloud", "server"], "flows": ["stream"], "states": { "cloud": "busy" }, "say": { "actor": "cloud", "text": "Run the tests. Again." } },
+            { "title": "Third time trips it", "text": "After three identical calls in a row, opencode spots a doom loop, a model stuck repeating itself.", "focus": ["server"], "flows": ["check"], "states": { "server": "bad", "tools": "off" } },
+            { "title": "It asks, not aborts", "text": "Instead of stopping the run, opencode raises a permission question so you decide whether to continue.", "focus": ["gate", "client"], "flows": ["sse"], "states": { "gate": "closed", "tools": "off" }, "say": { "actor": "gate", "text": "Looks like a loop. Continue?" } }
+          ]
+        }
+      ]
+    },
+    "timeline": [
+      { "date": "2025-03", "title": "First commit", "text": "The opencode history starts on 21 March 2025." },
+      { "date": "2025-10", "title": "Doom loop becomes a question", "text": "Repeated identical tool calls now trigger a permission ask instead of an abort." },
+      { "date": "2025-12", "title": "Step cap only in words", "text": "From here the last-step message says tools are disabled, but tools are still sent to the model." },
+      { "date": "2026-02", "title": "SQLite again", "text": "Sessions move into SQLite, with a migration from the old JSON file storage." },
+      { "date": "2026-03", "title": "Claude Code mimicry removed", "text": "The prompt that impersonated Claude Code and the bundled Claude Pro/Max login go after legal requests from Anthropic." },
+      { "date": "2026-06", "title": "v2 runtime begins", "text": "A second engine starts, built spec-first around a cache-stable prompt; a fuzzy-edit bug that could replace whole regions is fixed." },
+      { "date": "2026-08", "title": "Retries finally capped", "text": "Session retry, unbounded until now, is limited to 5 attempts with jitter." },
+      { "date": "2026-10", "title": "Version 1.18.35", "text": "The studied snapshot: legacy and v2 engines live side by side in one server." }
+    ],
+    "stageApproach": {
+      "loop": "A while-true loop that rereads the database each step. No step cap by default, and three identical tool calls make it ask you before going on.",
+      "model-interface": "The Vercel AI SDK plus a per-provider transform layer, which is the single biggest source of bug fixes. Models come from the models.dev catalog.",
+      "tools": "A rich set of 16 tools, filtered by permission rules at request time. GPT models get apply_patch instead of edit and write; long outputs spill to a file.",
+      "prompting": "The base prompt is picked by matching the model id: Claude, GPT, Gemini, Kimi and others each get their own. Mode reminders are added to your latest message.",
+      "context": "Compaction is a special user message the loop processes, using a summary template. Overflow means compact, then replay your last turn.",
+      "caching": "The v2 engine freezes a baseline of the system context and sends later changes as mid-conversation system messages. A wrapper on queued messages was removed because it broke the cache.",
+      "safety": "Allow, ask or deny rules with the last match winning. The default is mostly allow; .env reads and folders outside the project ask first. No sandbox.",
+      "state": "One SQLite database for every session, written as events and projected into rows. A shadow git repo takes snapshots so you can undo a step.",
+      "subagents": "The task tool starts a child session with a sub-agent profile such as explore or general. Plan mode may not spawn the general agent.",
+      "platform": "Server first: TUI, desktop, web, editor bridge, GitHub agent and SDK all use one HTTP and SSE server. Plugins hook in before and after tools and chat requests."
+    },
+    "distinctive": [
+      { "title": "No queue for mid-run messages", "body": "If you type while the agent works, the message is saved and the next step picks it up when it rereads history. There is no separate queue object.", "concepts": ["steering-queue", "follow-up-queue"] },
+      { "title": "Loops trigger a question", "body": "Three identical tool calls raise a doom_loop permission ask rather than stopping the run.", "concepts": ["repeated-tool-call-detection", "permission-ruleset"] },
+      { "title": "Your shell commands look like tool calls", "body": "Commands you run yourself and subtask commands are recorded as synthetic tool calls, so the model sees them in the familiar shape.", "concepts": ["synthetic-tool-call-injection"] },
+      { "title": "Undo through a hidden git repo", "body": "A shadow git repository snapshots your project at each step. A revert stays soft until your next prompt.", "concepts": ["workspace-snapshots"] },
+      { "title": "Two engines in one server", "body": "The shipping legacy engine and a new spec-first v2 engine are mounted in the same server process while v2 grows up.", "concepts": ["spec-driven-agentic-development", "cache-stable-prompt-prefix"] },
+      { "title": "Some limits are only words", "body": "The legacy max-steps limit and plan mode are mostly enforced by prompt text, and the code has drifted from what those prompts promise.", "concepts": ["step-budget-limit", "plan-mode", "ephemeral-reminder-injection"] }
+    ],
+    "lessons": [
+      { "title": "Make the store the source of truth", "body": "If every step rereads one database, mid-run input, multiple screens and crash recovery all come for free." },
+      { "title": "Check prompt claims against code", "body": "Generate mode and limit reminders from a real contract (which tools, which rules) and test that the prompt never names something the request lacks." },
+      { "title": "Budget for provider quirks", "body": "The transform layer has more fixes than the loop, and replay-shape fixes often get reverted. Isolate per-provider fixes in one place and test them." },
+      { "title": "Serve every frontend from one API", "body": "A generated SDK over one HTTP server lets a TUI, desktop app, editors and CI share sessions, but you must secure the server if you expose it." },
+      { "title": "Cap every retry", "body": "opencode's session retry ran forever until a cap of 5 was added. Give every retry loop a limit from day one." }
+    ]
+  },
+
+  "codex": {
+    "org": "OpenAI",
+    "repo": "https://github.com/openai/codex",
+    "tagline": "OpenAI's Rust agent that sandboxes every command and serves one model family.",
+    "intro": "Codex is OpenAI's coding-agent harness. It started as a small Node and TypeScript CLI and was rewritten in Rust within weeks; today it is a large Cargo workspace with a thin npm wrapper that ships the binary. Its personality is the opposite of pi's: the agent is contained, not trusted. Every command the model launches runs inside an operating-system sandbox with the network off, and approvals can go to you or to a reviewer model. It speaks only OpenAI's Responses API, and the system prompt and tools come from a model catalog. Many commits are co-authored by Codex itself.",
+    "stats": [
+      { "label": "Language", "value": "Rust", "note": "Plus Python and TypeScript SDKs" },
+      { "label": "Lines of code", "value": "~2.03M", "note": "Rust, in 5,172 files" },
+      { "label": "Cargo manifests", "value": "157", "note": "Many small crates in one workspace" },
+      { "label": "Commits", "value": "11,968", "note": "Apr 2025 to Oct 2026" },
+      { "label": "Authors", "value": "663", "note": "Distinct author names" },
+      { "label": "Stable releases", "value": "270", "note": "About one every 2 to 3 days" },
+      { "label": "Licence", "value": "Apache-2.0" }
+    ],
+    "stack": [
+      { "layer": "Language", "tech": "Rust", "role": "The whole engine, TUI and sandbox helpers are Rust crates; the original TypeScript CLI was deleted in August 2025.", "evidence": "codex-rs/ Cargo workspace; 408c7ca142" },
+      { "layer": "Build", "tech": "Cargo + Bazel + Nix + just", "role": "Cargo builds the crates, Bazel adds remote build support, Nix gives a reproducible setup and just holds dev commands.", "evidence": "MODULE.bazel; rbe.bzl; flake.nix; justfile" },
+      { "layer": "Packaging", "tech": "npm wrapper", "role": "You install with npm, but the package only carries and launches the native Rust binary.", "evidence": "codex-cli/; 73fe1381aa" },
+      { "layer": "UI", "tech": "ratatui (forked Terminal)", "role": "Terminal UI library; codex prints finished history into your terminal's own scrollback and redraws only a small live area.", "evidence": "codex-rs/Cargo.toml:436; codex-rs/tui/src/custom_terminal.rs:1-6; codex-rs/tui/src/insert_history.rs:1-5" },
+      { "layer": "Protocol", "tech": "JSON-RPC app-server", "role": "One protocol server that the TUI, codex exec, the IDE extension and the SDKs all talk to.", "evidence": "d9dbf48828; db89b73a9c" },
+      { "layer": "Providers", "tech": "OpenAI Responses API", "role": "The only wire format; Chat Completions support was removed. Requests go over HTTP or a WebSocket that appends only new input.", "evidence": "codex-rs/model-provider-info/src/lib.rs:104-111; d2394a2494; d75626ad99" },
+      { "layer": "Providers", "tech": "Amazon Bedrock (SigV4)", "role": "A second route to OpenAI models through AWS, signed with AWS's request signing.", "evidence": "cefcfe43b9; 1cd3ad1f49" },
+      { "layer": "Sandbox", "tech": "Seatbelt, bubblewrap + seccomp, Windows restricted tokens", "role": "The kernel sandbox used on macOS, Linux and Windows to fence every command the model starts.", "evidence": "codex-rs/sandboxing/; codex-rs/linux-sandbox/; codex-rs/windows-sandbox-rs/" },
+      { "layer": "Storage", "tech": "JSONL rollouts + SQLite", "role": "Each thread is a linear JSONL file under your sessions folder; SQLite indexes threads for fast listing.", "evidence": "codex-rs/rollout/src/lib.rs:86-87; codex-rs/state/" },
+      { "layer": "Sandbox", "tech": "V8", "role": "Runs model-written JavaScript for code mode in a separate host.", "evidence": "e4eedd6170; aa46f2debf" },
+      { "layer": "Protocol", "tech": "MCP (rmcp-client)", "role": "Connects outside tool servers; their tools can stay hidden until a tool search finds them.", "evidence": "codex-rs/rmcp-client/; codex-rs/codex-mcp/; bc48b9289a" },
+      { "layer": "Other", "tech": "Lark grammar", "role": "Describes the apply_patch format so the model can emit a freeform patch that matches a grammar.", "evidence": "236c4f76a6; codex-rs/apply-patch/" },
+      { "layer": "Other", "tech": "Python and TypeScript SDKs", "role": "Let your own programs drive Codex through the same app-server protocol.", "evidence": "sdk/python; sdk/python-runtime; sdk/typescript" }
+    ],
+    "ideology": [
+      { "title": "The model is the product", "body": "Codex serves one model family. The system prompt, tool set and context limits come from a model catalog, and tool names match what the models were trained on.", "concepts": ["per-model-system-prompt", "model-catalog", "tool-wire-kinds", "patch-envelope-edit"] },
+      { "title": "Contain the agent, don't trust it", "body": "Every command runs in a kernel sandbox with network off. An approval policy decides when you, or a reviewer model, must say yes before anything runs outside it.", "concepts": ["os-level-sandbox", "approval-policy-modes", "sandbox-escalation-retry", "llm-approval-reviewer"] },
+      { "title": "Shell is the universal tool", "body": "There are no read, grep or list tools. The model uses a shell plus apply_patch, and the UI works out what a command meant by parsing it.", "concepts": ["shell-execution", "shell-command-intent-parsing", "minimal-default-toolset"] },
+      { "title": "One core, many frontends", "body": "The core takes operations in and sends events out. Every frontend talks to it through the JSON-RPC app-server.", "concepts": ["agent-event-stream", "client-server-session-split", "headless-rpc-mode"] }
+    ],
+    "organs": [
+      { "organ": "Loop", "plain": "A turn keeps going while any tool was called or input is waiting. Tools start while the reply is still streaming, and there is no step cap: the team trusts compaction to prevent endless loops.", "concepts": ["turn-loop", "single-active-task-slot", "parallel-tool-execution"] },
+      { "organ": "Message builder", "plain": "History is a list of Responses items. Harness text goes in tagged fragments with fixed roles, and environment and permission info is re-sent only when it changes.", "concepts": ["message-role-layering", "xml-prompt-boundaries", "world-state-diff-injection", "transcript-replay-repair"] },
+      { "organ": "Tools", "plain": "A tool plan chosen per model and feature flag: shell sessions, apply_patch, a plan tool, MCP with a deferred tool search, and V8 code mode. Calls run in parallel when a tool allows it.", "concepts": ["shell-execution", "tool-wire-kinds", "deferred-tool-loading", "code-mode"] },
+      { "organ": "Provider", "plain": "Every request is stateless: the full input goes each time with server storage off, and encrypted reasoning is replayed. The session id doubles as the cache key.", "concepts": ["unified-provider-api", "signed-reasoning-replay", "session-affinity-cache-routing", "subscription-oauth-auth"] },
+      { "organ": "Session store", "plain": "A linear JSONL rollout file per thread is the source of truth, with SQLite as an index. Resume replays back to the newest compaction; fork copies the history.", "concepts": ["sqlite-session-index", "context-projection", "session-fork"] }
+    ],
+    "architecture": {
+      "simple": {
+        "oneLiner": "A screen talks to a server, the core asks OpenAI, and commands run inside a sandbox.",
+        "eli5": "Imagine a lab where a helper can only work inside a sealed glass box. If they need something outside the box, they must ask a supervisor first.",
+        "plain": "When you type into the Codex terminal UI, the UI does not run the agent itself. It sends your message as JSON-RPC, a simple request format, to the app-server, the same server the IDE extension and SDKs use. The app-server hands it to the core, which runs one task at a time. The core sends the whole conversation to OpenAI's Responses API on every request. When the model asks for a shell command, the core runs it inside an operating-system sandbox with the network off. Every item is appended to a rollout file, and events flow back to your screen.",
+        "terms": [
+          { "term": "Sandbox", "meaning": "A fence built by the operating system that limits which files and network a program can touch." },
+          { "term": "JSON-RPC", "meaning": "A simple way for programs to call each other by sending small JSON messages." },
+          { "term": "Approval policy", "meaning": "The setting that decides when the agent must ask before doing something risky." }
+        ]
+      },
+      "zones": [
+        { "id": "local", "label": "Your computer", "from": [0, 0], "to": [5, 4], "tone": "local" },
+        { "id": "cloud", "label": "OpenAI", "from": [6, 2], "to": [6, 4], "tone": "cloud" }
+      ],
+      "actors": [
+        { "id": "you", "prop": "user", "label": "You", "at": [0, 1], "note": "You type into the Codex terminal UI." },
+        { "id": "tui", "prop": "screen", "label": "Codex TUI", "at": [0, 3], "note": "The terminal app. Since March 2026 it is a client of the app-server, like the IDE extension." },
+        { "id": "app", "prop": "server", "label": "app-server", "at": [2, 2], "note": "A JSON-RPC server shared by the TUI, codex exec, the IDE extension and the SDKs." },
+        { "id": "core", "prop": "harness", "label": "Codex core", "at": [4, 2], "note": "Takes operations from a queue, runs one task at a time and sends events back." },
+        { "id": "log", "prop": "log", "label": "Rollout file", "at": [4, 4], "note": "A linear JSONL file per thread, indexed by SQLite." },
+        { "id": "sandbox", "prop": "sandbox", "label": "OS sandbox", "at": [3, 0], "note": "Seatbelt on macOS, bubblewrap and seccomp on Linux, restricted tokens on Windows. Network is off by default." },
+        { "id": "gate", "prop": "gate", "label": "Approval", "at": [5, 0], "note": "Asks you, or a reviewer model called guardian, before anything runs outside the sandbox." },
+        { "id": "cloud", "prop": "provider", "label": "Responses API", "at": [6, 3], "note": "OpenAI's API. It is the only wire format Codex speaks." }
+      ],
+      "flows": [
+        { "id": "type", "from": "you", "to": "tui", "label": "your task", "kind": "request" },
+        { "id": "rpc", "from": "tui", "to": "app", "label": "JSON-RPC", "kind": "request" },
+        { "id": "op", "from": "app", "to": "core", "label": "submit op", "kind": "request" },
+        { "id": "api", "from": "core", "to": "cloud", "label": "full input", "kind": "request" },
+        { "id": "reply", "from": "cloud", "to": "core", "label": "streamed items", "kind": "result" },
+        { "id": "exec", "from": "core", "to": "sandbox", "label": "shell command", "kind": "request" },
+        { "id": "blocked", "from": "sandbox", "to": "core", "label": "blocked", "kind": "error" },
+        { "id": "ask", "from": "core", "to": "gate", "label": "ask approval", "kind": "control" },
+        { "id": "record", "from": "core", "to": "log", "label": "append item", "kind": "data" },
+        { "id": "events", "from": "app", "to": "tui", "label": "events", "kind": "result" }
+      ],
+      "scenarios": [
+        {
+          "id": "normal", "title": "How it works", "kind": "normal",
+          "steps": [
+            { "title": "You type a task", "text": "You ask Codex to fix a failing test in the terminal UI.", "show": ["you", "tui"], "focus": ["you"], "flows": ["type"], "say": { "actor": "you", "text": "Fix the failing test" } },
+            { "title": "UI calls the server", "text": "The terminal UI is a client. It sends your message as JSON-RPC to the app-server, the same server the IDE extension and SDKs use.", "show": ["app"], "focus": ["tui", "app"], "flows": ["rpc"], "states": { "app": "busy" } },
+            { "title": "Core takes the turn", "text": "The app-server submits an operation to the core. The core runs one task at a time and reports everything as events.", "show": ["core"], "focus": ["core"], "flows": ["op"], "states": { "core": "busy" } },
+            { "title": "Send everything, every time", "text": "The core sends the full conversation to the Responses API with server storage off. The prompt and tools come from the model catalog.", "show": ["cloud"], "focus": ["core", "cloud"], "flows": ["api", "reply"], "states": { "cloud": "busy" } },
+            { "title": "Run inside the box", "text": "The model asks to run the tests. The command runs inside the OS sandbox: it can touch your project, but the network is off.", "show": ["sandbox"], "focus": ["sandbox"], "flows": ["exec"], "states": { "sandbox": "closed" }, "say": { "actor": "core", "text": "Running tests in the sandbox" } },
+            { "title": "Record and report", "text": "Each item is appended to the rollout file, and events flow back to your screen. The turn continues while tools are being called.", "show": ["log"], "focus": ["log", "tui"], "flows": ["record", "events"], "states": { "log": "ok", "tui": "ok" } }
+          ]
+        },
+        {
+          "id": "escalate", "title": "When the sandbox says no", "kind": "failure",
+          "steps": [
+            { "title": "Command needs network", "text": "To install a missing package, the model runs a command that needs the internet.", "show": ["you", "tui", "app", "core", "sandbox", "cloud", "log"], "focus": ["sandbox"], "flows": ["exec"], "states": { "sandbox": "closed" } },
+            { "title": "The sandbox blocks it", "text": "The kernel sandbox refuses the network call and the command fails.", "focus": ["sandbox", "core"], "flows": ["blocked"], "states": { "sandbox": "bad" }, "say": { "actor": "sandbox", "text": "Network is off" } },
+            { "title": "Ask before escaping", "text": "The approval policy decides who must agree: you, or guardian, a reviewer model that checks the request.", "show": ["gate"], "focus": ["gate"], "flows": ["ask"], "states": { "gate": "closed" }, "say": { "actor": "gate", "text": "Allow this outside the sandbox?" } },
+            { "title": "Re-run only if approved", "text": "Only after a yes does Codex re-run the command outside the sandbox. A no means the model gets the failure back.", "focus": ["gate", "core"], "flows": ["exec"], "states": { "gate": "open", "sandbox": "open" } }
+          ]
+        }
+      ]
+    },
+    "timeline": [
+      { "date": "2025-04", "title": "TypeScript CLI, then Rust", "text": "Codex launched as a Node and TypeScript CLI; a Rust port was imported eight days later." },
+      { "date": "2025-06", "title": "Login with ChatGPT", "text": "Users can sign in with their ChatGPT account instead of an API key." },
+      { "date": "2025-08", "title": "Rust only, GPT-5 default", "text": "The default model became gpt-5 and the TypeScript code was removed." },
+      { "date": "2025-09", "title": "Unified exec and app-server", "text": "Shell commands moved to long-lived terminal sessions, and the app-server crate was born." },
+      { "date": "2025-11", "title": "Server-side compaction", "text": "Remote compaction through the Responses API became the default, and command rules got a new engine." },
+      { "date": "2026-02", "title": "Chat Completions removed", "text": "Codex dropped its second wire format and kept only the Responses API." },
+      { "date": "2026-03", "title": "Guardian and TUI on server", "text": "A reviewer model can answer approvals, and the terminal UI was rebuilt on top of the app-server." },
+      { "date": "2026-05", "title": "Typed extension API", "text": "Features like guardian, memories, goals and web search moved into compiled extension crates." },
+      { "date": "2026-09", "title": "Agent message board", "text": "Sub-agents gained a shared message board, and the old codex mcp-server command was removed." }
+    ],
+    "stageApproach": {
+      "loop": "The turn runs while tools are called or input waits, with tools starting mid-stream. No step cap, and only one active task per session at a time.",
+      "model-interface": "Responses API only, sent stateless with storage off and encrypted reasoning replayed. Sign in with ChatGPT, an API key, or Amazon Bedrock.",
+      "tools": "Shell sessions plus apply_patch, no file read or grep tools. MCP tools load on demand through a tool search, and code mode runs JavaScript in V8.",
+      "prompting": "The base prompt comes from the model catalog, not harness code, and is sent as a developer message. AGENTS.md files and tagged fragments add permissions, plans and more.",
+      "context": "Token use is estimated from the last reply's usage plus 4 bytes per token. Compaction runs before, during or after a turn, usually on OpenAI's servers, and the model can ask for a fresh context itself.",
+      "caching": "The session id is the cache key, a WebSocket sends only new input, and environment and permission sections are re-sent only when they change.",
+      "safety": "Kernel sandbox per OS, approval policies, command prefix rules, a guardian reviewer model, an egress proxy and a patched shell that reports every program launch.",
+      "state": "One linear JSONL rollout file per thread, plus a rebuildable SQLite index. Resume replays to the newest compaction; fork copies history into a new thread.",
+      "subagents": "Child agents run as threads in the same process, with roles, concurrency caps and a mailbox for results. Review runs as a locked-down child session.",
+      "platform": "A JSON-RPC app-server serves the TUI, exec mode, IDE and SDKs. Extensions are compiled crates behind feature flags; third parties add skills, MCP servers and hooks as separate processes."
+    },
+    "distinctive": [
+      { "title": "Stateless, but cached anyway", "body": "Every call resends the full context instead of using server-stored conversations. The cache key, WebSocket append and server compaction win the speed back.", "concepts": ["session-affinity-cache-routing", "signed-reasoning-replay"] },
+      { "title": "A reviewer model for approvals", "body": "Guardian is a sandboxed model that decides approval requests, and it sees which evidence came from the user and which from the agent.", "concepts": ["llm-approval-reviewer", "delegated-authorization-provenance"] },
+      { "title": "Every program launch is checked", "body": "A patched shell sends each program it starts to the harness, so policy applies to every sub-command, not only the first one.", "concepts": ["per-exec-interception", "command-rule-policy"] },
+      { "title": "Environment sent as diffs", "body": "Working folder, permissions and mode are typed sections re-sent only when their snapshot changes, which keeps the cached prompt intact.", "concepts": ["world-state-diff-injection", "cache-preserving-config-update"] },
+      { "title": "Memories across sessions", "body": "A pipeline extracts facts from past sessions, consolidates them, and injects them into new ones.", "concepts": ["cross-session-memory"] },
+      { "title": "History in your real scrollback", "body": "Finished output is printed into the terminal's own scrollback instead of being redrawn every frame, so long sessions stay cheap.", "concepts": ["terminal-scrollback-tui"] },
+      { "title": "Feature flags everywhere", "body": "Almost every subsystem sits behind a flag with lifecycle stages, which makes ship-and-retract the norm.", "concepts": ["feature-flag-stages"] }
+    ],
+    "lessons": [
+      { "title": "Send the environment as diffs", "body": "Keep things like cwd, permissions and mode as typed sections and emit only what changed, so your cached prefix survives." },
+      { "title": "Let the model reset its context", "body": "Give the model a way to see remaining context and ask for a fresh window, so it is not compacted mid-thought." },
+      { "title": "Sandbox first, ask second", "body": "Run commands in an OS sandbox by default and ask only to escape it. Also protect your own config and git hooks, because the agent once wrote its own escalation files." },
+      { "title": "Measure prompt changes", "body": "Codex measured that a stronger rule took patch-tool bypasses from about 22% to 0%. Treat prompt edits as experiments with numbers." },
+      { "title": "Retract features without fear", "body": "Undo, a local tokenizer, extra file tools and Chat Completions all shipped and were removed. Feature flags make that cheap." }
+    ]
+  },
+
+  "comparison": [
+    { "aspect": "Language", "pi": "TypeScript", "opencode": "TypeScript", "codex": "Rust (plus Python and TypeScript SDKs)", "plain": "The language decides speed, how easy it is to write plugins, and who can contribute." },
+    { "aspect": "Runtime", "pi": "Node 22.19+, also Bun standalone binaries", "opencode": "Bun", "codex": "Native binary, shipped through an npm wrapper", "plain": "The runtime is what actually executes the harness on your machine." },
+    { "aspect": "Process shape", "pi": "One process: UI and session together", "opencode": "Always a server; apps are clients over HTTP and SSE", "codex": "Core behind a JSON-RPC app-server used by every frontend", "plain": "A server lets many screens share one session, but adds an API you must secure." },
+    { "aspect": "Terminal UI", "pi": "Own pi-tui library, redraws changed lines", "opencode": "TUI package that starts the server in a worker", "codex": "ratatui, history printed into native scrollback", "plain": "How the screen is drawn affects speed, copy and paste, and long sessions." },
+    { "aspect": "Session storage", "pi": "One JSONL file per session, shaped as a tree", "opencode": "One SQLite database, writes as events", "codex": "Linear JSONL rollout per thread plus a SQLite index", "plain": "The storage format decides how you resume, branch and search past work." },
+    { "aspect": "Sandbox", "pi": "None", "opencode": "None", "codex": "Kernel sandbox per OS, network off by default", "plain": "A sandbox limits damage if the model runs a bad command." },
+    { "aspect": "Approvals", "pi": "None; you trust the agent fully", "opencode": "Allow, ask or deny rules; mostly allow by default", "codex": "Approval policies, command rules and a reviewer model", "plain": "Approvals decide when a human must say yes before an action." },
+    { "aspect": "Providers", "pi": "42 built-in providers through about 10 API formats", "opencode": "Many, via Vercel AI SDK and models.dev", "codex": "OpenAI Responses API only (OpenAI, Bedrock, compatible local servers)", "plain": "More providers means more choice, but more quirks to maintain." },
+    { "aspect": "Default toolset", "pi": "4 tools: read, bash, edit, write", "opencode": "16 tools plus 7 built-in agents", "codex": "Shell plus apply_patch, more gated by model and flags", "plain": "Fewer tools keep the prompt small; more tools give the model ready-made shortcuts." },
+    { "aspect": "System prompt source", "pi": "One short prompt built from sections", "opencode": "Picked per model family by model id", "codex": "Delivered by the model catalog per model", "plain": "Where the prompt comes from shows who tunes the agent: the harness or the model team." },
+    { "aspect": "Extension model", "pi": "TypeScript plugins loaded at runtime, 41 events", "opencode": "Plugins with before and after hooks, tool files, MCP", "codex": "Compiled extension crates; third parties add skills, MCP and hook processes", "plain": "This decides how far outsiders can change the harness and how safe that is." },
+    { "aspect": "Sub-agents", "pi": "Not in the core (durable package only)", "opencode": "task tool spawns child sessions with profiles", "codex": "In-process child threads with roles and a mailbox", "plain": "Sub-agents let one agent split work, at the cost of more moving parts." },
+    { "aspect": "Undo", "pi": "None", "opencode": "Shadow git snapshots each step", "codex": "Removed after shipping (ghost-commit undo)", "plain": "Undo lets you roll back the agent's file changes." },
+    { "aspect": "History size", "pi": "6,804 commits since Aug 2025", "opencode": "15,866 commits since Mar 2025", "codex": "11,968 commits since Apr 2025; a stable release every 2 to 3 days", "plain": "History size hints at how fast each project moves and how much there is to learn from." }
+  ]
+}
