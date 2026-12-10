@@ -1,0 +1,736 @@
+[
+  {
+    "slug": "minimal-system-prompt",
+    "name": "Minimal System Prompt",
+    "oneLiner": "Keep the standing instructions short and let tools and docs carry the detail.",
+    "plain": "A system prompt is the standing briefing a harness gives the model before you type. Every line is paid for on every request, and rules written for one model go stale. So the core stays tiny: a preamble and a couple of universal rules. Tools describe themselves, long reference text is read on demand, and changing facts arrive through the environment.",
+    "analogy": {
+      "title": "A first day at work",
+      "body": "Two house rules and someone to ask, not a hundred page manual."
+    },
+    "why": [
+      "Every standing rule is charged on every request.",
+      "Rules tuned to one model go stale.",
+      "A rule naming a missing tool misleads."
+    ],
+    "how": [
+      {
+        "title": "Start small",
+        "body": "A preamble and the rules that always apply."
+      },
+      {
+        "title": "Let parts contribute",
+        "body": "Tools, docs and skills add sections."
+      },
+      {
+        "title": "Point, do not paste",
+        "body": "Long reference waits in a document."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi's default core runs about 680 tokens, much of it a map to docs.",
+      "opencode": "Older OpenCode prompts ran dozens of lines; the newer build starts from one sentence.",
+      "codex": "Codex keeps a large prompt near five thousand tokens, trimmed for disabled tools."
+    },
+    "gotchas": [
+      {
+        "title": "Accretion",
+        "body": "Prompts grow anyway. Pi's grew about four times, mostly its docs."
+      }
+    ],
+    "takeaway": "A system prompt should read like a map, not a manual."
+  },
+  {
+    "slug": "dynamic-tool-guidelines",
+    "name": "Dynamic Tool Guidelines",
+    "oneLiner": "Each tool brings its own instruction line, so the rule list matches the tools present.",
+    "plain": "If the briefing lists commands the agent does not have, the model reaches for them anyway. So the harness stops keeping one central rule list. Each tool carries its own one-line snippet and guidance, and before every request the rules are built from the tools really available, with repeats dropped. A plugin's tool can add guidance without anyone editing the main text. Codex works the other way, cutting sections that mention a disabled tool.",
+    "analogy": {
+      "title": "Labels inside the drawers",
+      "body": "Each drawer prints its own instructions, so nobody keeps a separate list."
+    },
+    "why": [
+      "A fixed list names tools that are absent.",
+      "Guidance belongs beside the tool it describes.",
+      "Two tools could contribute the same rule twice."
+    ],
+    "how": [
+      {
+        "title": "Declare a snippet",
+        "body": "Each tool ships a line and guidelines."
+      },
+      {
+        "title": "Check the request",
+        "body": "The harness sees which tools are present."
+      },
+      {
+        "title": "Build and dedupe",
+        "body": "Rules assemble fresh and repeats collapse."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi orders rules as shell, per-tool, extension, then universal, skipping hidden tools.",
+      "opencode": "OpenCode renders shell, write and edit guidance only when those tools exist.",
+      "codex": "Codex deletes the plan tool's guidance by matching headings when the tool is off."
+    },
+    "gotchas": [
+      {
+        "title": "Silent splice",
+        "body": "Codex once inserted guidance at a text anchor. A missing anchor dropped it silently."
+      }
+    ],
+    "takeaway": "Let tools write the rules, so the briefing cannot name what is not there."
+  },
+  {
+    "slug": "per-model-system-prompt",
+    "name": "Per-model System Prompt",
+    "oneLiner": "Ship several base prompts and pick one per model, because families react differently.",
+    "plain": "Different model families respond differently to the same instructions. How brief they are, how eagerly they use a to-do list, whether they ask before acting: each needs its own tuning. So the harness keeps several prompts and chooses by model name before the request goes out. In Codex the text lives in a model catalog that updates remotely, so a vendor can change it without a client release. OpenCode matches the model id against an ordered list and takes the first hit.",
+    "analogy": {
+      "title": "Tailored suits",
+      "body": "One cut does not fit every body, so the tailor keeps several patterns."
+    },
+    "why": [
+      "A model trained on the harness needs less instruction.",
+      "Each new generation breaks what the old prompt fixed.",
+      "Prompt text can change without a release."
+    ],
+    "how": [
+      {
+        "title": "Match the model",
+        "body": "Read the model or provider id."
+      },
+      {
+        "title": "Pick a prompt",
+        "body": "First match wins, with a generic fallback."
+      },
+      {
+        "title": "Add fragments",
+        "body": "Extra pieces cover approvals, modes and budgets."
+      }
+    ],
+    "harnesses": {
+      "opencode": "OpenCode tries ids in order, from Muse to GPT to Gemini to Claude, then a default.",
+      "codex": "Codex stores a 17 to 22 kilobyte template per model and a generic prompt for unknown ones."
+    },
+    "gotchas": [
+      {
+        "title": "Drift",
+        "body": "Many prompts wander apart, and a big rewrite dropped lines that mattered."
+      }
+    ],
+    "takeaway": "A prompt is part of a model's fit, not a universal truth."
+  },
+  {
+    "slug": "system-prompt-override",
+    "name": "System Prompt Override",
+    "oneLiner": "A supported way to add to, replace or fully take over the harness's base prompt.",
+    "plain": "Teams want the agent to sound like them or know their domain. Without a supported way to change the briefing, they fork the whole harness. So the base prompt is built in layers. You can append extra text. You can replace the harness base while environment and project sections still arrive. Or you can force a complete prompt. Codex also lets config replace a model's catalog prompt and sends appended text as a developer message.",
+    "analogy": {
+      "title": "Renovating a rented office",
+      "body": "A poster, a partition, a rebuilt room, each needing a different permission."
+    },
+    "why": [
+      "Teams need to change tone without forking the harness.",
+      "Full text replacement breaks section patching and caching.",
+      "A forced prompt delivered late leaves the original in charge."
+    ],
+    "how": [
+      {
+        "title": "Append",
+        "body": "Add text to the end of the prompt."
+      },
+      {
+        "title": "Replace the base",
+        "body": "Swap the preamble while context stays."
+      },
+      {
+        "title": "Force",
+        "body": "Hand over a full prompt and skip the rest."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi offers three tiers, chains plugin edits, and gates project files by trust.",
+      "opencode": "In OpenCode an agent's prompt replaces the family prompt while environment and skills stay.",
+      "codex": "Codex replaces the catalog prompt through config and appends text as a developer message."
+    },
+    "gotchas": [
+      {
+        "title": "Stale chain",
+        "body": "A hook can read the prompt before an earlier plugin finished."
+      }
+    ],
+    "takeaway": "Give people a dial for the briefing, not a copy of the machine."
+  },
+  {
+    "slug": "guideline-softening",
+    "name": "Guideline Softening",
+    "oneLiner": "Soften absolute rules once models over-obey them, keeping hard wording for safety.",
+    "plain": "A rule that says you must always inspect a variable runs every turn, so the agent burns calls on work nobody asked for. Wording like must or never can fix one model's laziness, then outlive its usefulness. So guidance is softened: a capability statement such as you can inspect this; a named habit to avoid; a preference with explicit exceptions. Some rules get deleted once models grow out of the problem. Safety rules keep their absolute wording.",
+    "analogy": {
+      "title": "A sign that says please",
+      "body": "A locked door needs a firm sign. A door people already use needs a nudge."
+    },
+    "why": [
+      "An always-on imperative is executed every turn.",
+      "Escalated wording outlives the model it fixed.",
+      "An absolute must can block legitimate alternatives."
+    ],
+    "how": [
+      {
+        "title": "State the capability",
+        "body": "Say the agent can, rather than must."
+      },
+      {
+        "title": "Name the anti-pattern",
+        "body": "Point at the habit without shouting."
+      },
+      {
+        "title": "Allow carve-outs",
+        "body": "Say when the alternative is better."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi escalated its read and environment rules, then softened them.",
+      "opencode": "OpenCode softened several family prompts but escalated its plan mode reminder.",
+      "codex": "Codex reverted an absolute apply_patch rule within a day; destructive command warnings stay absolute."
+    },
+    "gotchas": [
+      {
+        "title": "Full compliance is not success",
+        "body": "The apply_patch rule hit zero bypass and was still reverted, because it blocked better routes."
+      }
+    ],
+    "takeaway": "Match a rule's volume to the harm of ignoring it."
+  },
+  {
+    "slug": "skill-progressive-disclosure",
+    "name": "Skill Progressive Disclosure",
+    "oneLiner": "Keep each skill's name, description and path in the prompt, and read the body when needed.",
+    "plain": "A skill is a folder of instructions for one kind of job, such as reviewing a pull request. Pasting every skill into every request would be enormous. So the prompt lists only a name, a short description and where the file lives. When your request matches, the model opens that file and reads the instructions. If the hint points at a file tool that is not loaded, skills silently vanish.",
+    "analogy": {
+      "title": "The card catalog",
+      "body": "A library gives an index, and you fetch the one volume you need."
+    },
+    "why": [
+      "Inlining every skill would bloat every request.",
+      "A hint naming an absent tool makes skills unusable.",
+      "Skill paths resolve against the working folder."
+    ],
+    "how": [
+      {
+        "title": "List metadata",
+        "body": "Name, description and location go in the prompt."
+      },
+      {
+        "title": "Read on demand",
+        "body": "The model opens the file and reads it fully."
+      },
+      {
+        "title": "Invoke directly",
+        "body": "An explicit request inlines the body."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi adapts the hint to the file reader available and hides user-only skills.",
+      "opencode": "OpenCode gives the model a skill tool that returns the body plus a sample of sibling files.",
+      "codex": "Codex caps the catalog at two percent of the window and says to read the file to the end."
+    },
+    "gotchas": [
+      {
+        "title": "Half-read instructions",
+        "body": "Acting on part of a skill leads to wrong steps."
+      }
+    ],
+    "takeaway": "Advertise the shelf, fetch the book, read the whole chapter."
+  },
+  {
+    "slug": "env-vars-as-context",
+    "name": "Environment Variables as Context",
+    "oneLiner": "Facts that change often travel as environment variables of the commands the agent runs.",
+    "plain": "An environment variable is a named value a program can read while it runs, like a label stuck to the process. The model name, provider, session id and reasoning level all change, and writing them into the fixed prompt would break the reusable opening that makes requests cheap. So they are set fresh for each command the agent runs. Scripts and child processes get identity a machine can read, and the prompt at most mentions that these values exist.",
+    "analogy": {
+      "title": "A name badge",
+      "body": "The badge says who you are now. You do not reprint the handbook on every change."
+    },
+    "why": [
+      "Volatile facts break the reusable opening whenever they change.",
+      "Scripts need machine-readable session identity anyway.",
+      "An imperative pointer gets over-executed."
+    ],
+    "how": [
+      {
+        "title": "Set per command",
+        "body": "Values are written fresh for each call."
+      },
+      {
+        "title": "Scrub inherited values",
+        "body": "Old copies from the parent process are removed."
+      },
+      {
+        "title": "Mention only if enabled",
+        "body": "The pointer appears only when the feature is on."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi sets five values on every shell command by default, and the pointer rule can be turned off.",
+      "codex": "Codex injects thread id, session id, version, permissions and sandbox markers, without mentioning them in the prompt."
+    },
+    "gotchas": [
+      {
+        "title": "Busywork",
+        "body": "A pointer written as an order makes the agent inspect values unprompted."
+      }
+    ],
+    "takeaway": "Put changing facts where programs read them, and keep the briefing stable."
+  },
+  {
+    "slug": "current-time-reminder",
+    "name": "Current Time Reminder",
+    "oneLiner": "Deliver the time as a small note appended before a request, not a date in the fixed prompt.",
+    "plain": "If the current date sits in the fixed prompt, it changes daily and breaks the reusable opening that keeps requests cheap. If the agent gets no time, a long session reasons from a stale now. The compromise is a small note added right before a request, only when due: at a fresh context window, after an interval, or after new input. Putting it at the end keeps the opening untouched, and a debounce stops it flooding the history.",
+    "analogy": {
+      "title": "A clock on the wall",
+      "body": "You do not reprint the agenda every minute. You glance at the clock."
+    },
+    "why": [
+      "A date in the prompt breaks the cache every day.",
+      "No time makes a long session reason from a stale now.",
+      "Agents that wait need exact time to judge deadlines."
+    ],
+    "how": [
+      {
+        "title": "Check if due",
+        "body": "A new window or elapsed interval triggers it."
+      },
+      {
+        "title": "Append a note",
+        "body": "The time arrives as a short developer message."
+      },
+      {
+        "title": "Record it",
+        "body": "The note joins history so the next step sees it."
+      }
+    ],
+    "harnesses": {
+      "codex": "Codex writes a tagged note with date and time, records it when due, and keeps the feature off by default."
+    },
+    "gotchas": [
+      {
+        "title": "Not settled yet",
+        "body": "The feature is under development and forced on only in persistent mode."
+      }
+    ],
+    "takeaway": "Deliver time like a tap, not a printed calendar."
+  },
+  {
+    "slug": "harness-diagnostics-channel",
+    "name": "Harness Diagnostics Channel",
+    "oneLiner": "Harness remarks travel in their own labelled channel, apart from the data they describe.",
+    "plain": "Tool output carries remarks that are not data: this file was cut off, the path was corrected, the image was resized. Inside the content, the model cannot tell them from file bytes. So the remarks get their own channel: a bracketed note, a tagged block with a severity level, or a short message after the content. The interface can show them as warnings without parsing the model's prose.",
+    "analogy": {
+      "title": "A sticky note on a page",
+      "body": "A note says the scan is cropped. Written into the scan, it becomes part of the picture."
+    },
+    "why": [
+      "Inline notices look like file bytes to model and interface.",
+      "Placeholder text gets treated as real data.",
+      "Interfaces need remarks as structure, not parsed prose."
+    ],
+    "how": [
+      {
+        "title": "Keep it separate",
+        "body": "Remarks live outside the tool's data."
+      },
+      {
+        "title": "Label severity",
+        "body": "A short tag says warning or note."
+      },
+      {
+        "title": "Stay nearby",
+        "body": "The remark travels with the output it describes."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi uses inline bracketed notices, and a later design stores a structured block separately.",
+      "opencode": "OpenCode leads with a success line and puts neutral notes in tagged blocks.",
+      "codex": "Codex writes header lines into tool output and sends image notices as their own message."
+    },
+    "gotchas": [
+      {
+        "title": "Stale notes",
+        "body": "A note can survive an edit and describe a state that is gone."
+      }
+    ],
+    "takeaway": "Keep the harness's voice in its own lane, so data stays data."
+  },
+  {
+    "slug": "ephemeral-reminder-injection",
+    "name": "Ephemeral Reminder Injection",
+    "oneLiner": "Short harness notes ride on the newest user message instead of rewriting the system prompt.",
+    "plain": "A session changes shape while it runs. The agent may switch from planning to building, or reach its last allowed step. Editing the system prompt to say so would break the reusable opening and rewrite the past. Instead the harness attaches a small tagged note to the newest user message. The stable opening stays untouched, and the note can be dropped once it is no longer true. How much authority the tag carries has to be spelled out.",
+    "analogy": {
+      "title": "A note clipped to the page",
+      "body": "You clip a note to the page. You do not reprint the book when instructions change."
+    },
+    "why": [
+      "Mode changes mid session would otherwise break caching.",
+      "A restrictive reminder keeps restricting after the mode ends.",
+      "The model must know the tag's authority."
+    ],
+    "how": [
+      {
+        "title": "Attach to the message",
+        "body": "The note joins the newest user message."
+      },
+      {
+        "title": "Persist on change",
+        "body": "A stored copy marks the step where the mode changed."
+      },
+      {
+        "title": "Frame authority",
+        "body": "The prompt says whether such notes are directive."
+      }
+    ],
+    "harnesses": {
+      "opencode": "OpenCode pushes plan, build switch and plan mode text as synthetic parts on the last user message."
+    },
+    "gotchas": [
+      {
+        "title": "Leftover restrictions",
+        "body": "A stale reminder keeps the old mode's limits alive."
+      },
+      {
+        "title": "A rule is not a limit",
+        "body": "Enforcing a step limit by prompt text leaves it unenforced."
+      }
+    ],
+    "takeaway": "Say it in the margin, not by reprinting the page."
+  },
+  {
+    "slug": "self-documentation-pointer",
+    "name": "Self Documentation Pointer",
+    "oneLiner": "The prompt points at the harness's own docs, read only on demand.",
+    "plain": "People ask the agent to extend the tool it runs inside: add a provider, write an extension. Without documentation the model invents an interface that does not exist. Pasting the docs into every request is too expensive, so the prompt carries a few absolute paths and a topic map. The rules say to read the file and follow links. A scope gate keeps the manual shut when the request was about your project.",
+    "analogy": {
+      "title": "The manual in the glovebox",
+      "body": "You keep the car's manual in the glovebox, not taped across the windscreen."
+    },
+    "why": [
+      "Without docs the agent invents interfaces when extending the harness.",
+      "Inlining docs is expensive; a pointer is amortised.",
+      "Relative paths resolve against the project."
+    ],
+    "how": [
+      {
+        "title": "Give absolute paths",
+        "body": "Locations do not depend on the project."
+      },
+      {
+        "title": "Map topics to files",
+        "body": "A short list says which file answers what."
+      },
+      {
+        "title": "Gate the scope",
+        "body": "Read only when the question is about the harness."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi keeps a docs section with thirteen topics, about forty five percent of its default prompt.",
+      "opencode": "OpenCode points at a docs URL for some models and ships a skill with real schemas.",
+      "codex": "Codex has no docs section, bundling five system skills including one about itself."
+    },
+    "gotchas": [
+      {
+        "title": "Not routed",
+        "body": "A question about the agent can miss the docs entirely."
+      }
+    ],
+    "takeaway": "A few hundred tokens of directions beat a pasted manual."
+  },
+  {
+    "slug": "message-role-layering",
+    "name": "Message Role Layering",
+    "oneLiner": "Give each kind of text a fixed role and place, so the model can weigh its authority.",
+    "plain": "A conversation is a list of messages, and each has a role: the system's instructions, a developer's policy, the user, the assistant. When everything is crammed into one block, a repository's instruction file reads like something you asked for. So each kind of text gets a fixed place. Harness rules come first. Policy notes such as permissions and modes arrive as developer messages. Repository context is fenced inside user messages. Your actual request comes last.",
+    "analogy": {
+      "title": "Letterhead and sticky notes",
+      "body": "A memo on letterhead carries more weight than a sticky note, even with the same words."
+    },
+    "why": [
+      "Repo instructions read as part of the user's request.",
+      "Policy must outrank user text and change mid session.",
+      "Mode changes need an authoritative role."
+    ],
+    "how": [
+      {
+        "title": "Rules at the top",
+        "body": "The base instructions lead the conversation."
+      },
+      {
+        "title": "Policy as developer",
+        "body": "Permissions and modes ship as developer messages."
+      },
+      {
+        "title": "Context as user",
+        "body": "Repo files and environment facts are fenced."
+      }
+    ],
+    "harnesses": {
+      "codex": "Codex sends base instructions as a developer message with a stable id, across about sixty fragment types."
+    },
+    "gotchas": [
+      {
+        "title": "Blurred boundaries",
+        "body": "Markdown headings inside an injected file get ingested inconsistently."
+      },
+      {
+        "title": "Mode confusion",
+        "body": "Without a stated owner, the agent cannot tell who changes its mode."
+      }
+    ],
+    "takeaway": "Authority is a position in the conversation, not a louder sentence."
+  },
+  {
+    "slug": "mention-expansion",
+    "name": "Mention Expansion",
+    "oneLiner": "Typing at before a file or agent resolves it when you send, so its content is already there.",
+    "plain": "When you point at a file with an at sign, you expect the agent to already have it. So the harness resolves the mention while building your message: it runs the read tool, then stores the call and its output as synthetic parts. A range can narrow it to certain lines or a symbol. Images stay as file parts, and resources from external tool servers are inlined under a size cap. An agent mention becomes an instruction to call the subagent tool.",
+    "analogy": {
+      "title": "Handing over the page",
+      "body": "You hand a colleague the printed page, not the shelf number."
+    },
+    "why": [
+      "A bare path forces a round trip.",
+      "Resolving at send pins what the user saw.",
+      "An agent mention must become an instruction."
+    ],
+    "how": [
+      {
+        "title": "Read inline",
+        "body": "The read tool runs while the message is created."
+      },
+      {
+        "title": "Store the result",
+        "body": "The call and output become synthetic parts."
+      },
+      {
+        "title": "Keep order stable",
+        "body": "Parts resolve concurrently but keep their order."
+      }
+    ],
+    "harnesses": {
+      "opencode": "OpenCode resolves file, agent and resource parts at message creation, with a ten mebibyte cap on inlined resources."
+    },
+    "gotchas": [
+      {
+        "title": "A limit is needed",
+        "body": "A huge resource would crowd out the conversation."
+      }
+    ],
+    "takeaway": "Resolve what you can see once, at the moment the user meant it."
+  },
+  {
+    "slug": "prompt-template-expansion",
+    "name": "Prompt Template Expansion",
+    "oneLiner": "Reusable slash commands stored as small text files that expand before the turn starts.",
+    "plain": "Some jobs repeat: triage an issue, review a pull request, wrap up a release. Retyping them is dull, and leaving them in the system prompt charges every request for something rare. A template is a text file whose name becomes a command. When you invoke it, its text is dropped into your message with placeholders filled from your arguments. Because it costs context only when used, it can carry guardrails wrong everywhere else.",
+    "analogy": {
+      "title": "A saved form letter",
+      "body": "The letter sits in a drawer until needed. Then you fill in the name."
+    },
+    "why": [
+      "Repeatable workflows otherwise get retyped.",
+      "Templates cost context only when invoked.",
+      "A template can carry a guardrail for one task."
+    ],
+    "how": [
+      {
+        "title": "One file per command",
+        "body": "The filename becomes the command name."
+      },
+      {
+        "title": "Fill the arguments",
+        "body": "Placeholders take values from what you typed."
+      },
+      {
+        "title": "Expand before the turn",
+        "body": "The text becomes part of your message."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi reads markdown templates from global and project folders, with bash style arguments.",
+      "opencode": "OpenCode expands markdown commands with arguments and can run one as a subtask.",
+      "codex": "Codex ships only a built-in init prompt now, after replacing user templates with skills."
+    },
+    "gotchas": [
+      {
+        "title": "Wrong host",
+        "body": "A precondition tested on the client instead of where tools run gives a false answer."
+      }
+    ],
+    "takeaway": "Store repeatable instructions as files, and pay only when you use them."
+  },
+  {
+    "slug": "harness-identity",
+    "name": "Harness Identity",
+    "oneLiner": "Tell the model which harness it is inside, without telling it to stop being itself.",
+    "plain": "A model needs to know which program it runs in, because that decides which tools apply. Models trained inside another harness reach for that harness's tools unless told where they are. But rewriting who the model is causes confusion, and one attempt was reverted within eleven days. So the prompt names the harness, not a new self. It can also disambiguate a product sharing a name with an older model.",
+    "analogy": {
+      "title": "Which building you are in",
+      "body": "A contractor needs the site and the exits. They do not need a new name."
+    },
+    "why": [
+      "Overriding identity confuses models and was reverted quickly.",
+      "Models trained elsewhere reach for tools that are not here.",
+      "A subscription path may require a specific sentence."
+    ],
+    "how": [
+      {
+        "title": "Name the harness",
+        "body": "One sentence says which program this is."
+      },
+      {
+        "title": "Disambiguate",
+        "body": "Say when a name means the agent, not an older model."
+      },
+      {
+        "title": "Keep model identity factual",
+        "body": "State the model without denying it."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi writes one harness identity sentence and leaves the model's own identity alone.",
+      "opencode": "OpenCode's prompts say it is the agent, plus a separate line naming the model.",
+      "codex": "Codex names the model inside per-model prompts and gives Codex a persona."
+    },
+    "gotchas": [
+      {
+        "title": "Identity override",
+        "body": "Telling a model it is something else makes it worse at both."
+      }
+    ],
+    "takeaway": "Say where it is, and let it stay what it is."
+  },
+  {
+    "slug": "personality-variants",
+    "name": "Personality Variants",
+    "oneLiner": "A swappable tone section, chosen by a setting and kept apart from the rules.",
+    "plain": "People disagree about how an agent should sound. Some want it cheerful, some want it terse. If the voice is welded into the rules, changing it means forking the prompt. So the tone lives in its own section, filled from a chosen variant, while the rules stay put. It can also be swapped mid session by appending a message instead of rewriting the cached opening. Codex tried this and retired it after eight months, leaving voice a property of the model.",
+    "analogy": {
+      "title": "A different costume",
+      "body": "The same actor plays the role. The costume changes how they come across."
+    },
+    "why": [
+      "Users disagree about tone, and one voice forces forks.",
+      "Tone is the part most likely to leak into output.",
+      "Isolating it makes the voice removable."
+    ],
+    "how": [
+      {
+        "title": "Leave a placeholder",
+        "body": "A slot is filled from a persona file."
+      },
+      {
+        "title": "Swap mid session",
+        "body": "A new tone arrives as an appended message."
+      },
+      {
+        "title": "Opt out",
+        "body": "A setting strips the personality section."
+      }
+    ],
+    "harnesses": {
+      "codex": "Codex shipped friendly and pragmatic variants, then a mid session switch, and now keeps only a setting to strip the section."
+    },
+    "gotchas": [
+      {
+        "title": "Retired on judgement",
+        "body": "No failure was recorded, only the decision, so treat the retirement as a design call."
+      }
+    ],
+    "takeaway": "Keep the voice in its own drawer, where it can be changed or removed."
+  },
+  {
+    "slug": "xml-prompt-boundaries",
+    "name": "XML Prompt Boundaries",
+    "oneLiner": "Wrap each prompt section and injected document in tagged markers, so harness structure cannot blur into content.",
+    "plain": "Instruction files people write use markdown headings of their own. If the harness uses headings too, the model cannot tell where one section ends and the next begins. So the harness fences sections with tagged markers: a named opening and closing pair, like a labelled envelope. A file gets a tag with its path attached. Names also act as addresses later, so a section can be replaced by name.",
+    "analogy": {
+      "title": "Labelled packing boxes",
+      "body": "Boxes with printed labels stack safely. Loose items spill together."
+    },
+    "why": [
+      "Injected files use headings, so heading boundaries turn ambiguous.",
+      "Named tags double as addresses for later patches.",
+      "A missing separator glues two sections into one."
+    ],
+    "how": [
+      {
+        "title": "Tag every section",
+        "body": "Each block opens and closes with a name."
+      },
+      {
+        "title": "Attach the path",
+        "body": "A file's tag records where the text came from."
+      },
+      {
+        "title": "Classify by marker",
+        "body": "The harness recognises its own injected messages."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi tags every section after the preamble, and project instructions carry a path.",
+      "opencode": "OpenCode tags harness blocks, while instruction files get only a plain header line.",
+      "codex": "Codex keeps markdown for the static base, tags about sixty fragment types, and escapes environment text."
+    },
+    "gotchas": [
+      {
+        "title": "Blurred ingestion",
+        "body": "Markdown boundaries get read inconsistently, which is why they were moved away from."
+      }
+    ],
+    "takeaway": "Fence your text so the model knows whose words it is reading."
+  },
+  {
+    "slug": "context-file-hierarchy",
+    "name": "Context File Hierarchy",
+    "oneLiner": "Instruction files are found from a global folder and every parent directory, general first.",
+    "plain": "A project carries its own rules in a file such as AGENTS.md. In a large repository they sit at several levels: organisation defaults, repo root, package, subfolder. So the harness walks from a global folder through every parent down to your working directory, most specific last. Each file is fenced so its headings cannot merge with harness text, and a shared budget keeps the pile small.",
+    "analogy": {
+      "title": "Signs from lobby to desk",
+      "body": "The lobby gives general rules, the floor adds its own, the desk has today's note."
+    },
+    "why": [
+      "Monorepos and nested projects need layered instructions.",
+      "Without dedupe the same scope applies twice.",
+      "Files change mid session, so a snapshot goes stale."
+    ],
+    "how": [
+      {
+        "title": "Walk the parents",
+        "body": "Start global, then descend to the working directory."
+      },
+      {
+        "title": "One file per level",
+        "body": "An ordered list decides which filename wins."
+      },
+      {
+        "title": "Fence and budget",
+        "body": "Each file is marked, and a shared cap limits the total."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi reads a global folder plus every ancestor, fences each file with its path, and snapshots at start.",
+      "opencode": "OpenCode takes the first matching filename and attaches nested files when the model reads there.",
+      "codex": "Codex stops at a project root marker, shares one 32 kibibyte budget, and refreshes each request."
+    },
+    "gotchas": [
+      {
+        "title": "Loaded twice",
+        "body": "Nested worktrees can apply the same scope two times."
+      }
+    ],
+    "takeaway": "Layer instructions like signage, and let the nearest sign win."
+  }
+]

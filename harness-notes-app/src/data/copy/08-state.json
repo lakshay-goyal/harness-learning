@@ -1,0 +1,568 @@
+[
+  {
+    "slug": "branch-scoped-extension-state",
+    "name": "Branch Scoped Extension State",
+    "oneLiner": "Tool state kept inside the log, so each branch remembers only its own past.",
+    "plain": "A coding agent can carry extra state, like a todo list. A file on disk works until you rewind, because it still remembers the abandoned path. This design keeps that state inside the session log instead: in a tool result's details, or in a custom entry the model never reads. Opening a session rebuilds it from the active branch.",
+    "analogy": {
+      "title": "Notebook per timeline",
+      "body": "A whiteboard keeps a note from a plan you deleted. A notebook per timeline leaves it on the abandoned shelf."
+    },
+    "why": [
+      "Outside state disagrees with the conversation after a rewind.",
+      "Storing it in the log makes it crash safe and exportable.",
+      "A dropped branch cannot leak items into the one you resume."
+    ],
+    "how": [
+      {
+        "title": "Choose a home",
+        "body": "Tool details follow the branch; custom entries are for the harness alone."
+      },
+      {
+        "title": "Replay one path",
+        "body": "Rebuild from the active branch, not every entry in the file."
+      },
+      {
+        "title": "Write on success",
+        "body": "A failed script leaves no trace."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi rebuilt todo and stored document state this way, with typed documents that declare their own history and fork rules."
+    },
+    "gotchas": [
+      {
+        "title": "Invisible by design",
+        "body": "State in tool details is durable but unseen by the model."
+      },
+      {
+        "title": "Entry or message",
+        "body": "A custom entry stays out of the request; a custom message enters it."
+      }
+    ],
+    "takeaway": "If the conversation can branch, its memory has to branch with it."
+  },
+  {
+    "slug": "context-edit-overlay",
+    "name": "Context Edit Overlay",
+    "oneLiner": "Hiding or rewriting a past message for the model without deleting it.",
+    "plain": "Sometimes the model should not see something already in the conversation. After a broken request the harness retries, and showing the model its own failed try confuses it. Deleting it would break the append only log, where entries are added and never removed. An edit overlay appends a note pointing at that entry, saying hide it or replace its text, applied only while the request is built.",
+    "analogy": {
+      "title": "Sticky note on a page",
+      "body": "You do not tear the page out. You stick a note saying skip this one."
+    },
+    "why": [
+      "A retry must not show the model its own truncated attempt.",
+      "Deleting breaks the append only log and loses the audit trail.",
+      "Plugins must prune bulky output without forking history."
+    ],
+    "how": [
+      {
+        "title": "Point at an entry",
+        "body": "Each note names its target."
+      },
+      {
+        "title": "Omit or replace",
+        "body": "Hide it, or swap its text but keep role and metadata."
+      },
+      {
+        "title": "Check the target",
+        "body": "It must be on the active branch and editable."
+      },
+      {
+        "title": "Newest wins",
+        "body": "The latest note decides."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi writes these notes during retries and overflow recovery, and lets plugins add drafts between turns."
+    },
+    "gotchas": [
+      {
+        "title": "Stale token counts",
+        "body": "Usage measured before an edit is untrusted, so it is estimated."
+      },
+      {
+        "title": "No crossing branches",
+        "body": "An edit only applies where its target lies on the path."
+      }
+    ],
+    "takeaway": "Hide the noise from the model, keep it for the record."
+  },
+  {
+    "slug": "context-projection",
+    "name": "Context Projection",
+    "oneLiner": "Rebuilding what the model reads from the log on every request.",
+    "plain": "The log is complete; the model reads a filtered view. It should not see failed attempts, and old turns become a summary. Each request rebuilds that view by starting at the newest summary and applying edit notes that hide or replace entries.",
+    "analogy": {
+      "title": "Reading the ledger",
+      "body": "Every receipt stays in the box, but the total is added up again."
+    },
+    "why": [
+      "Two copies drift, so retries apply twice.",
+      "Raw history stays append only while the model sees a clean view.",
+      "Recomputing costs time, so cache it."
+    ],
+    "how": [
+      {
+        "title": "Find the head",
+        "body": "Start at the newest summary."
+      },
+      {
+        "title": "Keep the tail",
+        "body": "Add the kept entries and everything after the marker."
+      },
+      {
+        "title": "Apply edits",
+        "body": "Hide or replace entries as later notes say."
+      },
+      {
+        "title": "Tidy",
+        "body": "Move tool results after the calls that made them, drop aborted turns."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi rebuilds the request from the log each time, replacing the in-memory list.",
+      "opencode": "OpenCode re-reads database pages every step and orders by sequence number, not clock time.",
+      "codex": "Codex projects only at resume or fork, then keeps a mutable history diffed against a baseline."
+    },
+    "gotchas": [
+      {
+        "title": "Slow long sessions",
+        "body": "Rescanning the log per request makes long chats quadratic."
+      },
+      {
+        "title": "Order is not time",
+        "body": "A reordered tail is judged by timestamp, not position."
+      }
+    ],
+    "takeaway": "The log is the truth; the request is a view of it."
+  },
+  {
+    "slug": "durable-execution",
+    "name": "Durable Execution",
+    "oneLiner": "Each agent step becomes saved work that a restarted process can resume.",
+    "plain": "An agent asks the model and runs tools. Work held only in memory dies with a crash or a deploy. Durable execution saves each step as a small state machine and commits its phase before anything is shown. Effects are the hard part: a tool cut off halfway may have changed files already, so it is reported, not re-run.",
+    "analogy": {
+      "title": "The saved game",
+      "body": "A game kept only in memory loses the level. One that checkpoints resumes."
+    },
+    "why": [
+      "An in-memory loop loses its turn on a crash.",
+      "Only committed state is shown, so the screen cannot overpromise.",
+      "External effects do not repeat cleanly, which is the difficulty."
+    ],
+    "how": [
+      {
+        "title": "Task per step",
+        "body": "Model calls, tool runs and history summaries each get a phase."
+      },
+      {
+        "title": "Commit first",
+        "body": "One atomic write covers entries, tasks and documents."
+      },
+      {
+        "title": "Sandwich effects",
+        "body": "Record intent, run, record outcome, with a replay policy."
+      },
+      {
+        "title": "Blocked, not finished",
+        "body": "Missing code leaves a task pending."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi offers this as an experimental layer over memory, SQLite, JSONL and hosted storage, saving progress about every hundred milliseconds.",
+      "codex": "Codex recovers a whole turn: it flushes, stops without a closing event, and another worker asks again."
+    },
+    "gotchas": [
+      {
+        "title": "Half-run tools",
+        "body": "A tool cut off mid-run may have partly happened."
+      },
+      {
+        "title": "One writer",
+        "body": "One process owns storage, with no cross-process locking."
+      }
+    ],
+    "takeaway": "Write the step before acting, so a crash costs one step."
+  },
+  {
+    "slug": "event-sourced-session-store",
+    "name": "Event Sourced Session Store",
+    "oneLiner": "Saving each change as a numbered event, then reading the session from its tables.",
+    "plain": "Most apps overwrite the current state as it changes. Event sourcing appends a note describing each change, and the present state is worked out from those notes in order. OpenCode's newer store does this inside SQLite, a small single file database engine. Each change is a typed, versioned event, and in the same atomic write the harness updates projections, the tidy tables the screen and model read.",
+    "analogy": {
+      "title": "Statement, not balance",
+      "body": "A bank statement lists every payment. The balance is derived from them and can be rebuilt."
+    },
+    "why": [
+      "One write path means screen, API and model cannot disagree.",
+      "Replay needs real ordering, and clocks collide or run backwards.",
+      "Streaming fragments are too many to store."
+    ],
+    "how": [
+      {
+        "title": "Write the event",
+        "body": "A typed event is appended and numbered."
+      },
+      {
+        "title": "Project in the same write",
+        "body": "Reader tables refresh inside one transaction."
+      },
+      {
+        "title": "Run the hook once",
+        "body": "A small side effect commits but is never replayed."
+      },
+      {
+        "title": "Page by sequence",
+        "body": "History is read by number, never clock time."
+      }
+    ],
+    "harnesses": {
+      "opencode": "OpenCode publishes one event per change; its newer runtime allocates the sequence, runs the projectors and writes both rows together."
+    },
+    "gotchas": [
+      {
+        "title": "Projectors are schema coupled",
+        "body": "Every runtime sharing the database must agree on the code."
+      },
+      {
+        "title": "Timestamps mislead",
+        "body": "Paging by time produced wrong turns, so numbers took over."
+      }
+    ],
+    "takeaway": "Record what happened, derive what is true."
+  },
+  {
+    "slug": "partial-message-persistence",
+    "name": "Partial Message Persistence",
+    "oneLiner": "What to keep of a half-finished reply, and how replay copes.",
+    "plain": "A reply can break mid-stream: the network drops, or you press stop. Discarding the pieces loses words you saw and paid for. Keeping them as they are can break the next request, because an unanswered tool call gets rejected. This policy decides what is saved and how replay repairs it.",
+    "analogy": {
+      "title": "Saving a draft",
+      "body": "A word processor saves the half-written paragraph but does not paste it into the final document."
+    },
+    "why": [
+      "Discarding interrupted output loses what the user paid for.",
+      "Replaying it word for word breaks providers and resumes.",
+      "A crash-resilient runtime must save fragments periodically."
+    ],
+    "how": [
+      {
+        "title": "Mark the ending",
+        "body": "Saved pieces are labelled aborted or error."
+      },
+      {
+        "title": "Strip scratch",
+        "body": "Stream-only buffers are removed."
+      },
+      {
+        "title": "Repair replay",
+        "body": "Errored turns are skipped; orphan calls get a fake result."
+      },
+      {
+        "title": "Settle first",
+        "body": "Switching mid-turn aborts and saves."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi saves the fragment labelled aborted or error and filters it before replay; its durable layer commits every hundred milliseconds.",
+      "opencode": "OpenCode writes full values at the end and replays an aborted turn only when it holds real content.",
+      "codex": "Codex stores finished items only and leaves a visible turn aborted note."
+    },
+    "gotchas": [
+      {
+        "title": "Save rate matters",
+        "body": "How often partials commit decides what a crash can lose."
+      },
+      {
+        "title": "A hidden interrupt",
+        "body": "Without a marker the model cannot tell you stopped it."
+      }
+    ],
+    "takeaway": "Keep the words, but mark them unfinished."
+  },
+  {
+    "slug": "replicated-state",
+    "name": "Replicated State",
+    "oneLiner": "One writer publishes numbered revisions so every screen shows the same live session.",
+    "plain": "One session may be watched from a terminal, a desktop window and a remote client at once. Rebuilding the whole transcript in each place is wasteful, so one writer owns the state and publishes revisions. A new viewer gets a snapshot, a full copy, then only numbered batches of changes. This is not a CRDT, a structure where copies edit independently and merge; here there is one author.",
+    "analogy": {
+      "title": "One scorekeeper",
+      "body": "Several scoreboards show one match. Nobody argues because one person keeps the score."
+    },
+    "why": [
+      "Several presentations need the same live view.",
+      "Subscribe races, gaps and slow readers need defined behaviour.",
+      "Strict JSON makes a missing value a real bug."
+    ],
+    "how": [
+      {
+        "title": "Snapshot on subscribe",
+        "body": "A new replica receives the whole state once."
+      },
+      {
+        "title": "Send deltas",
+        "body": "After that, only batches of changed values."
+      },
+      {
+        "title": "Bound the buffer",
+        "body": "Past a hundred updates, collapse to a snapshot."
+      },
+      {
+        "title": "Treat a gap as an error",
+        "body": "A missing revision clears the replica."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi publishes committed state this way from its durable layer, buffering updates until the snapshot response leaves the server."
+    },
+    "gotchas": [
+      {
+        "title": "Lost revisions",
+        "body": "An update arriving before its snapshot leaves the viewer out of step."
+      },
+      {
+        "title": "Memory from diffing",
+        "body": "Tracking fine changes can cost more memory than it saves."
+      }
+    ],
+    "takeaway": "One author, numbered revisions, and a snapshot to catch up."
+  },
+  {
+    "slug": "session-fork",
+    "name": "Session Fork",
+    "oneLiner": "Copying one path into a new session instead of editing the old one.",
+    "plain": "Branching inside one file lets you wander and come back. A fork creates a second, independent session from a point in the first, with its own file and resume entry. The copy holds only the path to that point, not the abandoned branches. Copying a path is not copying entries: a summary names the entries it kept, and pointers need rewiring.",
+    "analogy": {
+      "title": "A photocopy of one route",
+      "body": "A map of pencilled detours becomes one clean copied route."
+    },
+    "why": [
+      "People want an independent copy without leftovers.",
+      "Pointers break when a path is copied.",
+      "A conversation fork is not a file fork."
+    ],
+    "how": [
+      {
+        "title": "Choose the cut",
+        "body": "Before a user message, or at an entry."
+      },
+      {
+        "title": "Copy the path",
+        "body": "A fresh log holding only the route."
+      },
+      {
+        "title": "Rewire pointers",
+        "body": "Re-chain parents and remap ids."
+      },
+      {
+        "title": "Link lineage",
+        "body": "A header records the parent."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi writes a new log holding only the path, re-chaining labels and remapping summary markers.",
+      "opencode": "OpenCode copies message rows up to the target with fresh ids and titles the result as a fork.",
+      "codex": "Codex cuts a new rollout before the nth user message or turn id, and strips parent reasoning from subagents."
+    },
+    "gotchas": [
+      {
+        "title": "Broken boundaries",
+        "body": "A copied path can orphan entries under a dropped label."
+      },
+      {
+        "title": "Files unchanged",
+        "body": "The conversation forks; the working tree does not."
+      }
+    ],
+    "takeaway": "A fork is one clean road, not the map."
+  },
+  {
+    "slug": "session-migration",
+    "name": "Session Migration",
+    "oneLiner": "Upgrading old saved sessions on load, so months-old conversations still open.",
+    "plain": "A saved session can outlive many releases. Fields get renamed, ids change shape, and tool arguments take a new form, so an older file may no longer match today's code. Migration upgrades that format when the session opens. Some harnesses rewrite the file, others upgrade lazily, and some translate old shapes on read.",
+    "analogy": {
+      "title": "Opening an old document",
+      "body": "A word processor still opens a decade-old file, converting it as it loads."
+    },
+    "why": [
+      "Session logs outlive releases; resumes must still work.",
+      "Tool schemas change, leaving old shapes in history.",
+      "Rewriting is itself a window where a crash bites."
+    ],
+    "how": [
+      {
+        "title": "Read the version",
+        "body": "The header picks the path."
+      },
+      {
+        "title": "Step upward",
+        "body": "Each version migrates to the next."
+      },
+      {
+        "title": "Shim the rest",
+        "body": "Old tool arguments are translated on read."
+      },
+      {
+        "title": "Publish atomically",
+        "body": "A staged run writes, verifies, then swaps in."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi migrates through each version on load and rewrites the file; its durable layer migrates on first access.",
+      "opencode": "OpenCode runs numbered database migrations whenever the database opens and reads legacy shapes leniently.",
+      "codex": "Codex stages legacy log migration with a journal, verifies it, then publishes atomically."
+    },
+    "gotchas": [
+      {
+        "title": "Strict schemas",
+        "body": "A validator for today's shape refuses yesterday's record."
+      },
+      {
+        "title": "Torn tail",
+        "body": "A crash mid-write can fuse two entries."
+      }
+    ],
+    "takeaway": "Old sessions are users' work, so they get an upgrade path."
+  },
+  {
+    "slug": "session-tree",
+    "name": "Session Tree",
+    "oneLiner": "A conversation saved as linked entries, with a leaf marking your path.",
+    "plain": "A flat transcript makes going back expensive, because another direction means erasing what came before. A tree gives each entry an id and a parent id, so the file keeps every attempt while one pointer, the leaf, marks your current path. Rewinding moves the leaf and deletes nothing. A torn last line is repaired on load.",
+    "analogy": {
+      "title": "Pencil and bookmark",
+      "body": "Instead of erasing the page, you keep every draft and move a bookmark."
+    },
+    "why": [
+      "A flat transcript forces destructive edits to try again.",
+      "Write order and torn lines decide what survives a crash.",
+      "Long sessions make every path walk expensive."
+    ],
+    "how": [
+      {
+        "title": "Write linked entries",
+        "body": "Each has an id and a parent pointer."
+      },
+      {
+        "title": "Move the leaf",
+        "body": "The active branch ends there."
+      },
+      {
+        "title": "Metadata as nodes",
+        "body": "Labels are entries; forks must re-chain them."
+      },
+      {
+        "title": "Repair the tail",
+        "body": "A malformed line is skipped."
+      }
+    ],
+    "harnesses": {
+      "pi": "Pi keeps one plain text log file per session, creates it at the first user message and treats the last entry as the leaf.",
+      "codex": "Codex keeps a linear rollout per thread, writes a new file for a rewind, and keeps an SQLite index for listing."
+    },
+    "gotchas": [
+      {
+        "title": "Compaction and branches",
+        "body": "A summary from abandoned branches overflows and misleads."
+      },
+      {
+        "title": "Order of writes",
+        "body": "A result saved before its call leaves history out of order."
+      }
+    ],
+    "takeaway": "Keep every attempt, and let a bookmark say which counts."
+  },
+  {
+    "slug": "sqlite-session-index",
+    "name": "SQLite Session Index",
+    "oneLiner": "Transcript files stay the truth while a local database indexes them for speed.",
+    "plain": "With thousands of saved sessions, finding one by opening every file is slow. Codex keeps the transcripts as the record and adds a local SQLite database, a small file database engine, mirroring details per thread: title, flags, last update. That index answers the resume picker, search and pagination. Background jobs need transactional state too. Since files remain the source of truth, the database can be rebuilt.",
+    "analogy": {
+      "title": "Library catalogue",
+      "body": "The books are the collection. The catalogue only helps you find them."
+    },
+    "why": [
+      "Scanning thousands of file headers is too slow for a picker.",
+      "Screens need indexed queries, pagination and per thread flags.",
+      "Background jobs need transactional state a log cannot give."
+    ],
+    "how": [
+      {
+        "title": "Mirror the metadata",
+        "body": "A threads table is filled from transcript headers."
+      },
+      {
+        "title": "Split by concern",
+        "body": "History, goals, memories and queues sit in separate files."
+      },
+      {
+        "title": "Catch up incrementally",
+        "body": "The item projection follows the file by byte offset."
+      },
+      {
+        "title": "Rebuild on damage",
+        "body": "An integrity check runs at open; corruption triggers a backup and rebuild."
+      }
+    ],
+    "harnesses": {
+      "codex": "Codex mirrors thread metadata from rollouts and keeps a separate paged history database, behind a storage trait that can also point at a remote store."
+    },
+    "gotchas": [
+      {
+        "title": "A second failure surface",
+        "body": "The index can corrupt; keeping it derivable stops that losing conversations."
+      }
+    ],
+    "takeaway": "Index for speed, but never let it become the only copy."
+  },
+  {
+    "slug": "workspace-snapshots",
+    "name": "Workspace Snapshots",
+    "oneLiner": "Recording your project folder at each step, so undo restores files too.",
+    "plain": "Rewinding a conversation without rewinding files leaves the agent talking about edits still on disk, or edits that are gone. A snapshot saves the project folder at each step into a private git store, git being the tool that records file contents by fingerprint. Each message gets a patch of what changed. Undo restores the folder and hides later messages until your next prompt settles it.",
+    "analogy": {
+      "title": "Save points",
+      "body": "A game saves before each level so you can return, on your own memory card."
+    },
+    "why": [
+      "Undoing words but not files leaves a mismatch.",
+      "Using the user's git would pollute their history and index.",
+      "Revert must tell agent-created files from merely absent ones."
+    ],
+    "how": [
+      {
+        "title": "Capture before the step",
+        "body": "The tree is recorded before streaming starts, since tools may run early."
+      },
+      {
+        "title": "Record what changed",
+        "body": "A patch entry lists the files touched."
+      },
+      {
+        "title": "Skip the cost",
+        "body": "Untracked files over two megabytes are excluded."
+      },
+      {
+        "title": "Undo softly",
+        "body": "Revert stays reversible until the next prompt."
+      }
+    ],
+    "harnesses": {
+      "opencode": "OpenCode keeps a shadow git directory per worktree, prunes old snapshots hourly, and logs a failed capture instead of erroring."
+    },
+    "gotchas": [
+      {
+        "title": "Deleting your files",
+        "body": "Revert must not remove a file that was merely absent."
+      },
+      {
+        "title": "Settings leaking in",
+        "body": "Host git config and signing can leak into a naive shadow repo."
+      }
+    ],
+    "takeaway": "Undo should restore the room, not only the talk."
+  }
+]
