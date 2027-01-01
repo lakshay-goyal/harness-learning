@@ -1,0 +1,125 @@
+{
+  "slug": "start",
+  "title": "Start here",
+  "summary": "What a harness is, and the three this blog learns from.",
+  "posts": [
+    {
+      "slug": "what-is-a-harness",
+      "title": "What is a harness?",
+      "summary": "An AI model can only write text. The harness is the program that turns that text into real work.",
+      "scene": {
+        "actors": [
+          { "id": "you", "prop": "user", "label": "You", "at": [0, 0] },
+          { "id": "harness", "prop": "harness", "label": "Harness", "at": [1, 0] },
+          { "id": "model", "prop": "model", "label": "Model", "at": [2, 0] },
+          { "id": "files", "prop": "folder", "label": "Your project", "at": [1, 1] }
+        ],
+        "flows": [
+          { "id": "ask", "from": "you", "to": "harness", "label": "request", "kind": "request" },
+          { "id": "send", "from": "harness", "to": "model", "label": "conversation", "kind": "request" },
+          { "id": "reply", "from": "model", "to": "harness", "label": "run the tests", "kind": "result" },
+          { "id": "act", "from": "harness", "to": "files", "label": "runs tests", "kind": "data" },
+          { "id": "done", "from": "harness", "to": "you", "label": "answer", "kind": "result" }
+        ],
+        "steps": [
+          { "text": "You ask for something: “Fix the failing test.”", "focus": ["you", "harness"], "flows": ["ask"] },
+          { "text": "The harness sends your message to the model, along with a list of tools it may use.", "focus": ["harness", "model"], "flows": ["send"], "states": { "model": "busy" } },
+          { "text": "The model replies with a request: “Run the tests.” The harness does it.", "focus": ["model", "harness", "files"], "flows": ["reply", "act"], "states": { "files": "busy" } },
+          { "text": "This repeats until the work is finished. Then you get the answer.", "focus": ["harness", "you"], "flows": ["done"], "states": { "files": "ok" } }
+        ]
+      },
+      "intro": "A model such as GPT or Claude reads text and writes text. It cannot open a file, run a command or remember yesterday. Something has to do those things for it. That something is the **harness**.",
+      "sections": [
+        {
+          "heading": "The model decides, the harness does",
+          "text": "When the model wants to read a file, it writes a small structured request called a **tool call**. The harness reads the request, opens the file, and sends the contents back. The model never touches your computer directly."
+        },
+        {
+          "heading": "What the harness looks after",
+          "text": "Every category on this blog is one of its jobs:",
+          "list": [
+            "Keep the conversation going until the work is done.",
+            "Run tools, and check that they are safe to run.",
+            "Choose what the model sees, because its memory is limited.",
+            "Save everything, so you can stop and come back later."
+          ]
+        }
+      ],
+      "remember": "The model decides what to do. The harness does it.",
+      "covers": []
+    },
+    {
+      "slug": "three-harnesses",
+      "title": "Meet pi, OpenCode and Codex",
+      "summary": "Three real harnesses solve the same problems in very different ways.",
+      "scene": {
+        "actors": [
+          { "id": "you", "prop": "user", "label": "Same request", "at": [0, 1] },
+          { "id": "pi", "prop": "terminal", "label": "pi", "at": [1, 0] },
+          { "id": "opencode", "prop": "tool", "label": "OpenCode", "at": [1, 1] },
+          { "id": "codex", "prop": "sandbox", "label": "Codex", "at": [1, 2] }
+        ],
+        "flows": [
+          { "id": "a", "from": "you", "to": "pi", "label": "4 tools", "kind": "request" },
+          { "id": "b", "from": "you", "to": "opencode", "label": "16 tools", "kind": "request" },
+          { "id": "c", "from": "you", "to": "codex", "label": "in a sandbox", "kind": "request" }
+        ],
+        "steps": [
+          { "text": "pi stays tiny. It has four tools and trusts the agent completely.", "focus": ["you", "pi"], "flows": ["a"] },
+          { "text": "OpenCode includes a lot from the start, and works with many AI providers.", "focus": ["you", "opencode"], "flows": ["b"] },
+          { "text": "Codex puts safety first. Commands run inside a locked box called a sandbox.", "focus": ["you", "codex"], "flows": ["c"], "states": { "codex": "closed" } }
+        ]
+      },
+      "intro": "The ideas on this blog come from reading the source code of three open-source coding agents. You will see their names in most posts, so here is who they are.",
+      "sections": [
+        {
+          "heading": "Three personalities",
+          "text": "All three run the same basic loop. They disagree about how much the harness should do for you.",
+          "list": [
+            "**pi** keeps the core small. Anything extra is an add-on.",
+            "**OpenCode** comes with batteries included: many tools, undo, and permission rules.",
+            "**Codex** is OpenAI's own agent. It is built around OpenAI models and strong isolation."
+          ]
+        },
+        {
+          "heading": "No single right answer",
+          "text": "A small harness is easier to understand and change. A strict one is safer with risky commands. When you see them disagree, ask what each one is trying to protect."
+        }
+      ],
+      "compare": {
+        "pi": "Small core, full trust.",
+        "opencode": "Many built-in features, any provider.",
+        "codex": "Sandboxed, made for OpenAI models."
+      },
+      "remember": "Same loop, different priorities: small, complete, or safe.",
+      "covers": []
+    }
+  ],
+  "cheatsheet": {
+    "idea": "A harness is the program around an AI model that lets it do real work.",
+    "terms": [
+      { "term": "Model", "meaning": "The AI itself. It reads text and writes text." },
+      { "term": "Harness", "meaning": "The program that runs tools and manages the conversation for the model." },
+      { "term": "Agent", "meaning": "A model and a harness working together on a task." },
+      { "term": "Tool call", "meaning": "The model's request to do something, such as read a file." },
+      { "term": "Token", "meaning": "A small piece of text, often part of a word. Models read and charge by tokens." },
+      { "term": "Provider", "meaning": "The company or server that runs the model, such as OpenAI." }
+    ],
+    "rules": [
+      "The model never touches your computer. The harness does.",
+      "The model only knows what the harness sends it.",
+      "Every harness has the same core loop. The differences are in what surrounds it."
+    ],
+    "problems": [
+      { "problem": "The model cannot do anything by itself", "fix": "Give it tools, and run them for it." },
+      { "problem": "The model forgets between requests", "fix": "Save the conversation and send it again each time." },
+      { "problem": "The model can ask for something harmful", "fix": "Check risky actions before running them." }
+    ],
+    "compare": [
+      { "what": "Main idea", "pi": "Small core", "opencode": "Batteries included", "codex": "Safety first" },
+      { "what": "Language", "pi": "TypeScript", "opencode": "TypeScript", "codex": "Rust" },
+      { "what": "Built-in tools", "pi": "4", "opencode": "16", "codex": "Shell and file patching" },
+      { "what": "Sandbox", "pi": "None", "opencode": "None", "codex": "Yes" }
+    ]
+  }
+}

@@ -979,7 +979,7 @@ export function PropShape({ kind, ...args }: PropArgs & { kind: PropKind }) {
 
 /** Approximate top of each prop in px above floor, for placing badges and bubbles. */
 export const PROP_HEIGHT: Partial<Record<PropKind, number>> = {
-  user: 58,
+  user: 70,
   agent: 58,
   helper: 46,
   harness: 46,

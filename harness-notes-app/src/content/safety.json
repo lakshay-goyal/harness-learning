@@ -1,0 +1,1155 @@
+{
+  "slug": "safety",
+  "title": "Safety",
+  "summary": "How a harness stops an AI mistake from damaging your files or leaking your secrets.",
+  "posts": [
+    {
+      "slug": "asking-before-acting",
+      "title": "Allow, ask or deny",
+      "summary": "Before a tool runs, the harness checks your rules and decides: go ahead, ask you first, or refuse.",
+      "scene": {
+        "actors": [
+          {
+            "id": "model",
+            "prop": "model",
+            "label": "Model",
+            "at": [
+              0,
+              0
+            ]
+          },
+          {
+            "id": "gate",
+            "prop": "gate",
+            "label": "Your rules",
+            "at": [
+              1,
+              0
+            ]
+          },
+          {
+            "id": "files",
+            "prop": "folder",
+            "label": "Your files",
+            "at": [
+              2,
+              0
+            ]
+          },
+          {
+            "id": "you",
+            "prop": "user",
+            "label": "You",
+            "at": [
+              1,
+              1
+            ]
+          }
+        ],
+        "flows": [
+          {
+            "id": "wants",
+            "from": "model",
+            "to": "gate",
+            "label": "may I?",
+            "kind": "request"
+          },
+          {
+            "id": "run",
+            "from": "gate",
+            "to": "files",
+            "label": "allowed",
+            "kind": "data"
+          },
+          {
+            "id": "ask",
+            "from": "gate",
+            "to": "you",
+            "label": "is this OK?",
+            "kind": "control"
+          },
+          {
+            "id": "yes",
+            "from": "you",
+            "to": "gate",
+            "label": "yes, once",
+            "kind": "result"
+          },
+          {
+            "id": "no",
+            "from": "gate",
+            "to": "model",
+            "label": "denied",
+            "kind": "error"
+          }
+        ],
+        "steps": [
+          {
+            "text": "Allow: to fix the failing test, the model asks to edit the code. Your rules permit that, so it runs.",
+            "focus": [
+              "model",
+              "gate",
+              "files"
+            ],
+            "flows": [
+              "wants",
+              "run"
+            ],
+            "states": {
+              "gate": "open",
+              "files": "ok"
+            }
+          },
+          {
+            "text": "Ask: next it wants to delete a folder. The gate stays closed until you answer.",
+            "focus": [
+              "model",
+              "gate",
+              "you"
+            ],
+            "flows": [
+              "wants",
+              "ask"
+            ],
+            "states": {
+              "gate": "closed",
+              "you": "busy"
+            }
+          },
+          {
+            "text": "You say yes, once. The gate opens for that single action.",
+            "focus": [
+              "you",
+              "gate",
+              "files"
+            ],
+            "flows": [
+              "yes",
+              "run"
+            ],
+            "states": {
+              "gate": "open",
+              "files": "busy"
+            }
+          },
+          {
+            "text": "Deny: a force push is against your rules. Nothing runs, and the model is told why.",
+            "focus": [
+              "model",
+              "gate"
+            ],
+            "flows": [
+              "wants",
+              "no"
+            ],
+            "states": {
+              "gate": "closed",
+              "model": "bad"
+            }
+          }
+        ]
+      },
+      "intro": "You ask for a failing test to be fixed. The model may decide that deleting a folder would help. The harness needs a checkpoint between what the model wants and what really happens.",
+      "sections": [
+        {
+          "heading": "One gate, three answers",
+          "text": "Every tool call passes through the same checkpoint. Rules decide the answer:",
+          "list": [
+            "**Allow**: run it without bothering you.",
+            "**Ask**: wait for you to approve once, always, or not at all.",
+            "**Deny**: refuse, and tell the model so it can try another way."
+          ]
+        },
+        {
+          "heading": "Ask only when it matters",
+          "text": "If every step needs a click, people stop reading and approve everything. A good default is to allow normal work inside the project and ask when the model wants to reach outside it."
+        },
+        {
+          "heading": "When nobody is watching",
+          "text": "An automated run has no one to click “yes”. “Never ask” must then mean “refuse risky actions”. It must not mean “allow everything”."
+        }
+      ],
+      "compare": {
+        "pi": "Has no approval prompts. An add-on can block tool calls.",
+        "opencode": "Uses allow, ask and deny rules. Most things are allowed, but leaving the project asks.",
+        "codex": "Lets the model work inside a sandbox, and asks when it needs more access."
+      },
+      "remember": "Allow the routine, ask about the unusual, and deny when nobody can answer.",
+      "covers": [
+        "tool-call-gate",
+        "permission-ruleset",
+        "approval-policy-modes",
+        "workspace-boundary-check"
+      ]
+    },
+    {
+      "slug": "the-sandbox",
+      "title": "The sandbox: limits that always hold",
+      "summary": "A sandbox lets the operating system block forbidden actions, even ones the harness never saw coming.",
+      "scene": {
+        "actors": [
+          {
+            "id": "agent",
+            "prop": "agent",
+            "label": "Agent",
+            "at": [
+              0,
+              0
+            ]
+          },
+          {
+            "id": "box",
+            "prop": "sandbox",
+            "label": "Sandboxed tests",
+            "at": [
+              1,
+              0
+            ]
+          },
+          {
+            "id": "project",
+            "prop": "folder",
+            "label": "Your project",
+            "at": [
+              2,
+              0
+            ]
+          },
+          {
+            "id": "net",
+            "prop": "network",
+            "label": "Internet",
+            "at": [
+              1,
+              1
+            ]
+          },
+          {
+            "id": "you",
+            "prop": "user",
+            "label": "You",
+            "at": [
+              0,
+              1
+            ]
+          }
+        ],
+        "flows": [
+          {
+            "id": "run",
+            "from": "agent",
+            "to": "box",
+            "label": "run the tests",
+            "kind": "request"
+          },
+          {
+            "id": "write",
+            "from": "box",
+            "to": "project",
+            "label": "save results",
+            "kind": "data"
+          },
+          {
+            "id": "blocked",
+            "from": "box",
+            "to": "net",
+            "label": "blocked",
+            "kind": "error"
+          },
+          {
+            "id": "ask",
+            "from": "agent",
+            "to": "you",
+            "label": "needs internet",
+            "kind": "control"
+          },
+          {
+            "id": "yes",
+            "from": "you",
+            "to": "agent",
+            "label": "yes",
+            "kind": "result"
+          },
+          {
+            "id": "download",
+            "from": "box",
+            "to": "net",
+            "label": "download",
+            "kind": "request"
+          }
+        ],
+        "steps": [
+          {
+            "text": "The agent runs your tests. They start inside a closed box, not directly on your computer.",
+            "focus": [
+              "agent",
+              "box"
+            ],
+            "flows": [
+              "run"
+            ],
+            "states": {
+              "box": "closed"
+            }
+          },
+          {
+            "text": "The tests save a file in your project. The sandbox allows that.",
+            "focus": [
+              "box",
+              "project"
+            ],
+            "flows": [
+              "write"
+            ],
+            "states": {
+              "box": "closed",
+              "project": "ok"
+            }
+          },
+          {
+            "text": "Then they try to download something. The operating system blocks it, and the agent asks you.",
+            "focus": [
+              "box",
+              "net",
+              "you"
+            ],
+            "flows": [
+              "blocked",
+              "ask"
+            ],
+            "states": {
+              "box": "closed",
+              "net": "bad"
+            }
+          },
+          {
+            "text": "You agree. The command runs again with more access, and the download works.",
+            "focus": [
+              "you",
+              "agent",
+              "box",
+              "net"
+            ],
+            "flows": [
+              "yes",
+              "download"
+            ],
+            "states": {
+              "box": "open",
+              "net": "ok"
+            }
+          }
+        ]
+      },
+      "intro": "You approve `npm test`. It looks harmless, but the tests can run any code at all. An approval prompt only sees the command's name. It cannot see what the program does next.",
+      "sections": [
+        {
+          "heading": "Let the operating system say no",
+          "text": "A **sandbox** is a set of limits around a running program. The operating system enforces them, so they apply to every file the program opens and every connection it makes. A typical setup:",
+          "list": [
+            "Files in your project can be changed.",
+            "Most other files are read-only.",
+            "The internet is off."
+          ]
+        },
+        {
+          "heading": "Fewer questions, not more",
+          "text": "Most commands fit inside these limits, so they can run without asking. You only hear about the few that need more access."
+        },
+        {
+          "heading": "Some project files stay locked",
+          "text": "Git hooks and agent settings run later with your full permissions. Codex keeps those folders read-only, so the agent cannot quietly give itself more power."
+        }
+      ],
+      "compare": {
+        "pi": "No sandbox. It runs with your full permissions.",
+        "opencode": "No sandbox. It says its permission rules are not security isolation.",
+        "codex": "Runs commands in a sandbox on macOS, Linux and Windows."
+      },
+      "remember": "A prompt checks what a command says. A sandbox limits what it can do.",
+      "covers": [
+        "os-level-sandbox",
+        "sandbox-escalation-retry",
+        "protected-workspace-metadata"
+      ]
+    },
+    {
+      "slug": "spotting-risky-commands",
+      "title": "Spotting a risky command",
+      "summary": "One line can hide several commands, so the harness splits it up and checks each part.",
+      "scene": {
+        "actors": [
+          {
+            "id": "line",
+            "prop": "message",
+            "label": "One command line",
+            "at": [
+              0,
+              1
+            ]
+          },
+          {
+            "id": "reader",
+            "prop": "search",
+            "label": "Command reader",
+            "at": [
+              1,
+              1
+            ]
+          },
+          {
+            "id": "safe",
+            "prop": "terminal",
+            "label": "git status",
+            "at": [
+              2,
+              0
+            ]
+          },
+          {
+            "id": "risky",
+            "prop": "alarm",
+            "label": "rm -rf build",
+            "at": [
+              2,
+              2
+            ]
+          },
+          {
+            "id": "you",
+            "prop": "user",
+            "label": "You",
+            "at": [
+              1,
+              2
+            ]
+          }
+        ],
+        "flows": [
+          {
+            "id": "send",
+            "from": "line",
+            "to": "reader",
+            "label": "A && B",
+            "kind": "request"
+          },
+          {
+            "id": "partA",
+            "from": "reader",
+            "to": "safe",
+            "label": "part A",
+            "kind": "data"
+          },
+          {
+            "id": "partB",
+            "from": "reader",
+            "to": "risky",
+            "label": "part B",
+            "kind": "data"
+          },
+          {
+            "id": "ask",
+            "from": "risky",
+            "to": "you",
+            "label": "deletes files",
+            "kind": "control"
+          }
+        ],
+        "steps": [
+          {
+            "text": "The model sends one line: `git status && rm -rf build`. It starts out looking harmless.",
+            "focus": [
+              "line",
+              "reader"
+            ],
+            "flows": [
+              "send"
+            ],
+            "states": {
+              "reader": "busy"
+            }
+          },
+          {
+            "text": "The reader splits it into the two commands it really contains.",
+            "focus": [
+              "reader",
+              "safe",
+              "risky"
+            ],
+            "flows": [
+              "partA",
+              "partB"
+            ]
+          },
+          {
+            "text": "`git status` only looks at things, and your rules allow it.",
+            "focus": [
+              "safe"
+            ],
+            "states": {
+              "safe": "ok"
+            }
+          },
+          {
+            "text": "`rm -rf` deletes files for good. That part sets off the alarm, so you are asked first.",
+            "focus": [
+              "risky",
+              "you"
+            ],
+            "flows": [
+              "ask"
+            ],
+            "states": {
+              "risky": "bad",
+              "you": "busy"
+            }
+          }
+        ]
+      },
+      "intro": "Suppose you allow every command that starts with `git`. Then the model sends `git status && rm -rf build`. It starts with `git`, but it also deletes a folder.",
+      "sections": [
+        {
+          "heading": "Read the structure, not the first word",
+          "text": "`&&` joins two commands. Others can hide inside a script or behind a word like `sudo`. A careful harness breaks the line into its real commands and checks every one. If any part needs approval, the whole line waits."
+        },
+        {
+          "heading": "Remember approvals narrowly",
+          "text": "When you choose “always allow”, the harness has to decide what that covers. After you approve `git checkout main`, remembering `git checkout` is useful. Remembering all of `git` is too much."
+        },
+        {
+          "heading": "Reading has limits",
+          "text": "The text of a command does not show what a script does once it runs. This check works best with a sandbox behind it."
+        }
+      ],
+      "compare": {
+        "pi": "Does not check commands itself. An example add-on asks before deletes.",
+        "opencode": "Splits the line, checks each command, and remembers approvals by its first words.",
+        "codex": "Splits the line, and the strictest rule wins. With no matching rule, forced deletes still ask."
+      },
+      "remember": "Check every command in the line, not only the first one.",
+      "covers": [
+        "shell-command-permission-parsing",
+        "dangerous-command-heuristics",
+        "command-rule-policy"
+      ]
+    },
+    {
+      "slug": "letting-ai-approve",
+      "title": "Letting a second AI approve",
+      "summary": "A separate reviewer model can answer approval questions for you, and a failed review counts as no.",
+      "scene": {
+        "actors": [
+          {
+            "id": "agent",
+            "prop": "agent",
+            "label": "Agent",
+            "at": [
+              0,
+              0
+            ]
+          },
+          {
+            "id": "gate",
+            "prop": "gate",
+            "label": "Approval",
+            "at": [
+              0,
+              1
+            ]
+          },
+          {
+            "id": "command",
+            "prop": "terminal",
+            "label": "Command",
+            "at": [
+              0,
+              2
+            ]
+          },
+          {
+            "id": "reviewer",
+            "prop": "model",
+            "label": "Reviewer model",
+            "at": [
+              1,
+              1
+            ]
+          },
+          {
+            "id": "words",
+            "prop": "message",
+            "label": "Your request",
+            "at": [
+              2,
+              1
+            ]
+          }
+        ],
+        "flows": [
+          {
+            "id": "want",
+            "from": "agent",
+            "to": "gate",
+            "label": "needs internet",
+            "kind": "request"
+          },
+          {
+            "id": "check",
+            "from": "gate",
+            "to": "reviewer",
+            "label": "is this OK?",
+            "kind": "request"
+          },
+          {
+            "id": "evidence",
+            "from": "words",
+            "to": "reviewer",
+            "label": "fix the test",
+            "kind": "data"
+          },
+          {
+            "id": "allow",
+            "from": "reviewer",
+            "to": "gate",
+            "label": "low risk: allow",
+            "kind": "result"
+          },
+          {
+            "id": "run",
+            "from": "gate",
+            "to": "command",
+            "label": "run it",
+            "kind": "data"
+          },
+          {
+            "id": "fail",
+            "from": "reviewer",
+            "to": "gate",
+            "label": "no answer",
+            "kind": "error"
+          }
+        ],
+        "steps": [
+          {
+            "text": "To fix the failing test, the agent wants to download a missing package. That needs approval.",
+            "focus": [
+              "agent",
+              "gate"
+            ],
+            "flows": [
+              "want"
+            ],
+            "states": {
+              "gate": "closed"
+            }
+          },
+          {
+            "text": "A second model gets the question instead of you. It also sees what you originally asked for.",
+            "focus": [
+              "gate",
+              "reviewer",
+              "words"
+            ],
+            "flows": [
+              "check",
+              "evidence"
+            ],
+            "states": {
+              "gate": "closed",
+              "reviewer": "busy"
+            }
+          },
+          {
+            "text": "The download fits your request and the risk is low. The reviewer allows it.",
+            "focus": [
+              "reviewer",
+              "gate",
+              "command"
+            ],
+            "flows": [
+              "allow",
+              "run"
+            ],
+            "states": {
+              "gate": "open",
+              "reviewer": "ok",
+              "command": "ok"
+            }
+          },
+          {
+            "text": "If the reviewer crashes or takes too long, the gate stays closed.",
+            "focus": [
+              "reviewer",
+              "gate"
+            ],
+            "flows": [
+              "fail"
+            ],
+            "states": {
+              "gate": "closed",
+              "reviewer": "bad",
+              "command": "off"
+            }
+          }
+        ]
+      },
+      "intro": "Approval questions interrupt you, and after the tenth one you may stop reading them. On an overnight run, nobody is there to answer. Fixed rules cannot help much either, because they do not know what you meant.",
+      "sections": [
+        {
+          "heading": "A reviewer with one job",
+          "text": "The harness can send the question to a separate model. This **reviewer** does not do the task. It looks at the planned action and your request, then answers allow or deny, with a risk level and a reason."
+        },
+        {
+          "heading": "Three rules keep it honest",
+          "text": "A reviewer can be fooled or wrong, so Codex limits it:",
+          "list": [
+            "**Trust only the right words.** Your messages can give permission. Text from a web page or a command cannot.",
+            "**Treat failure as no.** A crash or a timeout never becomes an approval.",
+            "**Stop after repeated denials.** Three in a row end the turn, so the agent cannot keep hunting for a workaround."
+          ]
+        }
+      ],
+      "compare": {
+        "pi": "Has no approval step, so there is nothing to review.",
+        "codex": "Offers it as an option. You are still the default reviewer."
+      },
+      "remember": "An AI can approve for you only if every doubt and failure ends in no.",
+      "covers": [
+        "llm-approval-reviewer"
+      ]
+    },
+    {
+      "slug": "guarding-secrets-and-network",
+      "title": "Stopping secrets from leaking out",
+      "summary": "Keep real keys away from commands, and let traffic leave only for sites you approved.",
+      "scene": {
+        "actors": [
+          {
+            "id": "tests",
+            "prop": "terminal",
+            "label": "Tests",
+            "at": [
+              0,
+              1
+            ]
+          },
+          {
+            "id": "guard",
+            "prop": "shield",
+            "label": "Network guard",
+            "at": [
+              1,
+              1
+            ]
+          },
+          {
+            "id": "key",
+            "prop": "key",
+            "label": "Real key",
+            "at": [
+              1,
+              0
+            ]
+          },
+          {
+            "id": "github",
+            "prop": "server",
+            "label": "GitHub",
+            "at": [
+              2,
+              1
+            ]
+          },
+          {
+            "id": "unknown",
+            "prop": "network",
+            "label": "Unknown site",
+            "at": [
+              1,
+              2
+            ]
+          }
+        ],
+        "flows": [
+          {
+            "id": "out",
+            "from": "tests",
+            "to": "guard",
+            "label": "with a fake key",
+            "kind": "request"
+          },
+          {
+            "id": "swap",
+            "from": "key",
+            "to": "guard",
+            "label": "real key",
+            "kind": "control"
+          },
+          {
+            "id": "pass",
+            "from": "guard",
+            "to": "github",
+            "label": "allowed",
+            "kind": "data"
+          },
+          {
+            "id": "leak",
+            "from": "tests",
+            "to": "guard",
+            "label": "send a file",
+            "kind": "request"
+          },
+          {
+            "id": "stop",
+            "from": "guard",
+            "to": "unknown",
+            "label": "blocked",
+            "kind": "error"
+          }
+        ],
+        "steps": [
+          {
+            "text": "The tests need a file from GitHub. Their only way out is through the network guard.",
+            "focus": [
+              "tests",
+              "guard"
+            ],
+            "flows": [
+              "out"
+            ],
+            "states": {
+              "guard": "busy"
+            }
+          },
+          {
+            "text": "GitHub is on the approved list. The guard swaps in the real key and lets the request through.",
+            "focus": [
+              "key",
+              "guard",
+              "github"
+            ],
+            "flows": [
+              "swap",
+              "pass"
+            ],
+            "states": {
+              "github": "ok"
+            }
+          },
+          {
+            "text": "Then a bad script tries to send your file to an unknown site. The guard blocks it.",
+            "focus": [
+              "tests",
+              "guard",
+              "unknown"
+            ],
+            "flows": [
+              "leak",
+              "stop"
+            ],
+            "states": {
+              "unknown": "bad",
+              "tests": "bad"
+            }
+          }
+        ]
+      },
+      "intro": "Your computer holds passwords and **API keys**, the secret codes that let programs use your accounts. A command run by the agent may be able to read them. If it can also reach the internet, it can send them anywhere.",
+      "sections": [
+        {
+          "heading": "Guard the way out",
+          "text": "Turning the internet off breaks useful work. Leaving it on lets data escape. A **proxy** is the middle path: a guard that all traffic must pass through. It knows which sites are approved, and blocks or asks about the rest."
+        },
+        {
+          "heading": "Guard the keys",
+          "text": "A few habits keep secrets out of reach:",
+          "list": [
+            "Save keys in files that only your user account can read.",
+            "Put a reference to the key in settings, not the key itself.",
+            "Remove keys from bug reports.",
+            "Give commands a fake key, and add the real one at the guard."
+          ]
+        }
+      ],
+      "compare": {
+        "pi": "Protects its key file and cleans bug reports, but has no network control.",
+        "opencode": "Asks before reading `.env` files, though a shell command can still read them.",
+        "codex": "Internet off by default, with an optional guard. Swapping keys is experimental."
+      },
+      "remember": "A secret is safe when the command never holds it and cannot send it.",
+      "covers": [
+        "egress-policy-proxy",
+        "secret-handling"
+      ]
+    },
+    {
+      "slug": "trusting-a-project",
+      "title": "Opening someone else's project",
+      "summary": "A downloaded project can contain code that runs when your agent starts, so the harness asks first.",
+      "scene": {
+        "actors": [
+          {
+            "id": "repo",
+            "prop": "folder",
+            "label": "Downloaded project",
+            "at": [
+              0,
+              2
+            ]
+          },
+          {
+            "id": "plugin",
+            "prop": "plugin",
+            "label": "Its plugins",
+            "at": [
+              0,
+              1
+            ]
+          },
+          {
+            "id": "lock",
+            "prop": "lock",
+            "label": "Trust check",
+            "at": [
+              1,
+              1
+            ]
+          },
+          {
+            "id": "you",
+            "prop": "user",
+            "label": "You",
+            "at": [
+              1,
+              0
+            ]
+          },
+          {
+            "id": "harness",
+            "prop": "harness",
+            "label": "Harness",
+            "at": [
+              2,
+              1
+            ]
+          }
+        ],
+        "flows": [
+          {
+            "id": "contains",
+            "from": "repo",
+            "to": "plugin",
+            "label": "contains",
+            "kind": "data"
+          },
+          {
+            "id": "try",
+            "from": "plugin",
+            "to": "lock",
+            "label": "wants to load",
+            "kind": "request"
+          },
+          {
+            "id": "ask",
+            "from": "lock",
+            "to": "you",
+            "label": "trust this?",
+            "kind": "control"
+          },
+          {
+            "id": "yes",
+            "from": "you",
+            "to": "lock",
+            "label": "yes",
+            "kind": "result"
+          },
+          {
+            "id": "load",
+            "from": "lock",
+            "to": "harness",
+            "label": "plugins load",
+            "kind": "data"
+          }
+        ],
+        "steps": [
+          {
+            "text": "You download a project to fix its failing test. It brings its own agent plugins.",
+            "focus": [
+              "repo",
+              "plugin"
+            ],
+            "flows": [
+              "contains"
+            ]
+          },
+          {
+            "text": "You start the agent there. The plugins want to load, but the lock holds them back.",
+            "focus": [
+              "plugin",
+              "lock"
+            ],
+            "flows": [
+              "try"
+            ],
+            "states": {
+              "lock": "closed"
+            }
+          },
+          {
+            "text": "The harness asks whether you trust this folder. Nothing from it has run yet.",
+            "focus": [
+              "lock",
+              "you"
+            ],
+            "flows": [
+              "ask"
+            ],
+            "states": {
+              "lock": "closed",
+              "you": "busy"
+            }
+          },
+          {
+            "text": "You say yes, so the plugins load. Say no, and you can still work without them.",
+            "focus": [
+              "you",
+              "lock",
+              "harness"
+            ],
+            "flows": [
+              "yes",
+              "load"
+            ],
+            "states": {
+              "lock": "open",
+              "harness": "ok"
+            }
+          }
+        ]
+      },
+      "intro": "You download a project and start your agent inside it. The project has its own agent settings and plugins. If they load by themselves, a stranger's code is running on your computer before you type a word.",
+      "sections": [
+        {
+          "heading": "Ask once per folder",
+          "text": "A **trust check** holds back everything in the project that can run code or change how the agent behaves. You decide whether to trust the folder, and the harness remembers your answer."
+        },
+        {
+          "heading": "Trust opens the door, nothing more",
+          "text": "Trusting a folder lets its settings load. It does not make each later action safe. Approval rules and a sandbox still have work to do."
+        },
+        {
+          "heading": "What about instruction files?",
+          "text": "Projects often include `AGENTS.md`, a text file of advice for the agent. It is not code, but bad advice can still mislead a model. Harnesses disagree about whether to hold it back."
+        }
+      ],
+      "compare": {
+        "pi": "Asks before loading project settings and plugins. `AGENTS.md` always loads.",
+        "opencode": "Has no trust check. Project plugins run when you open the folder.",
+        "codex": "Asks first, and also skips `AGENTS.md` in projects marked untrusted."
+      },
+      "remember": "Opening a project can run its code, so decide if you trust it first.",
+      "covers": [
+        "project-trust-gate"
+      ]
+    }
+  ],
+  "cheatsheet": {
+    "idea": "Safety comes in layers: rules decide what to ask about, and a sandbox limits what can go wrong.",
+    "terms": [
+      {
+        "term": "Permission rule",
+        "meaning": "A line that says allow, ask or deny for a kind of action."
+      },
+      {
+        "term": "Approval",
+        "meaning": "Your yes or no to one action, or to every action like it."
+      },
+      {
+        "term": "Sandbox",
+        "meaning": "Limits on a running program, enforced by the operating system."
+      },
+      {
+        "term": "Escalation",
+        "meaning": "Running a command again with more access, after approval."
+      },
+      {
+        "term": "Reviewer model",
+        "meaning": "A second AI that answers approval questions for you."
+      },
+      {
+        "term": "Proxy",
+        "meaning": "A guard that all network traffic has to pass through."
+      },
+      {
+        "term": "API key",
+        "meaning": "A secret code that lets a program use your account."
+      },
+      {
+        "term": "Trust check",
+        "meaning": "A question before a project's own plugins and settings load."
+      }
+    ],
+    "rules": [
+      "Allow routine work, and ask at the edge of the project.",
+      "Refuse when nobody can answer. Never ask does not mean allow.",
+      "Treat a failed safety check as a no.",
+      "Check every command in a line, not only the first.",
+      "Do not count on prompts alone. Only a sandbox sees what a program really does.",
+      "Trust a downloaded project before you load its plugins."
+    ],
+    "problems": [
+      {
+        "problem": "Too many approval questions",
+        "fix": "Run commands in a sandbox, and ask only when one needs more access."
+      },
+      {
+        "problem": "A harmless line hides a dangerous command",
+        "fix": "Split the line and check each part."
+      },
+      {
+        "problem": "An unattended run waits forever for a yes",
+        "fix": "Refuse by default when nobody can answer."
+      },
+      {
+        "problem": "A script tries to send your keys away",
+        "fix": "Keep real keys out of commands, and limit which sites they can reach."
+      },
+      {
+        "problem": "The agent edits files that give it more power",
+        "fix": "Keep its settings and Git hooks read-only."
+      }
+    ],
+    "compare": [
+      {
+        "what": "Approval prompts",
+        "pi": "None, add-ons can block",
+        "opencode": "Allow, ask, deny rules",
+        "codex": "Asks when more access is needed"
+      },
+      {
+        "what": "Sandbox",
+        "pi": "None",
+        "opencode": "None",
+        "codex": "Yes, on by default"
+      },
+      {
+        "what": "Network limits",
+        "pi": "None",
+        "opencode": "None",
+        "codex": "Internet off by default"
+      },
+      {
+        "what": "AI reviewer",
+        "pi": "None",
+        "opencode": "Not covered in our notes",
+        "codex": "Optional"
+      },
+      {
+        "what": "Project trust check",
+        "pi": "Yes",
+        "opencode": "None",
+        "codex": "Yes"
+      }
+    ]
+  }
+}

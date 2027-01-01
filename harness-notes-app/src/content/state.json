@@ -1,0 +1,287 @@
+{
+  "slug": "state",
+  "title": "Saving sessions",
+  "summary": "How a harness saves your work so you can stop, go back, undo, and recover from a crash.",
+  "posts": [
+    {
+      "slug": "saving-every-step",
+      "title": "Saving every step",
+      "summary": "The harness saves each step as it happens, so closing the window does not lose your work.",
+      "scene": {
+        "actors": [
+          { "id": "you", "prop": "user", "label": "You", "at": [0, 0] },
+          { "id": "harness", "prop": "harness", "label": "Harness", "at": [1, 0] },
+          { "id": "log", "prop": "log", "label": "Session log", "at": [2, 0] },
+          { "id": "list", "prop": "checklist", "label": "List of chats", "at": [1, 1] }
+        ],
+        "flows": [
+          { "id": "ask", "from": "you", "to": "harness", "label": "your message", "kind": "request" },
+          { "id": "save", "from": "harness", "to": "log", "label": "add a line", "kind": "data" },
+          { "id": "title", "from": "log", "to": "list", "label": "name and date", "kind": "data" },
+          { "id": "esc", "from": "you", "to": "harness", "label": "Esc", "kind": "control" },
+          { "id": "pick", "from": "you", "to": "list", "label": "open this chat", "kind": "request" },
+          { "id": "load", "from": "log", "to": "harness", "label": "read it back", "kind": "result" }
+        ],
+        "steps": [
+          { "text": "You ask: “Fix the failing test.” Your message is saved straight away.", "focus": ["you", "harness", "log"], "flows": ["ask", "save"] },
+          { "text": "Each reply and tool result is added too. The chat appears in your list.", "focus": ["harness", "log", "list"], "flows": ["save", "title"], "states": { "harness": "busy" } },
+          { "text": "You press Esc mid-reply. The harness records that the reply was stopped.", "focus": ["you", "harness", "log"], "flows": ["esc", "save"], "states": { "harness": "bad" } },
+          { "text": "Tomorrow you pick the chat from the list. The harness reads the log and continues.", "focus": ["list", "log", "harness"], "flows": ["pick", "load"], "states": { "harness": "ok" } }
+        ]
+      },
+      "intro": "The agent has worked on your test for twenty minutes. Then you close the laptop. If the conversation was only in memory, it would be gone.",
+      "sections": [
+        {
+          "heading": "Add, never erase",
+          "text": "pi and Codex keep a **session log**, like a diary. Each message and tool result becomes a new entry at the end. Old entries are not rewritten. A crash may cut off the last entry, but the earlier ones are still there."
+        },
+        {
+          "heading": "What about half a reply?",
+          "text": "You may stop the model in the middle of a sentence. A good harness does not pretend the reply was finished. It records that you stopped it."
+        },
+        {
+          "heading": "Finding old chats",
+          "text": "Reading every log to build a list of chats is slow. Codex also keeps the names and dates in a small database. If that breaks, it is rebuilt from the logs."
+        }
+      ],
+      "compare": {
+        "pi": "One text file per chat. A stopped reply is saved, but not shown to the model again.",
+        "opencode": "Everything goes into one database. It saves what had arrived when you stopped.",
+        "codex": "One text file per chat, plus a small database for the list. Saves only finished pieces."
+      },
+      "remember": "Save each step as it happens, and only ever add to the end.",
+      "covers": ["event-sourced-session-store", "partial-message-persistence", "sqlite-session-index", "session-tree"]
+    },
+    {
+      "slug": "what-you-see-vs-what-the-model-sees",
+      "title": "Your view versus the model's view",
+      "summary": "You can scroll through the whole chat. The model gets a shorter, cleaner version built from it.",
+      "scene": {
+        "actors": [
+          { "id": "log", "prop": "log", "label": "Full log", "at": [0, 1] },
+          { "id": "screen", "prop": "screen", "label": "Your screen", "at": [0, 0] },
+          { "id": "filter", "prop": "compressor", "label": "Builds the view", "at": [1, 1] },
+          { "id": "view", "prop": "context", "label": "Model's view", "at": [2, 1], "level": 0 },
+          { "id": "model", "prop": "model", "label": "Model", "at": [2, 0] }
+        ],
+        "flows": [
+          { "id": "all", "from": "log", "to": "screen", "label": "everything", "kind": "data" },
+          { "id": "read", "from": "log", "to": "filter", "label": "full history", "kind": "data" },
+          { "id": "short", "from": "filter", "to": "view", "label": "short version", "kind": "data" },
+          { "id": "send", "from": "view", "to": "model", "label": "request", "kind": "request" }
+        ],
+        "steps": [
+          { "text": "The log keeps everything, even a reply that failed. Your screen can show all of it.", "focus": ["log", "screen"], "flows": ["all"] },
+          { "text": "For the next request, the harness reads the log and builds a shorter version.", "focus": ["log", "filter"], "flows": ["read"], "states": { "filter": "busy" } },
+          { "text": "Old messages become a summary, and the failed reply is left out.", "focus": ["filter", "view"], "flows": ["short"], "levels": { "view": 0.4 } },
+          { "text": "The model gets only this short version. The full log has not changed.", "focus": ["view", "model", "log"], "flows": ["send"], "states": { "model": "busy", "log": "ok" } }
+        ]
+      },
+      "intro": "You have chatted with the agent all afternoon. You want to scroll back through everything. The model cannot read that much at once, and old mistakes would only distract it.",
+      "sections": [
+        {
+          "heading": "One log, two views",
+          "text": "The harness keeps one full log. From that log it builds a separate view for the model. This is called a **projection**. Think of a long recording and the short highlights made from it."
+        },
+        {
+          "heading": "What changes in the model's view",
+          "text": "The full log stays as it was. In the model's view:",
+          "list": [
+            "Older messages are replaced by a summary.",
+            "A reply that failed can be hidden.",
+            "A huge tool result can be swapped for a short note."
+          ]
+        },
+        {
+          "heading": "Why not edit the log?",
+          "text": "If you delete something, you can never check what really happened. If you keep two separate histories, they slowly stop matching. Building the view from one log avoids both problems."
+        }
+      ],
+      "compare": {
+        "pi": "Builds the view from the log for every request. Small notes in the log hide or replace entries.",
+        "opencode": "Reads its database again at each step, starting from the latest summary.",
+        "codex": "Keeps a working list in memory. It rebuilds from the log when you reopen or copy a chat."
+      },
+      "remember": "Keep everything in the log, and send the model only what it needs.",
+      "covers": ["context-projection", "context-edit-overlay"]
+    },
+    {
+      "slug": "branching-a-conversation",
+      "title": "Going back to try another way",
+      "summary": "You can return to an earlier message and try again without losing your first attempt.",
+      "scene": {
+        "actors": [
+          { "id": "root", "prop": "message", "label": "“Fix the test”", "at": [0, 1] },
+          { "id": "one", "prop": "branch", "label": "Attempt 1", "at": [1, 0] },
+          { "id": "two", "prop": "branch", "label": "Attempt 2", "at": [1, 1] },
+          { "id": "model", "prop": "model", "label": "Model", "at": [2, 1] },
+          { "id": "fork", "prop": "file", "label": "New chat", "at": [1, 2] }
+        ],
+        "flows": [
+          { "id": "first", "from": "root", "to": "one", "label": "first try", "kind": "data" },
+          { "id": "second", "from": "root", "to": "two", "label": "second try", "kind": "data" },
+          { "id": "see", "from": "two", "to": "model", "label": "this path only", "kind": "request" },
+          { "id": "copy", "from": "two", "to": "fork", "label": "copy this path", "kind": "data" }
+        ],
+        "steps": [
+          { "text": "You ask for a fix. The agent's first attempt goes the wrong way.", "focus": ["root", "one"], "flows": ["first"], "states": { "one": "bad" } },
+          { "text": "You go back to your message and try again. Attempt 1 is still saved.", "focus": ["root", "two"], "flows": ["second"], "states": { "one": "off", "two": "busy" } },
+          { "text": "The model sees only the path you are on. Attempt 1 does not confuse it.", "focus": ["two", "model"], "flows": ["see"], "states": { "one": "off", "model": "busy" } },
+          { "text": "A fork copies this path into a new chat, so the two can grow apart.", "focus": ["two", "fork"], "flows": ["copy"], "states": { "one": "off", "fork": "ok" } }
+        ]
+      },
+      "intro": "The agent's first idea for fixing the test was bad. You want to go back to your question and try something else. You also do not want to throw the first attempt away.",
+      "sections": [
+        {
+          "heading": "A chat can be a tree",
+          "text": "Each saved message can remember which message came before it. Two attempts can then grow from the same question, like **branches** on a tree. The harness marks the branch you are on and sends only that path to the model."
+        },
+        {
+          "heading": "A fork is a separate copy",
+          "text": "A **fork** copies the conversation up to one point into a new chat. Use a branch to try another idea in the same chat. Use a fork when you want two chats that carry on separately."
+        },
+        {
+          "heading": "Your files do not go back",
+          "text": "Going back in the chat changes the conversation only. Files the agent edited stay edited. Undoing those is a separate job, covered in the next post."
+        }
+      ],
+      "compare": {
+        "pi": "Has both. `/tree` moves between branches in one file, and `/fork` makes a new chat.",
+        "opencode": "Has forks but no tree. A fork is a copy in the same database.",
+        "codex": "Each chat is one straight line. Going back or forking writes a new file."
+      },
+      "remember": "A branch stays in the same chat. A fork starts a new one.",
+      "covers": ["session-tree", "session-fork"]
+    },
+    {
+      "slug": "undoing-file-changes",
+      "title": "Undoing file changes",
+      "summary": "A harness can take a snapshot of your files before each step, so a bad edit can be reversed.",
+      "scene": {
+        "actors": [
+          { "id": "agent", "prop": "agent", "label": "Agent", "at": [0, 1] },
+          { "id": "files", "prop": "folder", "label": "Your project", "at": [1, 1] },
+          { "id": "camera", "prop": "camera", "label": "Snapshot", "at": [1, 0] },
+          { "id": "store", "prop": "database", "label": "Private store", "at": [2, 0] }
+        ],
+        "flows": [
+          { "id": "shoot", "from": "files", "to": "camera", "label": "files now", "kind": "data" },
+          { "id": "keep", "from": "camera", "to": "store", "label": "save", "kind": "data" },
+          { "id": "edit", "from": "agent", "to": "files", "label": "edits 3 files", "kind": "data" },
+          { "id": "restore", "from": "store", "to": "files", "label": "old files", "kind": "result" },
+          { "id": "redo", "from": "store", "to": "files", "label": "edits return", "kind": "control" }
+        ],
+        "steps": [
+          { "text": "Before the agent starts, the harness saves a snapshot of your files.", "focus": ["files", "camera", "store"], "flows": ["shoot", "keep"], "states": { "camera": "busy" } },
+          { "text": "The agent edits three files to fix the test. Now more tests fail.", "focus": ["agent", "files"], "flows": ["edit"], "states": { "files": "bad" } },
+          { "text": "You choose undo. The old files come back from the snapshot.", "focus": ["store", "files"], "flows": ["restore"], "states": { "files": "ok" } },
+          { "text": "Changed your mind? Redo brings the edits back, until you send your next message.", "focus": ["store", "files"], "flows": ["redo"], "states": { "files": "busy" } }
+        ]
+      },
+      "intro": "The agent edits three files, and now more tests fail than before. You want your files back as they were. Going back in the chat does not do that, because the edits are already on your disk.",
+      "sections": [
+        {
+          "heading": "Take a picture first",
+          "text": "A **snapshot** is a saved copy of your project at one moment. OpenCode takes one around every step of the agent's work. When you undo, it restores the files that changed and hides the messages that came after."
+        },
+        {
+          "heading": "Keep it away from your Git",
+          "text": "Git is the tool many developers use to save versions of their code. Snapshots could go in there too, but they would clutter your history. OpenCode uses a separate, private Git store."
+        },
+        {
+          "heading": "What it will not save",
+          "text": "Undo is useful, but it has limits in OpenCode:",
+          "list": [
+            "It works only in projects that use Git.",
+            "New files over 2 MiB are skipped.",
+            "Files you told Git to ignore are skipped."
+          ]
+        }
+      ],
+      "compare": {
+        "pi": "No built-in undo for files. An example add-on does it with Git.",
+        "opencode": "Built in, with `/undo` and `/redo`.",
+        "codex": "Had undo for a while, then removed it. A bug had disturbed users' own Git work."
+      },
+      "remember": "Going back in the chat does not bring your files back. A snapshot can.",
+      "covers": ["workspace-snapshots"]
+    },
+    {
+      "slug": "surviving-a-crash",
+      "title": "Surviving a crash",
+      "summary": "After a crash, the harness should not blindly repeat an action that may have already happened.",
+      "scene": {
+        "actors": [
+          { "id": "log", "prop": "log", "label": "Saved plan", "at": [0, 1] },
+          { "id": "harness", "prop": "harness", "label": "Harness", "at": [1, 1] },
+          { "id": "tool", "prop": "editor", "label": "Edit test file", "at": [1, 2] },
+          { "id": "model", "prop": "model", "label": "Model", "at": [2, 1] }
+        ],
+        "flows": [
+          { "id": "plan", "from": "harness", "to": "log", "label": "about to edit", "kind": "data" },
+          { "id": "run", "from": "harness", "to": "tool", "label": "edit", "kind": "request" },
+          { "id": "read", "from": "log", "to": "harness", "label": "no result found", "kind": "result" },
+          { "id": "tell", "from": "harness", "to": "model", "label": "may be half done", "kind": "error" }
+        ],
+        "steps": [
+          { "text": "Before editing the test file, the harness saves a note: “About to edit.”", "focus": ["harness", "log"], "flows": ["plan"], "states": { "log": "busy" } },
+          { "text": "The edit starts. Then the computer crashes before a result is saved.", "focus": ["harness", "tool"], "flows": ["run"], "states": { "harness": "off", "tool": "bad" } },
+          { "text": "After a restart, the harness finds the note but no result.", "focus": ["log", "harness"], "flows": ["read"], "states": { "harness": "busy" } },
+          { "text": "It does not edit again. It tells the model the edit may be half done.", "focus": ["harness", "model"], "flows": ["tell"], "states": { "tool": "off", "model": "busy" } }
+        ]
+      },
+      "intro": "The agent is editing a file when your computer crashes. Did the edit happen? Nobody knows. If the harness runs it again, the same change could be made twice.",
+      "sections": [
+        {
+          "heading": "Write it down before and after",
+          "text": "A careful harness saves a note before it runs a tool, and the result after. If it restarts and finds a note without a result, it knows that tool was interrupted."
+        },
+        {
+          "heading": "Repeat only what is safe",
+          "text": "Some actions can be repeated without harm, such as a search. Others cannot, such as adding a line to a file. So the safe choice is to run a tool again only if it was marked as safe to repeat. For anything else, tell the model the work may be half done. It can then look at the file and decide."
+        }
+      ],
+      "compare": {
+        "pi": "An experimental version saves every step and repeats only tools marked safe. The normal version does not.",
+        "opencode": "Never runs an interrupted tool again. It reports the call as interrupted.",
+        "codex": "Can continue unfinished work after its background service restarts. Interrupted tools are not run again."
+      },
+      "remember": "If you cannot tell whether an action happened, do not repeat it blindly.",
+      "covers": ["durable-execution", "crash-safe-tool-replay"]
+    }
+  ],
+  "cheatsheet": {
+    "idea": "Save everything that happens in one log, and build everything else from it.",
+    "terms": [
+      { "term": "Session", "meaning": "One saved chat with the agent, including its tool results." },
+      { "term": "Session log", "meaning": "A diary of the chat. New entries go at the end." },
+      { "term": "Projection", "meaning": "The shorter view of the log that is sent to the model." },
+      { "term": "Branch", "meaning": "Another path in the same chat, starting from an earlier message." },
+      { "term": "Fork", "meaning": "A new chat copied from a point in an old one." },
+      { "term": "Snapshot", "meaning": "A saved copy of your project files at one moment." },
+      { "term": "Resume", "meaning": "Open a saved chat and carry on." }
+    ],
+    "rules": [
+      "Save each step as it happens.",
+      "Add to the log. Do not rewrite it.",
+      "Keep the full history, but send the model a shorter view.",
+      "Treat the chat and your files separately. Going back in one does not change the other.",
+      "Repeat an interrupted action only if it is marked safe."
+    ],
+    "problems": [
+      { "problem": "You stop a reply halfway", "fix": "Record that it was stopped, so nobody thinks it finished." },
+      { "problem": "The chat is too long for the model", "fix": "Build a shorter view, and keep the full log." },
+      { "problem": "The first attempt went wrong", "fix": "Go back to an earlier message and branch or fork." },
+      { "problem": "The agent broke your files", "fix": "Restore a snapshot, or use Git if there is none." },
+      { "problem": "A crash during a tool call", "fix": "Tell the model it may be half done. Do not rerun it blindly." }
+    ],
+    "compare": [
+      { "what": "Saved as", "pi": "One text file per chat", "opencode": "One database", "codex": "Text files plus a small database" },
+      { "what": "Model's view", "pi": "Rebuilt for each request", "opencode": "Rebuilt for each step", "codex": "Kept in memory, rebuilt on reopen" },
+      { "what": "Branches in one chat", "pi": "Yes", "opencode": "No", "codex": "No" },
+      { "what": "Fork to a new chat", "pi": "Yes", "opencode": "Yes", "codex": "Yes" },
+      { "what": "Undo file changes", "pi": "Example add-on only", "opencode": "Yes, in Git projects", "codex": "Removed" },
+      { "what": "Interrupted tools", "pi": "Repeated only if safe (experimental)", "opencode": "Never repeated", "codex": "Never repeated" }
+    ]
+  }
+}

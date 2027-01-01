@@ -1,0 +1,290 @@
+{
+  "slug": "loop",
+  "title": "The loop",
+  "summary": "An agent works by asking the model, running tools, and repeating until the work is done.",
+  "posts": [
+    {
+      "slug": "how-the-loop-works",
+      "title": "How the loop works",
+      "summary": "An agent asks the model, runs the tool it picks, and asks again until no tools are needed.",
+      "scene": {
+        "actors": [
+          { "id": "chat", "prop": "context", "label": "Conversation", "at": [0, 0], "level": 0.1 },
+          { "id": "model", "prop": "model", "label": "Model", "at": [1, 0] },
+          { "id": "tool", "prop": "terminal", "label": "Tools", "at": [1, 1] },
+          { "id": "you", "prop": "user", "label": "You", "at": [2, 0] }
+        ],
+        "flows": [
+          { "id": "ask", "from": "chat", "to": "model", "label": "what next?", "kind": "request" },
+          { "id": "call", "from": "model", "to": "tool", "label": "run the tests", "kind": "request" },
+          { "id": "back", "from": "tool", "to": "chat", "label": "1 test failed", "kind": "result" },
+          { "id": "done", "from": "model", "to": "you", "label": "it is fixed", "kind": "result" }
+        ],
+        "steps": [
+          { "text": "“Fix the failing test” goes into the conversation. The model reads it and decides what to do next.", "focus": ["chat", "model"], "flows": ["ask"], "states": { "model": "busy" }, "levels": { "chat": 0.2 } },
+          { "text": "The model asks for a tool: “Run the tests.” The harness runs it.", "focus": ["model", "tool"], "flows": ["call"], "states": { "tool": "busy" } },
+          { "text": "The result joins the conversation, and the model is asked again. This circle is the loop.", "focus": ["tool", "chat", "model"], "flows": ["back", "ask"], "levels": { "chat": 0.5 } },
+          { "text": "When the model answers without asking for a tool, the loop ends and you get the answer.", "focus": ["model", "you"], "flows": ["done"], "states": { "you": "ok" }, "levels": { "chat": 0.65 } }
+        ]
+      },
+      "intro": "Fixing a failing test takes several moves: run it, read the code, edit, run it again. A model cannot plan all of that in one reply, because it has not seen the results yet. So the harness lets it take one step at a time.",
+      "sections": [
+        {
+          "heading": "One trip around is a turn",
+          "text": "Each **turn** has the same three parts:",
+          "list": [
+            "Send the conversation to the model.",
+            "Run any tools it asks for.",
+            "Add the results to the conversation."
+          ]
+        },
+        {
+          "heading": "How it knows to stop",
+          "text": "The main signal is plain: did the model ask for a tool? If yes, go around again. If not, it has given its answer."
+        },
+        {
+          "heading": "Answered is not always finished",
+          "text": "After the answer, the harness may still have work to do. It might retry a failed request, or handle a message you sent in the meantime. A run is **settled** only when nothing is left to do automatically. A script that stops waiting at the first answer may quit too early."
+        }
+      ],
+      "compare": {
+        "pi": "Waits for the full reply, then runs the tools.",
+        "opencode": "Reads the conversation from its database again at every step.",
+        "codex": "Starts each tool as soon as its request arrives, while the reply is still coming in."
+      },
+      "remember": "Ask the model, run its tools, add the results, and repeat until it asks for nothing more.",
+      "covers": ["turn-loop", "run-settlement"]
+    },
+    {
+      "slug": "knowing-when-to-stop",
+      "title": "Knowing when to stop",
+      "summary": "An agent can run in circles or give up early, so the harness adds limits and goals.",
+      "scene": {
+        "actors": [
+          { "id": "steps", "prop": "budget", "label": "Steps used", "at": [0, 1], "level": 0.1 },
+          { "id": "agent", "prop": "agent", "label": "Agent", "at": [1, 1] },
+          { "id": "test", "prop": "terminal", "label": "Failing test", "at": [1, 0] },
+          { "id": "alarm", "prop": "alarm", "label": "Repeat alarm", "at": [2, 1] },
+          { "id": "you", "prop": "user", "label": "You", "at": [2, 0] },
+          { "id": "summary", "prop": "file", "label": "Summary", "at": [1, 2] }
+        ],
+        "flows": [
+          { "id": "run", "from": "agent", "to": "test", "label": "same command", "kind": "request" },
+          { "id": "trip", "from": "agent", "to": "alarm", "label": "3 times", "kind": "error" },
+          { "id": "askyou", "from": "alarm", "to": "you", "label": "keep going?", "kind": "control" },
+          { "id": "limit", "from": "steps", "to": "agent", "label": "last step", "kind": "control" },
+          { "id": "wrap", "from": "agent", "to": "summary", "label": "what is left", "kind": "result" }
+        ],
+        "steps": [
+          { "text": "The agent is stuck. It keeps running the same failing test, and every try uses up a step.", "focus": ["agent", "test"], "flows": ["run"], "states": { "test": "bad", "agent": "busy" }, "levels": { "steps": 0.4 } },
+          { "text": "Three identical requests set off an alarm. The harness asks you whether to continue.", "focus": ["alarm", "you"], "flows": ["trip", "askyou"], "states": { "alarm": "bad" } },
+          { "text": "Some agents wander without repeating themselves. A step limit catches those.", "focus": ["steps", "agent"], "flows": ["limit"], "levels": { "steps": 1 } },
+          { "text": "On its last step, the agent writes down what it did and what is left.", "focus": ["agent", "summary"], "flows": ["wrap"], "states": { "summary": "ok" } }
+        ]
+      },
+      "intro": "The loop ends when the model stops asking for tools. But a confused model may never stop. It can run the same failing command again and again while you pay for every try.",
+      "sections": [
+        {
+          "heading": "Three ways to stop a runaway agent",
+          "text": "Each one catches a different problem:",
+          "list": [
+            "**Repeat check:** notice the same request made several times.",
+            "**Step limit:** allow only so many turns.",
+            "**Token budget:** cap how much text the whole run may use."
+          ]
+        },
+        {
+          "heading": "Stop with a summary",
+          "text": "Ending with an error throws away what the agent learned. It is better to give it one last step to write a summary. Limits can also cut off good long tasks, so none of our three harnesses sets one by default."
+        },
+        {
+          "heading": "Stopping too soon is a problem too",
+          "text": "On long tasks, models often quit early. With a saved **goal**, the harness starts a new turn whenever the agent goes quiet. It stops when the goal is complete, blocked, or out of budget."
+        }
+      ],
+      "compare": {
+        "pi": "No limit. You stop it yourself.",
+        "opencode": "Asks you after three identical tool requests in one reply. Step limits are optional.",
+        "codex": "No step limit. Goals keep it going, and it gives up after three empty turns in a row."
+      },
+      "remember": "Limits stop an agent that runs in circles. Goals keep going one that quits early.",
+      "covers": ["step-budget-limit", "repeated-tool-call-detection", "session-token-budget", "persistent-goal-continuation"]
+    },
+    {
+      "slug": "talking-to-a-busy-agent",
+      "title": "Talking to a busy agent",
+      "summary": "Messages you send mid-task wait in a queue, so the agent hears them without dropping its work.",
+      "scene": {
+        "actors": [
+          { "id": "you", "prop": "user", "label": "You", "at": [0, 1] },
+          { "id": "steer", "prop": "queue", "label": "For the next step", "at": [1, 1], "level": 0 },
+          { "id": "later", "prop": "queue", "label": "For afterwards", "at": [1, 2], "level": 0 },
+          { "id": "agent", "prop": "agent", "label": "Agent", "at": [2, 1] },
+          { "id": "tests", "prop": "terminal", "label": "Tests", "at": [2, 0] }
+        ],
+        "flows": [
+          { "id": "run", "from": "agent", "to": "tests", "label": "run the tests", "kind": "request" },
+          { "id": "type", "from": "you", "to": "steer", "label": "login test only", "kind": "request" },
+          { "id": "result", "from": "tests", "to": "agent", "label": "results", "kind": "result" },
+          { "id": "deliver", "from": "steer", "to": "agent", "label": "your message", "kind": "data" },
+          { "id": "next", "from": "you", "to": "later", "label": "then update docs", "kind": "request" },
+          { "id": "start", "from": "later", "to": "agent", "label": "next task", "kind": "data" }
+        ],
+        "steps": [
+          { "text": "The agent is running the tests. You notice it is working on more than you wanted.", "focus": ["agent", "tests"], "flows": ["run"], "states": { "tests": "busy" } },
+          { "text": "You type “Only fix the login test.” It waits in a queue, and the tests keep running.", "focus": ["you", "steer"], "flows": ["type"], "states": { "tests": "busy" }, "levels": { "steer": 0.2 } },
+          { "text": "The tests finish. The agent gets the results and your message together, before its next step.", "focus": ["tests", "steer", "agent"], "flows": ["result", "deliver"], "states": { "tests": "ok" }, "levels": { "steer": 0 } },
+          { "text": "“Then update the docs” goes in the other queue. It waits until the agent would stop.", "focus": ["you", "later", "agent"], "flows": ["next", "start"], "levels": { "later": 0.2 } }
+        ]
+      },
+      "intro": "The agent is halfway through a task when you spot a mistake. You want to correct it without throwing away its work. If the harness ignored what you type, your only choice would be to stop everything.",
+      "sections": [
+        {
+          "heading": "Two kinds of message",
+          "text": "Good harnesses separate what you mean:",
+          "list": [
+            "**Steering** changes the current task. It arrives before the next step.",
+            "**Follow-up** adds another task. It waits until this one is done."
+          ]
+        },
+        {
+          "heading": "Why not interrupt at once?",
+          "text": "The model may have asked for three tools. If your message cancels the last two, the model finds that requests it made never ran, and gets confused. An early version of pi did this, and it was changed. Now the tools finish first, and then your message is delivered."
+        }
+      ],
+      "compare": {
+        "pi": "Has both queues, and delivers one message at a time.",
+        "opencode": "Saves your message straight away, and the agent sees it on its next step.",
+        "codex": "Press Enter to steer, or Tab to save the message for afterwards."
+      },
+      "remember": "Your message waits for a safe moment: the next step for a correction, the end for a new task.",
+      "covers": ["steering-queue", "follow-up-queue"]
+    },
+    {
+      "slug": "pressing-stop",
+      "title": "What happens when you press stop",
+      "summary": "One stop signal must reach everything that is running, and the model should learn about it.",
+      "scene": {
+        "actors": [
+          { "id": "you", "prop": "user", "label": "You", "at": [0, 1] },
+          { "id": "harness", "prop": "harness", "label": "Harness", "at": [1, 1] },
+          { "id": "model", "prop": "model", "label": "Model replying", "at": [2, 0] },
+          { "id": "cmd", "prop": "terminal", "label": "Tests running", "at": [2, 2] },
+          { "id": "log", "prop": "log", "label": "Conversation", "at": [2, 1] }
+        ],
+        "flows": [
+          { "id": "stop", "from": "you", "to": "harness", "label": "stop", "kind": "control" },
+          { "id": "s1", "from": "harness", "to": "model", "label": "cancel", "kind": "control" },
+          { "id": "s2", "from": "harness", "to": "cmd", "label": "cancel", "kind": "control" },
+          { "id": "note", "from": "harness", "to": "log", "label": "user stopped", "kind": "data" }
+        ],
+        "steps": [
+          { "text": "Several things can be active at once: a reply being written, or a test run in progress.", "focus": ["model", "cmd"], "states": { "model": "busy", "cmd": "busy" } },
+          { "text": "You press stop. The harness receives one signal.", "focus": ["you", "harness"], "flows": ["stop"], "states": { "model": "busy", "cmd": "busy", "harness": "busy" } },
+          { "text": "It passes the signal to everything it started. The reply and the tests both end.", "focus": ["harness", "model", "cmd"], "flows": ["s1", "s2"], "states": { "model": "off", "cmd": "off" } },
+          { "text": "It adds a note to the conversation, so the model knows the work was cut short.", "focus": ["harness", "log"], "flows": ["note"], "states": { "model": "off", "cmd": "off", "log": "ok" } }
+        ]
+      },
+      "intro": "The agent starts a long test run you did not want, so you press stop. That sounds easy. But a reply may be arriving, a command may be running, and a retry may be waiting. If one of them misses the signal, the agent seems to ignore you.",
+      "sections": [
+        {
+          "heading": "One signal, passed to everyone",
+          "text": "The harness creates one **cancel signal** for the whole run. Everything it starts has to listen for it: the model's reply, every tool, and even the pause before a retry."
+        },
+        {
+          "heading": "Tell the model what happened",
+          "text": "Suppose you stop a command that had already changed some files. If nothing in the conversation says so, the model may run it again on the next request. A short note prevents that."
+        }
+      ],
+      "compare": {
+        "pi": "Puts your waiting messages back in the text box, then stops the run.",
+        "opencode": "Also stops background subagents, and marks unfinished tools as interrupted.",
+        "codex": "Leaves a note for the model. Background commands keep running until you stop them separately."
+      },
+      "remember": "Stop must reach everything that is running, and leave a note behind.",
+      "covers": ["abort-propagation"]
+    },
+    {
+      "slug": "when-the-connection-fails",
+      "title": "When the connection fails",
+      "summary": "A reply that stops halfway is a failure to retry, not an answer to trust.",
+      "scene": {
+        "actors": [
+          { "id": "harness", "prop": "harness", "label": "Harness", "at": [0, 0] },
+          { "id": "net", "prop": "network", "label": "Connection", "at": [1, 0] },
+          { "id": "model", "prop": "model", "label": "Model", "at": [2, 0] },
+          { "id": "wait", "prop": "clock", "label": "Wait", "at": [0, 1], "level": 0 },
+          { "id": "bin", "prop": "trash", "label": "Half a reply", "at": [1, 1] }
+        ],
+        "flows": [
+          { "id": "ask1", "from": "harness", "to": "net", "label": "request", "kind": "request" },
+          { "id": "ask2", "from": "net", "to": "model", "label": "request", "kind": "request" },
+          { "id": "toss", "from": "net", "to": "bin", "label": "no end marker", "kind": "error" },
+          { "id": "ok1", "from": "model", "to": "net", "label": "full reply", "kind": "result" },
+          { "id": "ok2", "from": "net", "to": "harness", "label": "with end marker", "kind": "result" }
+        ],
+        "steps": [
+          { "text": "The harness asks the model how to fix the failing test. The reply starts to arrive.", "focus": ["harness", "net", "model"], "flows": ["ask1", "ask2"], "states": { "model": "busy" } },
+          { "text": "The connection drops. The reply has no end marker, so the unfinished part is thrown away.", "focus": ["net", "bin"], "flows": ["toss"], "states": { "net": "bad" } },
+          { "text": "The harness waits a few seconds. If it fails again, the next wait is longer.", "focus": ["harness", "wait"], "states": { "wait": "busy" }, "levels": { "wait": 1 } },
+          { "text": "It tries again. This reply arrives with its end marker, so the harness can trust it.", "focus": ["model", "net", "harness"], "flows": ["ok1", "ok2"], "states": { "harness": "ok" } }
+        ]
+      },
+      "intro": "Replies arrive piece by piece over the internet. Sometimes the server is overloaded, or the connection drops in the middle. What you have then can look like an answer, but it is half of one.",
+      "sections": [
+        {
+          "heading": "Look for the end marker",
+          "text": "A complete reply finishes with a signal that says “done”. If that signal is missing, the harness should treat the reply as failed."
+        },
+        {
+          "heading": "Never run half a request",
+          "text": "Imagine the model writes “delete `build/old`” and the text is cut at “delete `build`”. That still looks like a valid command, and it would delete far more. So a cut-off tool request is never run."
+        },
+        {
+          "heading": "Wait longer each time",
+          "text": "Retrying at once can make an overloaded server worse. So each wait is longer than the last, which is called **backoff**. Some errors will not go away, such as an empty account. Those should stop straight away."
+        }
+      ],
+      "compare": {
+        "pi": "Retries 3 times, after 2, 4 and 8 seconds.",
+        "opencode": "Retries up to 5 times, starting at about 2 seconds.",
+        "codex": "Retries a dropped reply up to 5 times, and keeps the parts that were complete."
+      },
+      "remember": "No end marker means no answer. Wait a little, then ask again.",
+      "covers": ["auto-retry-backoff", "terminal-event-required", "truncated-tool-call-guard"]
+    }
+  ],
+  "cheatsheet": {
+    "idea": "Ask the model, run its tools, add the results, and repeat until there is nothing left to do.",
+    "terms": [
+      { "term": "Turn", "meaning": "One trip around the loop: ask the model, run its tools." },
+      { "term": "Settled", "meaning": "Nothing is left that the harness will do by itself." },
+      { "term": "Step limit", "meaning": "The most turns an agent may take on one task." },
+      { "term": "Goal", "meaning": "A saved aim that makes the harness start new turns until it is met." },
+      { "term": "Steering", "meaning": "A message that changes the current task before the next step." },
+      { "term": "Follow-up", "meaning": "A message that waits until the current task is done." },
+      { "term": "Cancel signal", "meaning": "One stop message shared by everything in a run." },
+      { "term": "Backoff", "meaning": "Waiting longer before each new retry." }
+    ],
+    "rules": [
+      "Keep going while the model asks for tools.",
+      "Let running tools finish before you deliver a new message.",
+      "Ask for a summary when a limit is reached.",
+      "Send the stop signal to everything that is running.",
+      "Never run a tool request that was cut off."
+    ],
+    "problems": [
+      { "problem": "The agent repeats the same failing command", "fix": "Spot identical requests, and ask the user." },
+      { "problem": "The agent quits a long task early", "fix": "Save a goal, and start a new turn when it goes quiet." },
+      { "problem": "The model repeats work you stopped", "fix": "Leave a note in the conversation saying it was stopped." },
+      { "problem": "The reply stops halfway", "fix": "Treat it as failed. Wait, then retry." }
+    ],
+    "compare": [
+      { "what": "Step limit", "pi": "None", "opencode": "Optional", "codex": "None" },
+      { "what": "Repeated requests", "pi": "No check", "opencode": "Asks you after 3", "codex": "No check" },
+      { "what": "Keeps going by itself", "pi": "No", "opencode": "No", "codex": "Yes, with a goal" },
+      { "what": "Message while busy", "pi": "Steer or follow-up", "opencode": "Seen at the next step", "codex": "Enter steers, Tab queues" },
+      { "what": "Retries", "pi": "3", "opencode": "Up to 5", "codex": "Up to 5 for dropped replies" }
+    ]
+  }
+}

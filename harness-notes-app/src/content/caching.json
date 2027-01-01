@@ -1,0 +1,190 @@
+{
+  "slug": "caching",
+  "title": "Caching",
+  "summary": "How agents avoid paying full price for the same conversation again and again.",
+  "posts": [
+    {
+      "slug": "how-prompt-caching-works",
+      "title": "How prompt caching works",
+      "summary": "The provider saves its work on the start of a conversation and reuses it next time.",
+      "scene": {
+        "actors": [
+          { "id": "chat", "prop": "context", "label": "Conversation", "at": [0, 1], "level": 0.5 },
+          { "id": "provider", "prop": "provider", "label": "AI provider", "at": [1, 1] },
+          { "id": "saved", "prop": "cache", "label": "Saved work", "at": [1, 0], "level": 0 },
+          { "id": "cost", "prop": "budget", "label": "Cost of request", "at": [2, 1], "level": 0 }
+        ],
+        "flows": [
+          { "id": "send", "from": "chat", "to": "provider", "label": "all of it", "kind": "request" },
+          { "id": "pay", "from": "provider", "to": "cost", "label": "price", "kind": "data" },
+          { "id": "save", "from": "provider", "to": "saved", "label": "save for later", "kind": "data" },
+          { "id": "reuse", "from": "saved", "to": "provider", "label": "reuse the start", "kind": "result" }
+        ],
+        "steps": [
+          { "text": "“Fix the failing test.” The provider reads the whole conversation, at full price.", "focus": ["chat", "provider", "cost"], "flows": ["send", "pay"], "states": { "provider": "busy" }, "levels": { "cost": 0.9 } },
+          { "text": "It saves the work it did on that text.", "focus": ["provider", "saved"], "flows": ["save"], "levels": { "saved": 0.85 } },
+          { "text": "Next request: the same conversation again, with one new message at the end.", "focus": ["chat", "provider"], "flows": ["send"], "levels": { "chat": 0.6, "cost": 0 } },
+          { "text": "The start matches, so the saved work is reused. Only the new part costs full price.", "focus": ["saved", "provider", "cost"], "flows": ["reuse", "pay"], "states": { "saved": "ok" }, "levels": { "cost": 0.25 } }
+        ]
+      },
+      "intro": "A model remembers nothing between requests. So the harness sends the whole conversation again at every step: instructions, tools, files and messages. Fixing one test can take many steps. Without help, you would pay full price for the same text each time.",
+      "sections": [
+        {
+          "heading": "Same start, reused work",
+          "text": "**Prompt caching** means the provider keeps the work it did on the beginning of a request. If your next request begins with exactly the same text, it skips that part. With OpenAI and Anthropic, that part costs about a tenth of the normal price."
+        },
+        {
+          "heading": "It matches from the top",
+          "text": "The provider compares from the first character and stops at the first difference. Everything after that point counts as new. An agent conversation fits this well, because it mostly grows at the end."
+        },
+        {
+          "heading": "Some providers need a marker",
+          "text": "OpenAI finds the repeated start by itself. Anthropic needs the harness to mark where the reusable part ends. Good places are after the instructions, after the tool list, and at the newest message."
+        }
+      ],
+      "compare": {
+        "pi": "Adds markers for each provider that needs them.",
+        "opencode": "Marks the instructions and the last two messages.",
+        "codex": "Adds no markers. It relies on OpenAI's automatic caching."
+      },
+      "remember": "If the beginning is exactly the same, you pay far less for it.",
+      "covers": ["cache-stable-prompt-prefix", "cache-breakpoint-placement"]
+    },
+    {
+      "slug": "what-breaks-the-cache",
+      "title": "What breaks the cache?",
+      "summary": "One small change near the top makes everything after it cost full price again.",
+      "scene": {
+        "actors": [
+          { "id": "top", "prop": "prompt", "label": "A: edit the top", "at": [0, 0] },
+          { "id": "savedA", "prop": "cache", "label": "A: saved work", "at": [1, 0], "level": 0.85 },
+          { "id": "costA", "prop": "budget", "label": "A: cost", "at": [2, 0], "level": 0 },
+          { "id": "end", "prop": "message", "label": "B: add at the end", "at": [0, 2] },
+          { "id": "savedB", "prop": "cache", "label": "B: saved work", "at": [1, 2], "level": 0.85 },
+          { "id": "costB", "prop": "budget", "label": "B: cost", "at": [2, 2], "level": 0 }
+        ],
+        "flows": [
+          { "id": "change", "from": "top", "to": "savedA", "label": "new date on top", "kind": "error" },
+          { "id": "full", "from": "savedA", "to": "costA", "label": "pay for it all", "kind": "data" },
+          { "id": "append", "from": "end", "to": "savedB", "label": "new date at end", "kind": "request" },
+          { "id": "small", "from": "savedB", "to": "costB", "label": "pay for 1 line", "kind": "result" }
+        ],
+        "steps": [
+          { "text": "Two copies of the same conversation. Both have saved work. At midnight, the date changes.", "focus": ["savedA", "savedB"], "states": { "savedA": "ok", "savedB": "ok" } },
+          { "text": "Agent A edits the date in its instructions, at the very top. Nothing after it matches now.", "focus": ["top", "savedA"], "flows": ["change"], "states": { "savedA": "bad" }, "levels": { "savedA": 0 } },
+          { "text": "The whole conversation has to be processed again, at full price.", "focus": ["savedA", "costA"], "flows": ["full"], "states": { "costA": "bad" }, "levels": { "costA": 1 } },
+          { "text": "Agent B leaves the top alone and adds the new date at the end. Its saved work still counts.", "focus": ["end", "savedB", "costB"], "flows": ["append", "small"], "states": { "savedB": "ok" }, "levels": { "costB": 0.2 } }
+        ]
+      },
+      "intro": "The cache only works while the beginning stays exactly the same. Early versions of pi put the current time in the instructions. Each time a session was reloaded, the time was different, so the whole conversation was billed again.",
+      "sections": [
+        {
+          "heading": "Small changes, big bills",
+          "text": "Instructions and tools come first in a request. That makes changes there the most expensive:",
+          "list": [
+            "A date or time in the instructions.",
+            "A tool added or removed halfway through.",
+            "The same tools, listed in a different order."
+          ]
+        },
+        {
+          "heading": "Add, don't rewrite",
+          "text": "The fix is to leave the old text alone and put the news at the end. “Today is now Wednesday” works as a new message. The model reads it and uses the latest information, and everything before it still matches."
+        },
+        {
+          "heading": "Settings count too",
+          "text": "With OpenAI, settings are part of the match. Changing how hard the model should think can cause a miss. Codex can avoid this by keeping the original setting and adding a note about the change at the end."
+        }
+      ],
+      "compare": {
+        "pi": "Keeps the date out of its instructions. Adds instruction and tool changes at the end.",
+        "opencode": "Sorts its tools, but still puts the date in its instructions, so each new day is a miss.",
+        "codex": "Sorts its tools, and puts the date in a message outside its instructions."
+      },
+      "remember": "Never rewrite the top of a conversation. Add changes at the end.",
+      "covers": ["cache-stable-prompt-prefix", "cache-preserving-config-update", "transcript-carried-system-prompt"]
+    },
+    {
+      "slug": "keeping-the-cache-warm",
+      "title": "Keeping the cache warm",
+      "summary": "Saved work expires quickly and lives on one server, so you have to get back to it in time.",
+      "scene": {
+        "actors": [
+          { "id": "harness", "prop": "harness", "label": "Harness", "at": [0, 1] },
+          { "id": "router", "prop": "router", "label": "Provider's router", "at": [1, 1] },
+          { "id": "a", "prop": "cache", "label": "Server A: saved", "at": [1, 0], "level": 0.85 },
+          { "id": "b", "prop": "cache", "label": "Server B: empty", "at": [1, 2], "level": 0 },
+          { "id": "clock", "prop": "clock", "label": "Expiry timer", "at": [2, 0], "level": 0.1 }
+        ],
+        "flows": [
+          { "id": "id", "from": "harness", "to": "router", "label": "conversation ID", "kind": "request" },
+          { "id": "same", "from": "router", "to": "a", "label": "same server", "kind": "request" },
+          { "id": "soon", "from": "clock", "to": "a", "label": "expires soon", "kind": "control" },
+          { "id": "ping", "from": "harness", "to": "router", "label": "tiny request", "kind": "request" }
+        ],
+        "steps": [
+          { "text": "A provider has many servers. Only server A has the saved work for your conversation.", "focus": ["a", "b"], "states": { "a": "ok" } },
+          { "text": "The harness sends the same conversation ID every time, so the router can pick server A again.", "focus": ["harness", "router", "a"], "flows": ["id", "same"], "states": { "router": "busy" } },
+          { "text": "A slow test run takes minutes. Meanwhile, the saved work is about to expire.", "focus": ["clock", "a"], "flows": ["soon"], "levels": { "clock": 0.9 } },
+          { "text": "A tiny request right before that restarts the timer. The next real request is cheap.", "focus": ["harness", "router", "a", "clock"], "flows": ["ping", "same"], "states": { "a": "ok" }, "levels": { "clock": 0.05 } }
+        ]
+      },
+      "intro": "Saved work does not last. With Anthropic it normally expires after five minutes. If your tests take six, or you go for coffee, the next request pays full price for the whole conversation again.",
+      "sections": [
+        {
+          "heading": "Go back to the same server",
+          "text": "With many providers, saved work sits on particular servers. Your request could land on one that has never seen it. So the harness sends the same ID with every request in a conversation, and the provider can send them to the same place."
+        },
+        {
+          "heading": "Refresh it, if it pays off",
+          "text": "**Cache warming** means repeating the last request and asking for almost no output, shortly before the cache expires. This costs a little each time. It makes sense while the agent is working, but less when you may not come back."
+        },
+        {
+          "heading": "Notice when it fails",
+          "text": "A cache miss gives no error. The only sign is a bigger bill. A harness can compare how much text was reused with how much should have been, and warn you."
+        }
+      ],
+      "compare": {
+        "pi": "Warms the cache during a run, for Anthropic models used directly. Can also show a notice for misses.",
+        "opencode": "Sends a conversation ID, but does not refresh the cache.",
+        "codex": "Sends a conversation ID, shared with its helper agents. It has no expiry refresh."
+      },
+      "remember": "A cache only helps if you return to the same server before it expires.",
+      "covers": ["cache-warming", "cache-retention-control", "session-affinity-cache-routing", "cache-miss-accounting"]
+    }
+  ],
+  "cheatsheet": {
+    "idea": "If a request starts with the same text as the last one, the provider can reuse its work and charge much less.",
+    "terms": [
+      { "term": "Prompt cache", "meaning": "Work the provider saved from the beginning of an earlier request." },
+      { "term": "Prefix", "meaning": "The unchanged beginning of a request. This is the part that can be reused." },
+      { "term": "Cache hit", "meaning": "The beginning matched, so the saved work was reused at a low price." },
+      { "term": "Cache miss", "meaning": "No match, so the text is processed again at full price." },
+      { "term": "Cache marker", "meaning": "A note in the request that says where the reusable part ends. Anthropic needs it." },
+      { "term": "Expiry time", "meaning": "How long saved work is kept. Normally five minutes with Anthropic." },
+      { "term": "Cache warming", "meaning": "Sending a tiny request before the cache expires, to keep it alive." }
+    ],
+    "rules": [
+      "Keep the top of the request exactly the same.",
+      "Add changes at the end. Do not rewrite old text.",
+      "Keep dates and times out of the instructions.",
+      "List tools in the same order every time.",
+      "Send the same conversation ID with every request.",
+      "Refresh the cache only when it saves more than it costs."
+    ],
+    "problems": [
+      { "problem": "Every new day starts with a full-price request", "fix": "Move the date out of the instructions." },
+      { "problem": "Adding a tool makes the whole conversation cost more", "fix": "Announce the new tool at the end of the conversation." },
+      { "problem": "Requests land on a server without the saved work", "fix": "Send the same conversation ID each time." },
+      { "problem": "The cache expires during a long test run", "fix": "Send a tiny request shortly before it expires." },
+      { "problem": "Nobody notices the cache stopped working", "fix": "Track how much text is reused in each request." }
+    ],
+    "compare": [
+      { "what": "Cache markers", "pi": "Yes, where needed", "opencode": "Yes, where needed", "codex": "None, OpenAI caches automatically" },
+      { "what": "Date", "pi": "Left out", "opencode": "In the instructions", "codex": "In a separate message" },
+      { "what": "Conversation ID", "pi": "New one for side tasks", "opencode": "Same one for side tasks", "codex": "Shared with helper agents" },
+      { "what": "Refresh before expiry", "pi": "Yes, for Anthropic", "opencode": "No", "codex": "No" },
+      { "what": "Warns about misses", "pi": "Optional", "opencode": "None found", "codex": "None found" }
+    ]
+  }
+}

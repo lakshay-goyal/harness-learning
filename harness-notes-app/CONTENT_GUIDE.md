@@ -1,88 +1,56 @@
-# Writing guide — beginner copy for the Harness Atlas app
+# Writing guide
 
-You are writing the reader-facing copy for a visual notes app. The reader is smart but has **no background in AI engineering**. They have never heard of a "turn loop", "prompt cache", "sandbox" or "context window".
+Each file in `src/content/` is one blog category: a handful of short posts and one cheatsheet.
+`start.json` is the model to copy. The exact shape is in `src/content/types.ts`.
 
-Your job: read the dense source note and translate it into warm, plain English that a curious friend could follow. Keep every fact anchored to the note. Do not invent numbers, names or behaviours.
+Check your work with `npm run check` (or `node scripts/check-content.mjs loop`).
 
-## Voice
+## The reader
 
-- Second person, conversational, calm. “When you type a message, the harness…”
-- Short sentences. One idea each.
-- Explain a term the first time you use it, in the same sentence. Example: “The *context window* is the model's working desk — everything it can see at once.”
-- Prefer concrete nouns and everyday analogies over abstractions.
-- Never say “simply”, “just”, “obviously”, “as you know”, or “in order to”.
-- No hype. No “game-changer”, “revolutionary”.
-- Do not use markdown, wikilinks, bullet characters or emoji inside JSON strings.
-- British or American spelling is fine; be consistent within a file.
+New to AI engineering and easily overwhelmed. They want to finish a post in about a minute
+and be able to explain it to a friend.
 
-## Structure per concept
+## Posts
 
-Return a JSON array of entries (no wrapper object needed, but `{ "entries": [...] }` is also accepted).
+- 150–250 words in total. **One idea per post.** If a detail does not help that idea, leave it out.
+- `title`: plain words a beginner would understand, 7 words at most. Not the internal concept name.
+- `summary`: one sentence that already teaches something.
+- `intro`: the problem, in 2–3 short sentences. Use a concrete example.
+- `sections`: 2 or 3. Headings say something. Use `list` only for real lists (2–4 items).
+- `compare`: how pi, OpenCode and Codex differ on this idea, one short sentence each. Leave out a
+  harness the notes say nothing about, or the whole field if they do not differ in an interesting way.
+- `remember`: the one sentence worth keeping.
+- `covers`: the concept notes the post draws on.
 
-```json
-{
-  "slug": "turn-loop",
-  "name": "Turn Loop",
-  "oneLiner": "The repeating cycle that lets an agent act, look at the result and decide what to do next.",
-  "plain": "A coding agent does not write a whole answer in one breath. It takes one step, uses a tool, looks at what came back, and then decides the next step. The turn loop is that rhythm. One trip around the loop is called a turn: the harness sends the conversation to the model, the model streams back text and maybe a request to use a tool, the harness runs that tool, appends the result, and asks the model again. The loop stops when the model has nothing left to do — no pending tool calls and no new message waiting.\n\nWithout a clear rule for when to continue, the harness has to guess from fragile signals like a stop word or the presence of a tool call. Get that wrong and half-finished answers get acted on, or a second request collides with the first. The loop is deliberately boring: one small, well-defined step at a time.",
-  "analogy": { "title": "The kitchen pass", "body": "Think of a restaurant kitchen. The order goes in, the cook makes one plate, the pass checks it, and only then does the next order start. The kitchen does not cook the entire menu in one go." },
-  "why": [
-    "It gives the agent a safe place to stop and check reality after every action.",
-    "A clear continue rule prevents half-finished or truncated answers from being executed.",
-    "Separating one small turn from the wider session lets retries, queues and cleanup live outside the hot path."
-  ],
-  "how": [
-    { "title": "Send the conversation", "body": "The harness packages the history, the instructions and the available tools into one request." },
-    { "title": "Stream the reply", "body": "The model sends text, and sometimes a structured request to use a tool, back in pieces." },
-    { "title": "Run the tools", "body": "The harness executes each requested tool and captures the output as a new message." },
-    { "title": "Check the exit", "body": "If there are no pending tool calls and nothing new from the user, the turn ends. Otherwise it goes around again." }
-  ],
-  "harnesses": {
-    "pi": "Pi keeps an explicit inner loop for model steps and an outer loop for follow-up messages. It has no hard turn cap and relies on the user or a budget to stop very long runs.",
-    "opencode": "OpenCode re-reads the conversation from its database on every step instead of keeping it in memory. Its newer runtime separates the inner model loop from an outer queue of waiting messages.",
-    "codex": "Codex nests four loops: a task wrapper, an outer turn loop, a retry loop per request and a stream loop. Tools can start as soon as their call arrives, before the stream finishes."
-  },
-  "gotchas": [
-    { "title": "A stop word is not proof of completion", "body": "Some providers report 'stop' even when they have just asked for a tool. The harness must check for pending work, not trust the label." },
-    { "title": "Re-entrancy", "body": "If a second request starts while the first is still running, both can write to the same history. Most harnesses queue new input instead of starting a second loop." }
-  ],
-  "takeaway": "The loop is the agent's heartbeat: one small step, one check of reality, then decide whether to go again."
-}
-```
+Explain a term the first time it appears. Short sentences, active voice, no hype, no stacked jargon,
+no function names, file paths or commit hashes. `**bold**` for a new term and `` `code` `` are the
+only markup. Never write "simply", "just" or "obviously".
 
-## Rules
+Every fact must come from the vault notes (`../Concepts`, `../Implementations`, `../Constants.md`).
+Do not add numbers or behaviour from memory.
 
-1. Cover **every concept note** in the assigned folder. Skip only the group overview file (e.g. `Loop.md`, `Tools.md`).
-2. The `slug` must be the note's filename in lowercase with spaces replaced by hyphens (e.g. `os-level-sandbox`).
-3. `harnesses` must only include harnesses listed in the note's frontmatter (`pi`, `opencode`, `codex`). If a harness is absent, omit that key. Write 1–2 plain sentences per included harness, focused on *how it differs*, not a feature list.
-4. `why`, `how` and `gotchas` must be grounded in the note's “Why”, “Design space” and “Failures” sections. You may simplify, but not change the claim.
-5. Keep the whole entry roughly **150–230 words**. The visuals carry detail; the copy carries understanding.
-6. If the note is highly technical, lead with the problem it solves, then the mechanism, then the trade-off. Do not enumerate every alias or file path.
-7. Never mention the vault, the note, Obsidian, “as stated above”, or the writing process.
-8. Output valid JSON. Escape double quotes inside strings. No trailing commas.
+## Illustrations
 
-## Files
+Each post has one small isometric picture with 3–4 numbered steps. A reader who only looks at the
+picture and its steps should get the main idea.
 
-Write exactly one file per assigned stage:
+- **3–6 objects**, all visible from the start. Every object must be needed.
+- Board is 3 × 3. `at` is `[col, row]`, each 0–2. Columns run to the lower right, rows to the lower
+  left. Start the story at column 0 and move right.
+- Line up connected objects in the same column or row, next to each other. An L-shaped path is
+  allowed only between diagonal neighbours with a free corner.
+- Pick the most literal prop: a padlock for permission, a shelf for a cache, a bin for something
+  thrown away. The list is in `src/components/scene/types.ts`.
+- Use one concrete example ("Fix the failing test"), the same one through all the steps.
+- Each step must change something you can see: a path moves, a level fills, a state flips.
+- `states`: `busy` (working), `ok` (tick), `bad` (cross), `off`, and `open` / `closed` for `gate`,
+  `lock` and `sandbox`. `levels` (0–1) fills `context`, `budget`, `cache`, `queue` and `clock`.
+  States last one step; levels carry on.
+- Flow kinds: `request` (asks), `result` (answers), `data` (moves), `error`, `control` (a signal).
+- Labels: objects up to 18 characters, paths up to 16. Steps up to 22 words.
 
-- `harness-notes-app/src/data/copy/01-loop.json`
-- `harness-notes-app/src/data/copy/02-model-interface.json`
-- … through `10-platform.json`
+## Cheatsheets
 
-Use the numbered folder name for the filename. Do not touch any other file.
-
-## Scenes, lessons and profiles
-
-Concept pages now lead with an animated scene instead of the archetype diagram. Scenes
-live in `src/data/scenes/<stage>.json` and follow `SCENE_GUIDE.md` (props, flows, steps,
-the harness lens, and the numbers block). The same plain-language rules apply: short
-sentences, everyday words, no file paths or code in scene text, and every harness claim
-backed by the vault note it came from.
-
-After editing any scene, lesson or profile file run:
-
-```bash
-node scripts/validate-scenes.mjs            # every scene file
-node scripts/validate-scenes.mjs src/data/learn/foundations.json
-npm run extract                              # rebuild content.json
-```
+A page to glance at, not to read. `idea` is the category in one sentence. Then 5–9 `terms`,
+3–6 `rules` (short, each starting with a verb or a plain fact), 3–6 `problems` with their fix, and a
+3–6 row `compare` table with cells of 8 words at most.
