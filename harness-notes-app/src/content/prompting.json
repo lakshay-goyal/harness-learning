@@ -1,0 +1,265 @@
+{
+  "slug": "prompting",
+  "title": "Prompting",
+  "summary": "How a harness tells the model who it is, what the rules are, and what you want.",
+  "posts": [
+    {
+      "slug": "inside-the-system-prompt",
+      "title": "What goes in the system prompt?",
+      "summary": "The system prompt is a briefing the model reads before your message, put together from several small parts.",
+      "scene": {
+        "actors": [
+          { "id": "harness", "prop": "harness", "label": "Harness", "at": [0, 1] },
+          { "id": "tools", "prop": "tool", "label": "Available tools", "at": [1, 0] },
+          { "id": "prompt", "prop": "prompt", "label": "System prompt", "at": [1, 1] },
+          { "id": "project", "prop": "folder", "label": "Your project", "at": [1, 2] },
+          { "id": "model", "prop": "model", "label": "Model", "at": [2, 1] }
+        ],
+        "flows": [
+          { "id": "who", "from": "harness", "to": "prompt", "label": "who you are", "kind": "data" },
+          { "id": "how", "from": "tools", "to": "prompt", "label": "how to use me", "kind": "data" },
+          { "id": "rules", "from": "project", "to": "prompt", "label": "project rules", "kind": "data" },
+          { "id": "read", "from": "prompt", "to": "model", "label": "the briefing", "kind": "request" }
+        ],
+        "steps": [
+          { "text": "The harness writes the opening: “You are a coding assistant working inside this program.”", "focus": ["harness", "prompt"], "flows": ["who"] },
+          { "text": "Each available tool can add a line about how to use it well.", "focus": ["tools", "prompt"], "flows": ["how"] },
+          { "text": "Some harnesses add your project's own rules here too, such as how to run the tests.", "focus": ["project", "prompt"], "flows": ["rules"] },
+          { "text": "The model reads this briefing first, and then your request: “Fix the failing test.”", "focus": ["prompt", "model"], "flows": ["read"], "states": { "model": "busy" } }
+        ]
+      },
+      "intro": "You type “Fix the failing test”. But the model also needs to know where it is working, which tools it has and how to behave. The harness tells it in a hidden briefing called the **system prompt**.",
+      "sections": [
+        {
+          "heading": "Short or long?",
+          "text": "The system prompt goes along with every request, so each rule takes up space every time. Old rules can also go stale or point to tools that are not there. A short prompt avoids this. A long one gives closer guidance, which some models need."
+        },
+        {
+          "heading": "One prompt, or one per model?",
+          "text": "Models react differently to the same words. One may ask too many questions, and another may stop too early. Some harnesses therefore write a separate prompt for each kind of model. The results can be better, but there is more text to look after."
+        }
+      ],
+      "compare": {
+        "pi": "One very short prompt for all models, about 680 tokens. Tools add their own tips.",
+        "opencode": "Picks a different prompt for each family of models.",
+        "codex": "A long prompt for each model. Rules that can change are sent as separate messages."
+      },
+      "remember": "Every rule in the system prompt is sent every time, so each one must earn its place.",
+      "covers": ["minimal-system-prompt", "per-model-system-prompt", "harness-identity", "dynamic-tool-guidelines", "message-role-layering"]
+    },
+    {
+      "slug": "project-instructions",
+      "title": "Giving the agent your project's rules",
+      "summary": "An AGENTS.md file tells the agent how your project works. When files disagree, the closest one should win.",
+      "scene": {
+        "actors": [
+          { "id": "global", "prop": "file", "label": "Your own rules", "at": [0, 0] },
+          { "id": "root", "prop": "folder", "label": "Project folder", "at": [1, 0] },
+          { "id": "tests", "prop": "folder", "label": "Tests folder", "at": [2, 0] },
+          { "id": "rules", "prop": "checklist", "label": "Rules, in order", "at": [2, 1] },
+          { "id": "model", "prop": "model", "label": "Model", "at": [1, 1] }
+        ],
+        "flows": [
+          { "id": "first", "from": "global", "to": "root", "label": "first", "kind": "data" },
+          { "id": "next", "from": "root", "to": "tests", "label": "then", "kind": "data" },
+          { "id": "last", "from": "tests", "to": "rules", "label": "last", "kind": "data" },
+          { "id": "read", "from": "rules", "to": "model", "label": "all the rules", "kind": "request" }
+        ],
+        "steps": [
+          { "text": "Your personal file applies to every project: “Keep answers short.” It comes first.", "focus": ["global", "root"], "flows": ["first"] },
+          { "text": "The project's file comes next: “Run all the tests after a change.”", "focus": ["root", "tests"], "flows": ["next"] },
+          { "text": "You are working in the tests folder. Its file comes last: “Run only the test you changed.”", "focus": ["tests", "rules"], "flows": ["last"] },
+          { "text": "Two rules disagree. The closest folder wins, so the agent runs one test.", "focus": ["rules", "model"], "flows": ["read"], "states": { "model": "ok" } }
+        ]
+      },
+      "intro": "Your project has its own habits, such as how to run the tests. You do not want to explain them in every chat. So you write them once, in a text file called `AGENTS.md`, and the harness loads it for you.",
+      "sections": [
+        {
+          "heading": "From general to specific",
+          "text": "You can have several of these files: one for yourself, one for the project, and one for a folder inside it. The harness collects them from the outside in, so the closest folder comes last. When they disagree, the closest one should count most. What you ask for in the chat should still come before any file."
+        },
+        {
+          "heading": "Keep the file short",
+          "text": "The file is sent with every request. Write only what an agent would probably get wrong without help. Leave out anything it can see by reading the code."
+        }
+      ],
+      "compare": {
+        "pi": "Checks your current folder and every folder above it. No size limit.",
+        "opencode": "Also loads a folder's file when the agent opens something in that folder.",
+        "codex": "Stops at the project's top folder, limits the total to 32 KB, and skips projects you don't trust."
+      },
+      "remember": "Write down what the agent would get wrong, as close to the code as possible.",
+      "covers": ["context-file-hierarchy"]
+    },
+    {
+      "slug": "skills",
+      "title": "Skills: instructions loaded when needed",
+      "summary": "The model sees a short list of skills, and opens the full instructions only when a task needs them.",
+      "scene": {
+        "actors": [
+          { "id": "list", "prop": "checklist", "label": "List of skills", "at": [0, 1] },
+          { "id": "model", "prop": "model", "label": "Model", "at": [1, 1] },
+          { "id": "testing", "prop": "book", "label": "Testing skill", "at": [2, 1] },
+          { "id": "release", "prop": "book", "label": "Release skill", "at": [2, 0] },
+          { "id": "window", "prop": "context", "label": "Context window", "at": [1, 2], "level": 0.1 }
+        ],
+        "flows": [
+          { "id": "names", "from": "list", "to": "model", "label": "names only", "kind": "data" },
+          { "id": "open", "from": "model", "to": "testing", "label": "open this one", "kind": "request" },
+          { "id": "load", "from": "testing", "to": "window", "label": "full guide", "kind": "data" }
+        ],
+        "steps": [
+          { "text": "The model starts with a short list: each skill's name and one line about it.", "focus": ["list", "model"], "flows": ["names"], "levels": { "window": 0.1 } },
+          { "text": "You ask: “Fix the failing test.” The testing skill matches, so the model opens it.", "focus": ["model", "testing"], "flows": ["open"], "states": { "testing": "busy" } },
+          { "text": "Now the full guide is in the context window, and the model follows it.", "focus": ["testing", "window"], "flows": ["load"], "states": { "testing": "ok" }, "levels": { "window": 0.45 } },
+          { "text": "The release skill stays closed. It costs only its one line in the list.", "focus": ["release"], "states": { "release": "off" } }
+        ]
+      },
+      "intro": "You have written guides for testing, releasing and reviewing code. If all of them are sent with every request, they fill up the context window. But most tasks need one guide, or none.",
+      "sections": [
+        {
+          "heading": "A list first, details later",
+          "text": "A **skill** is a folder with a file of instructions for one kind of job. At the start, the model sees only the name and a short description of each skill. When a task matches, it opens the full file. It works like the contents page of a book. You find the right chapter without reading them all."
+        },
+        {
+          "heading": "The description does the work",
+          "text": "The model chooses a skill by its description. If that line is vague, the skill may never be opened. Say clearly when to use it. You can also pick a skill yourself, by naming it in your message."
+        }
+      ],
+      "compare": {
+        "pi": "The model opens the skill file with its normal file-reading tool.",
+        "opencode": "Has a special tool for loading skills, and also finds skills made for Claude Code.",
+        "codex": "Limits the size of the list, and drops the descriptions if it gets too long."
+      },
+      "remember": "Show the contents page, and open the chapter only when it is needed.",
+      "covers": ["skill-progressive-disclosure"]
+    },
+    {
+      "slug": "reminders-at-the-right-time",
+      "title": "Small reminders at the right time",
+      "summary": "When something changes mid-conversation, the harness adds a short note at the end and leaves the opening alone.",
+      "scene": {
+        "actors": [
+          { "id": "you", "prop": "user", "label": "You", "at": [0, 0] },
+          { "id": "harness", "prop": "harness", "label": "Harness", "at": [1, 0] },
+          { "id": "prompt", "prop": "prompt", "label": "System prompt", "at": [0, 1] },
+          { "id": "chat", "prop": "message", "label": "Newest message", "at": [1, 1] },
+          { "id": "model", "prop": "model", "label": "Model", "at": [2, 1] }
+        ],
+        "flows": [
+          { "id": "mode", "from": "you", "to": "harness", "label": "switch mode", "kind": "request" },
+          { "id": "note", "from": "harness", "to": "chat", "label": "adds a note", "kind": "control" },
+          { "id": "read", "from": "chat", "to": "model", "label": "message + note", "kind": "request" }
+        ],
+        "steps": [
+          { "text": "You switch to planning and ask: “How would you fix the failing test?”", "focus": ["you", "harness"], "flows": ["mode"] },
+          { "text": "The harness adds a note to your message: “Do not edit files.” The system prompt stays the same.", "focus": ["harness", "chat", "prompt"], "flows": ["note"], "states": { "prompt": "ok" } },
+          { "text": "The model sees the note next to your question, and replies with a plan.", "focus": ["chat", "model"], "flows": ["read"], "states": { "model": "busy" } },
+          { "text": "You switch back. A new note cancels the old one: “You may edit files now.”", "focus": ["you", "harness", "chat"], "flows": ["mode", "note"] }
+        ]
+      },
+      "intro": "Halfway through a chat, you ask the agent to plan first and not touch any files. The model has to know about this change now. But the system prompt was sent at the very start.",
+      "sections": [
+        {
+          "heading": "Add to the end, leave the start alone",
+          "text": "Providers can reuse their work when the start of a request stays the same. This is called **prompt caching**. Editing the system prompt breaks it. A short note at the end keeps it working, and sits right beside your question."
+        },
+        {
+          "heading": "Cancel old reminders",
+          "text": "A note like “do not edit” can stay in the conversation. If nobody says it is over, the model may keep obeying it. Every “stop” needs a matching “go”."
+        },
+        {
+          "heading": "Facts that keep changing",
+          "text": "The date and the current session are also risky to put at the start. Some harnesses send them as a later message, or store them as **environment variables**, which are named values that commands can look up."
+        }
+      ],
+      "compare": {
+        "pi": "Gives no date. Session details are in environment variables.",
+        "opencode": "Adds tagged reminders to your newest message, but keeps the date in the system prompt.",
+        "codex": "Sends the date in its own message, and again only when it changes."
+      },
+      "remember": "Keep the start stable, and put news at the end.",
+      "covers": ["ephemeral-reminder-injection", "current-time-reminder", "env-vars-as-context"]
+    },
+    {
+      "slug": "shortcuts-for-your-messages",
+      "title": "Shortcuts for your messages",
+      "summary": "A few typed characters can pull in a whole file or a saved prompt before the model sees your message.",
+      "scene": {
+        "actors": [
+          { "id": "at", "prop": "message", "label": "Fix @login.test", "at": [0, 0] },
+          { "id": "file", "prop": "file", "label": "Test file", "at": [1, 0] },
+          { "id": "slash", "prop": "message", "label": "/fix login.test", "at": [0, 2] },
+          { "id": "template", "prop": "book", "label": "Saved prompt", "at": [1, 2] },
+          { "id": "full", "prop": "message", "label": "Full message", "at": [2, 1] },
+          { "id": "model", "prop": "model", "label": "Model", "at": [1, 1] }
+        ],
+        "flows": [
+          { "id": "find", "from": "at", "to": "file", "label": "finds the file", "kind": "request" },
+          { "id": "paste", "from": "file", "to": "full", "label": "its contents", "kind": "data" },
+          { "id": "pick", "from": "slash", "to": "template", "label": "finds prompt", "kind": "request" },
+          { "id": "fill", "from": "template", "to": "full", "label": "filled-in text", "kind": "data" },
+          { "id": "send", "from": "full", "to": "model", "label": "sent", "kind": "request" }
+        ],
+        "steps": [
+          { "text": "You type “Fix @login.test”. The @ tells the harness to find that file.", "focus": ["at", "file"], "flows": ["find"] },
+          { "text": "The harness puts the file's contents in your message, so the model need not ask for it.", "focus": ["file", "full"], "flows": ["paste"] },
+          { "text": "Or you type “/fix login.test”. The harness takes your saved prompt and fills in the name.", "focus": ["slash", "template", "full"], "flows": ["pick", "fill"] },
+          { "text": "Either way, you typed a few words and the model gets a complete message.", "focus": ["full", "model"], "flows": ["send"], "states": { "model": "ok" } }
+        ]
+      },
+      "intro": "You want the agent to fix a failing test, and you already know which file it is in. You also type the same long instructions every time. Two shortcuts help with this.",
+      "sections": [
+        {
+          "heading": "@ points at something",
+          "text": "Type `@` and a file name, and the harness reads the file at once. Without it, the model has to ask for the file first, which takes an extra round trip. The contents are saved as they were when you sent the message."
+        },
+        {
+          "heading": "/ runs a saved prompt",
+          "text": "A **prompt template** is a text file with instructions you use often. Its file name becomes a command, such as `/fix`. Words you type after it fill in the blanks. A template takes up no space until you use it. Skills are different: they are always listed, and the model can choose them by itself."
+        }
+      ],
+      "compare": {
+        "pi": "Templates are text files with blanks, for you or for one project.",
+        "opencode": "Has both shortcuts. A template can also include the output of a command.",
+        "codex": "Removed custom templates in favour of skills. Built-in ones such as `/init` remain."
+      },
+      "remember": "@ adds a thing, / adds a saved prompt. The model sees only the finished message.",
+      "covers": ["mention-expansion", "prompt-template-expansion"]
+    }
+  ],
+  "cheatsheet": {
+    "idea": "Prompting is how the harness tells the model what it needs to know, at the moment it needs it.",
+    "terms": [
+      { "term": "System prompt", "meaning": "The briefing the model reads before your message." },
+      { "term": "AGENTS.md", "meaning": "A text file with your project's rules for the agent." },
+      { "term": "Skill", "meaning": "Instructions for one kind of job, opened only when needed." },
+      { "term": "Reminder", "meaning": "A short note the harness adds during a conversation." },
+      { "term": "Prompt caching", "meaning": "Providers reuse work when the start of a request is unchanged." },
+      { "term": "Mention", "meaning": "Typing @ and a name to pull in a file." },
+      { "term": "Prompt template", "meaning": "A saved prompt you run with a / command." }
+    ],
+    "rules": [
+      "Keep standing instructions short. They are sent every time.",
+      "Mention only tools the model really has.",
+      "Put specific rules close to the code they are about.",
+      "Write skill descriptions that say when to use them.",
+      "Add changes at the end, not the start.",
+      "Cancel a reminder when it no longer applies."
+    ],
+    "problems": [
+      { "problem": "You repeat project rules in every chat", "fix": "Put them in an AGENTS.md file." },
+      { "problem": "Long guides fill the window", "fix": "Turn them into skills that load when needed." },
+      { "problem": "The agent still won't edit after planning", "fix": "Add a note saying that editing is allowed again." },
+      { "problem": "A prompt works for one model but not another", "fix": "Adjust the prompt for each kind of model." },
+      { "problem": "You keep typing the same prompt", "fix": "Save it as a template or a skill." }
+    ],
+    "compare": [
+      { "what": "System prompt", "pi": "One, very short", "opencode": "One per model family", "codex": "Long, one per model" },
+      { "what": "Project rules", "pi": "No size limit", "opencode": "More load as folders are opened", "codex": "32 KB limit, trusted projects only" },
+      { "what": "Opening a skill", "pi": "Normal file reading", "opencode": "Special skill tool", "codex": "Reads the skill's whole file" },
+      { "what": "Today's date", "pi": "Not given", "opencode": "In the system prompt", "codex": "In a separate message" },
+      { "what": "Custom / templates", "pi": "Yes", "opencode": "Yes", "codex": "No, use skills" }
+    ]
+  }
+}

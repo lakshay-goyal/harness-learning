@@ -1,0 +1,335 @@
+{
+  "slug": "model-interface",
+  "title": "Talking to models",
+  "summary": "How a harness reaches many different AI models, pays for them, and copes when a reply goes wrong.",
+  "posts": [
+    {
+      "slug": "one-adapter-for-every-model",
+      "title": "One translator for every model",
+      "summary": "Every AI company expects requests in its own format, so a harness translates at the edge.",
+      "scene": {
+        "actors": [
+          { "id": "harness", "prop": "harness", "label": "Harness", "at": [0, 1] },
+          { "id": "adapter", "prop": "router", "label": "Translator", "at": [1, 1] },
+          { "id": "claude", "prop": "provider", "label": "Anthropic", "at": [2, 0] },
+          { "id": "gpt", "prop": "provider", "label": "OpenAI", "at": [2, 1] }
+        ],
+        "flows": [
+          { "id": "ask", "from": "harness", "to": "adapter", "label": "shared format", "kind": "request" },
+          { "id": "toClaude", "from": "adapter", "to": "claude", "label": "Claude format", "kind": "request" },
+          { "id": "back", "from": "claude", "to": "adapter", "label": "Claude reply", "kind": "result" },
+          { "id": "same", "from": "adapter", "to": "harness", "label": "shared format", "kind": "result" },
+          { "id": "toGpt", "from": "adapter", "to": "gpt", "label": "OpenAI format", "kind": "request" }
+        ],
+        "steps": [
+          { "text": "The harness writes “Fix the failing test” in one shared format.", "focus": ["harness", "adapter"], "flows": ["ask"] },
+          { "text": "The translator rewrites it the way Anthropic expects, then sends it.", "focus": ["adapter", "claude"], "flows": ["toClaude"], "states": { "claude": "busy" } },
+          { "text": "The reply is translated back, so the harness always reads the same format.", "focus": ["claude", "adapter", "harness"], "flows": ["back", "same"], "states": { "harness": "ok" } },
+          { "text": "Want OpenAI instead? Only the translation changes. The harness stays the same.", "focus": ["adapter", "gpt"], "flows": ["toGpt"], "states": { "gpt": "busy", "claude": "off" } }
+        ]
+      },
+      "intro": "Anthropic, OpenAI and Google all offer AI models. Each one expects requests in a different shape. If every part of the harness had to know every shape, adding one more company would mean changes everywhere.",
+      "sections": [
+        {
+          "heading": "Translate in one place",
+          "text": "So the harness uses one format inside. A small translator, called an **adapter**, sits at the edge. It converts requests on the way out and replies on the way back."
+        },
+        {
+          "heading": "What gets translated",
+          "text": "The words of the chat are the easy part. The details around them cause the errors:",
+          "list": [
+            "**Tool descriptions.** One description a company does not accept can make every request fail.",
+            "**Tool call IDs.** These labels match a result to its request. Mistral wants exactly 9 characters. Anthropic allows up to 64.",
+            "**Why the model stopped.** It may be finished, out of space, or waiting for a tool."
+          ]
+        }
+      ],
+      "compare": {
+        "pi": "Its own adapters cover 42 providers. Add-ons can bring more.",
+        "opencode": "Builds on a shared library, the Vercel AI SDK, and fixes each provider's quirks on top.",
+        "codex": "Speaks one format, OpenAI's Responses. Other providers must support it too."
+      },
+      "remember": "Keep one format inside, and translate only at the edge.",
+      "covers": ["unified-provider-api", "custom-provider-registration", "tool-schema-lowering", "tool-call-id-normalization"]
+    },
+    {
+      "slug": "choosing-a-model",
+      "title": "How a name becomes a model",
+      "summary": "You type a short name. The harness must find one exact model that you can actually use.",
+      "scene": {
+        "actors": [
+          { "id": "you", "prop": "user", "label": "You", "at": [0, 1] },
+          { "id": "match", "prop": "search", "label": "Name matcher", "at": [1, 1] },
+          { "id": "catalog", "prop": "book", "label": "Model catalog", "at": [1, 0] },
+          { "id": "b", "prop": "provider", "label": "Provider B", "at": [2, 1] },
+          { "id": "a", "prop": "provider", "label": "Provider A", "at": [1, 2] }
+        ],
+        "flows": [
+          { "id": "name", "from": "you", "to": "match", "label": "“glm-5”", "kind": "request" },
+          { "id": "look", "from": "match", "to": "catalog", "label": "look up", "kind": "request" },
+          { "id": "found", "from": "catalog", "to": "match", "label": "2 matches", "kind": "result" },
+          { "id": "no", "from": "match", "to": "a", "label": "cannot use", "kind": "error" },
+          { "id": "yes", "from": "match", "to": "b", "label": "use this one", "kind": "control" }
+        ],
+        "steps": [
+          { "text": "You type a short model name: “glm-5”.", "focus": ["you", "match"], "flows": ["name"] },
+          { "text": "The harness checks its catalog. Two providers sell a model with that name.", "focus": ["match", "catalog"], "flows": ["look", "found"] },
+          { "text": "You have no login for provider A, so it is ruled out.", "focus": ["match", "a"], "flows": ["no"], "states": { "a": "bad" } },
+          { "text": "You are logged in to provider B. The harness picks that one.", "focus": ["match", "b"], "flows": ["yes"], "states": { "b": "ok", "a": "off" } }
+        ]
+      },
+      "intro": "You ask for “glm-5”. Several providers may sell a model with that same name, and you may have a login for only one of them. A wrong guess means your first request fails.",
+      "sections": [
+        {
+          "heading": "The catalog knows the facts",
+          "text": "The **model catalog** is a list of models and what each can do. It includes how much text a model can read and whether it accepts images. The harness relies on these facts later, for example to know when a conversation is getting too long. New models appear often, so the list is refreshed while the harness is in use."
+        },
+        {
+          "heading": "From a name to one model",
+          "text": "A good matcher tries an exact match first, and a looser one after that. If two models still fit, it prefers the one you can use, or shows you the options. The same care applies at startup: a default model you have no login for is a dead end."
+        }
+      ],
+      "compare": {
+        "pi": "Accepts partial names and prefers a provider you are logged in to.",
+        "opencode": "Expects `provider/model`, and suggests similar names if it finds nothing.",
+        "codex": "Needs the exact name. Its catalog marks the default model."
+      },
+      "remember": "A model name is only useful if it leads to a model you can use.",
+      "covers": ["model-catalog", "model-resolution"]
+    },
+    {
+      "slug": "keys-logins-and-cost",
+      "title": "Keys, logins and cost",
+      "summary": "Every request needs proof of who pays, and every reply reports how many tokens it used.",
+      "scene": {
+        "actors": [
+          { "id": "key", "prop": "key", "label": "Your key or login", "at": [0, 0] },
+          { "id": "harness", "prop": "harness", "label": "Harness", "at": [1, 0] },
+          { "id": "provider", "prop": "provider", "label": "AI provider", "at": [2, 0] },
+          { "id": "cost", "prop": "budget", "label": "Cost so far", "at": [1, 1], "level": 0.1 }
+        ],
+        "flows": [
+          { "id": "get", "from": "key", "to": "harness", "label": "fresh key", "kind": "data" },
+          { "id": "send", "from": "harness", "to": "provider", "label": "request + key", "kind": "request" },
+          { "id": "reply", "from": "provider", "to": "harness", "label": "tokens used", "kind": "result" },
+          { "id": "add", "from": "harness", "to": "cost", "label": "tokens × price", "kind": "data" }
+        ],
+        "steps": [
+          { "text": "Before a request, the harness gets your key or login.", "focus": ["key", "harness"], "flows": ["get"] },
+          { "text": "It sends “Fix the failing test” with the key. The provider checks who is paying.", "focus": ["harness", "provider"], "flows": ["send"], "states": { "provider": "busy" } },
+          { "text": "The answer comes back with a count of the tokens it used.", "focus": ["provider", "harness"], "flows": ["reply"], "states": { "provider": "ok" } },
+          { "text": "The harness multiplies tokens by price and adds it to your total.", "focus": ["harness", "cost"], "flows": ["add"], "levels": { "cost": 0.45 } }
+        ]
+      },
+      "intro": "Models cost money, and a long task can make many requests. The harness has to prove who is paying each time. It should also show you what you have spent.",
+      "sections": [
+        {
+          "heading": "Two ways to pay",
+          "text": "If you have both, it matters which one the harness picks. An early version of pi once billed subscribers by the token because it chose their API key.",
+          "list": [
+            "**API key.** A secret code. You pay for each token.",
+            "**Subscription login.** You sign in and use a plan you already pay for. Logins expire, so the harness renews them."
+          ]
+        },
+        {
+          "heading": "Counting tokens fairly",
+          "text": "Tokens do not all cost the same. Text the provider has stored from an earlier request, called **cached** text, has its own price. Providers also count differently, so adding up their numbers carelessly can count the same tokens twice."
+        },
+        {
+          "heading": "Busy or used up?",
+          "text": "“Too many requests” means wait a moment and retry. “Plan limit reached” means stop and show when it resets."
+        }
+      ],
+      "compare": {
+        "pi": "Works out the cost itself from a price list.",
+        "opencode": "Also uses a price list. Its new version records zero cost for now.",
+        "codex": "Has no price list. It asks the server for an estimate and tracks plan limits."
+      },
+      "remember": "Know which account is paying, and count every token once.",
+      "covers": ["credential-resolution", "subscription-oauth-auth", "subscription-usage-limits", "usage-cost-accounting"]
+    },
+    {
+      "slug": "how-hard-should-it-think",
+      "title": "How hard should it think?",
+      "summary": "More thinking helps with hard problems, but it uses up the space meant for the answer.",
+      "scene": {
+        "actors": [
+          { "id": "you", "prop": "user", "label": "You", "at": [0, 1] },
+          { "id": "harness", "prop": "harness", "label": "Harness", "at": [1, 1] },
+          { "id": "model", "prop": "model", "label": "Model", "at": [2, 1] },
+          { "id": "space", "prop": "context", "label": "Reply space", "at": [2, 0], "level": 0 },
+          { "id": "note", "prop": "message", "label": "Sealed thoughts", "at": [1, 2] }
+        ],
+        "flows": [
+          { "id": "level", "from": "you", "to": "harness", "label": "effort: high", "kind": "control" },
+          { "id": "send", "from": "harness", "to": "model", "label": "its own setting", "kind": "request" },
+          { "id": "think", "from": "model", "to": "space", "label": "thinking", "kind": "data" },
+          { "id": "answer", "from": "model", "to": "harness", "label": "answer", "kind": "result" },
+          { "id": "keep", "from": "model", "to": "note", "label": "thoughts", "kind": "data" },
+          { "id": "return", "from": "note", "to": "model", "label": "sent back", "kind": "data" }
+        ],
+        "steps": [
+          { "text": "You choose high effort. The harness turns that into the setting this model understands.", "focus": ["you", "harness", "model"], "flows": ["level", "send"] },
+          { "text": "The model thinks about the failing test first. Its thoughts fill most of the reply space.", "focus": ["model", "space"], "flows": ["think"], "states": { "model": "busy" }, "levels": { "space": 0.75 } },
+          { "text": "Some space was kept free, so the answer still fits. The thoughts are saved, sealed.", "focus": ["model", "space", "note"], "flows": ["answer", "keep"], "levels": { "space": 0.85 } },
+          { "text": "With the next request, the harness returns the sealed thoughts. The model picks up where it left off.", "focus": ["note", "model"], "flows": ["return"], "states": { "model": "ok" }, "levels": { "space": 0 } }
+        ]
+      },
+      "intro": "Many models can **think** before they answer. They write private notes to work through a problem. That helps with a tricky bug, but it is slower and uses more tokens.",
+      "sections": [
+        {
+          "heading": "One dial for every model",
+          "text": "Each company controls thinking in its own way. Some take a word such as “high”. Others take a number of tokens. The harness offers one set of levels and converts your choice."
+        },
+        {
+          "heading": "Leave room for the answer",
+          "text": "Thinking and the answer often share one size limit. If thinking uses all of it, you get no answer. A harness can hold back part of the space for the answer."
+        },
+        {
+          "heading": "Hand the notes back",
+          "text": "A model forgets everything between requests, even its own thoughts. The harness keeps those notes and returns them unchanged. They are often sealed, which means scrambled or signed by the provider. Only the model that wrote them can use them."
+        }
+      ],
+      "compare": {
+        "pi": "Starts at medium. Can reserve 1,024 tokens for the answer.",
+        "opencode": "Sets no level by default. You choose from the ones each model offers.",
+        "codex": "Uses OpenAI's own levels, and never sets a limit on reply size."
+      },
+      "remember": "Thinking shares space with the answer, so always leave some room.",
+      "covers": ["thinking-level-abstraction", "signed-reasoning-replay", "max-tokens-context-clamp"]
+    },
+    {
+      "slug": "switching-models-midway",
+      "title": "Switching models midway",
+      "summary": "A new model cannot read everything the old one wrote, so it gets a cleaned copy.",
+      "scene": {
+        "actors": [
+          { "id": "a", "prop": "model", "label": "Model A", "at": [0, 0] },
+          { "id": "history", "prop": "log", "label": "Saved history", "at": [1, 0] },
+          { "id": "copy", "prop": "file", "label": "Cleaned copy", "at": [1, 1] },
+          { "id": "trash", "prop": "trash", "label": "Left out", "at": [1, 2] },
+          { "id": "b", "prop": "model", "label": "Model B", "at": [2, 1] }
+        ],
+        "flows": [
+          { "id": "write", "from": "a", "to": "history", "label": "its work", "kind": "data" },
+          { "id": "clean", "from": "history", "to": "copy", "label": "copy", "kind": "data" },
+          { "id": "drop", "from": "copy", "to": "trash", "label": "sealed thoughts", "kind": "data" },
+          { "id": "send", "from": "copy", "to": "b", "label": "clean history", "kind": "request" }
+        ],
+        "steps": [
+          { "text": "Model A works on the failing test. Everything it does is saved.", "focus": ["a", "history"], "flows": ["write"], "states": { "a": "busy" } },
+          { "text": "You switch to model B. The harness copies the history and leaves the original alone.", "focus": ["history", "copy"], "flows": ["clean"], "states": { "a": "off", "history": "ok" } },
+          { "text": "Sealed thoughts only work for model A, so they are removed from the copy.", "focus": ["copy", "trash"], "flows": ["drop"], "states": { "a": "off", "copy": "busy" } },
+          { "text": "Model B reads the cleaned copy and carries on with the same task.", "focus": ["copy", "b"], "flows": ["send"], "states": { "a": "off", "copy": "ok", "b": "busy" } }
+        ]
+      },
+      "intro": "You start fixing a test with one model, then switch to another. The new model needs the conversation so far. Sent as it is, that history may be rejected.",
+      "sections": [
+        {
+          "heading": "What needs cleaning",
+          "text": "The harness fixes a copy each time it sends a request:",
+          "list": [
+            "**Sealed thoughts** are dropped. Readable ones can stay as plain text.",
+            "**Images** become a short text note if the new model cannot see.",
+            "**Unfinished tool calls** get a stand-in result, because providers reject a call with no result."
+          ]
+        },
+        {
+          "heading": "Keep the original",
+          "text": "The saved history never changes. If you switch back to the first model, its thoughts are still there."
+        },
+        {
+          "heading": "Small models for small jobs",
+          "text": "A harness can also use a second model on the side. Naming your chat does not need the best model, so a cheap one can do it. That work stays out of the main conversation."
+        }
+      ],
+      "compare": {
+        "pi": "Turns another model's thoughts into plain text. It does not generate chat titles.",
+        "opencode": "Also turns thoughts into plain text. A small model writes the chat titles.",
+        "codex": "Stays in OpenAI's format, so it mostly adapts images. A small model writes titles."
+      },
+      "remember": "Clean a copy for the new model, and never change the original.",
+      "covers": ["cross-provider-handoff", "transcript-replay-repair", "auxiliary-model-calls"]
+    },
+    {
+      "slug": "when-replies-arrive-broken",
+      "title": "When replies arrive broken",
+      "summary": "Replies arrive in small pieces and can stop halfway. A half-finished command must never run.",
+      "scene": {
+        "actors": [
+          { "id": "provider", "prop": "provider", "label": "AI provider", "at": [0, 0] },
+          { "id": "reply", "prop": "message", "label": "Reply so far", "at": [1, 0] },
+          { "id": "gate", "prop": "gate", "label": "Is it complete?", "at": [2, 0] },
+          { "id": "screen", "prop": "screen", "label": "Your screen", "at": [1, 1] },
+          { "id": "tool", "prop": "terminal", "label": "Run the tests", "at": [2, 1] }
+        ],
+        "flows": [
+          { "id": "pieces", "from": "provider", "to": "reply", "label": "pieces", "kind": "data" },
+          { "id": "show", "from": "reply", "to": "screen", "label": "live text", "kind": "data" },
+          { "id": "cut", "from": "provider", "to": "reply", "label": "connection lost", "kind": "error" },
+          { "id": "half", "from": "reply", "to": "gate", "label": "“npm te…”", "kind": "error" },
+          { "id": "run", "from": "gate", "to": "tool", "label": "“npm test”", "kind": "request" }
+        ],
+        "steps": [
+          { "text": "The reply arrives piece by piece. You watch it appear on your screen.", "focus": ["provider", "reply", "screen"], "flows": ["pieces", "show"], "states": { "reply": "busy" } },
+          { "text": "The connection drops while the model is writing a command.", "focus": ["provider", "reply"], "flows": ["cut"], "states": { "provider": "off", "reply": "bad" } },
+          { "text": "Half a command is not safe to run. The gate stays closed.", "focus": ["reply", "gate"], "flows": ["half"], "states": { "reply": "bad", "gate": "closed", "tool": "off" } },
+          { "text": "The harness asks again. This time the full command arrives, so it runs.", "focus": ["provider", "gate", "tool"], "flows": ["pieces", "run"], "states": { "reply": "ok", "gate": "open", "tool": "busy" } }
+        ]
+      },
+      "intro": "A model's reply does not arrive all at once. It comes in small pieces, which is called **streaming**. You see words sooner, but the reply can also break off in the middle.",
+      "sections": [
+        {
+          "heading": "A half-written command",
+          "text": "Tool calls are usually written in **JSON**, a strict text format. While one is streaming, it might read `{\"command\": \"npm te`. The harness may show you a preview. It should only run the command once all of it has arrived."
+        },
+        {
+          "heading": "Treat an error as an ending",
+          "text": "If the connection drops, the harness should not crash. It can treat the error as the last piece of the reply. That gives one clear ending: “done” or “failed, and here is why”. The text that did arrive, and the tokens it used, are kept."
+        }
+      ],
+      "compare": {
+        "pi": "Repairs small JSON mistakes, such as a stray line break, and keeps going.",
+        "opencode": "The new version is strict. Broken JSON in a tool call fails the whole turn.",
+        "codex": "Acts only on finished tool calls and ignores the half-written pieces."
+      },
+      "remember": "Show a half-finished reply if you like, but never act on it.",
+      "covers": ["errors-as-stream-events", "streaming-json-repair", "truncated-tool-call-guard"]
+    }
+  ],
+  "cheatsheet": {
+    "idea": "The harness keeps one format inside and handles every difference between models at the edge.",
+    "terms": [
+      { "term": "Adapter", "meaning": "The translator between the harness's format and one provider's format." },
+      { "term": "Model catalog", "meaning": "A list of models with their limits and abilities." },
+      { "term": "API key", "meaning": "A secret code that proves who pays. You are charged per token." },
+      { "term": "Thinking", "meaning": "Notes a model writes for itself before it answers." },
+      { "term": "Sealed thoughts", "meaning": "Thinking that is scrambled or signed, so only the same model can use it." },
+      { "term": "Streaming", "meaning": "Receiving a reply in small pieces instead of all at once." },
+      { "term": "JSON", "meaning": "The strict text format most tool calls are written in." },
+      { "term": "Side model", "meaning": "A cheap model for small jobs, such as naming a chat." }
+    ],
+    "rules": [
+      "Translate at the edge. Keep one format everywhere else.",
+      "Pick a model the user can actually use.",
+      "Reserve space for the answer before the model starts thinking.",
+      "Return sealed thoughts unchanged, and only to the model that wrote them.",
+      "Never run a tool call that did not fully arrive."
+    ],
+    "problems": [
+      { "problem": "A provider rejects the history after a switch", "fix": "Send a cleaned copy and keep the original." },
+      { "problem": "The model thinks but gives no answer", "fix": "Hold back part of the reply space for the answer." },
+      { "problem": "Your plan is paid for, but you are billed per token", "fix": "Check which login is active, and show it." },
+      { "problem": "The plan limit is reached", "fix": "Stop and show when it resets. Retrying does not help." },
+      { "problem": "The connection drops mid-reply", "fix": "Keep the partial text, report the error, and ask again." }
+    ],
+    "compare": [
+      { "what": "Formats spoken", "pi": "Many, with its own adapters", "opencode": "Many, through a shared library", "codex": "One: OpenAI Responses" },
+      { "what": "Model names", "pi": "Partial names work", "opencode": "provider/model", "codex": "Exact names only" },
+      { "what": "Default thinking", "pi": "Medium", "opencode": "None set", "codex": "Medium, or the model's default" },
+      { "what": "Cost", "pi": "Own price list", "opencode": "Price list; zero in new version", "codex": "Estimate from the server" },
+      { "what": "Broken tool JSON", "pi": "Repairs small mistakes", "opencode": "New version fails the turn", "codex": "Skips the broken call" },
+      { "what": "Chat titles", "pi": "Not generated", "opencode": "Small model", "codex": "Small model" }
+    ]
+  }
+}

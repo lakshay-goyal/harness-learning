@@ -1,0 +1,323 @@
+{
+  "slug": "context",
+  "title": "Context and memory",
+  "summary": "A model can only read so much at once, so the harness decides what stays, what shrinks and what goes.",
+  "posts": [
+    {
+      "slug": "the-context-window",
+      "title": "The model's desk has limited space",
+      "summary": "Everything the model knows about your task must fit in one limited space, called the context window.",
+      "scene": {
+        "actors": [
+          { "id": "rules", "prop": "prompt", "label": "Instructions", "at": [0, 0] },
+          { "id": "you", "prop": "message", "label": "Your request", "at": [0, 1] },
+          { "id": "output", "prop": "terminal", "label": "Test output", "at": [0, 2] },
+          { "id": "window", "prop": "context", "label": "Context window", "at": [1, 1], "level": 0.05 },
+          { "id": "model", "prop": "model", "label": "Model", "at": [2, 1] }
+        ],
+        "flows": [
+          { "id": "a", "from": "rules", "to": "window", "label": "a page", "kind": "data" },
+          { "id": "b", "from": "you", "to": "window", "label": "one line", "kind": "data" },
+          { "id": "c", "from": "output", "to": "window", "label": "many pages", "kind": "data" },
+          { "id": "read", "from": "window", "to": "model", "label": "reads it all", "kind": "request" }
+        ],
+        "steps": [
+          { "text": "The harness's instructions and your request, “Fix the failing test”, go in first.", "focus": ["rules", "you", "window"], "flows": ["a", "b"], "levels": { "window": 0.2 } },
+          { "text": "The model reads everything in the window each time it is called.", "focus": ["window", "model"], "flows": ["read"], "states": { "model": "busy" } },
+          { "text": "The tests run. Their output goes in too, and takes far more space.", "focus": ["output", "window"], "flows": ["c"], "levels": { "window": 0.65 } },
+          { "text": "More files and results pile up. Soon the window is almost full, and something has to go.", "focus": ["window"], "levels": { "window": 0.95 } }
+        ]
+      },
+      "intro": "You ask an agent to fix a failing test. It reads ten files and runs the tests five times. All of that text has to fit in front of the model at once, and the space is limited.",
+      "sections": [
+        {
+          "heading": "Think of a small desk",
+          "text": "The **context window** is the most text a model can look at in one go. Your messages, the files it opened and every command result share the same desk. The model cannot see anything that is not on it."
+        },
+        {
+          "heading": "Measuring how full it is",
+          "text": "Space is counted in **tokens**, small pieces of text. After each reply, the AI provider reports how many were used. For anything added since, the harness can make a rough guess: about four characters per token. A guess can be wrong, so harnesses keep some space free."
+        }
+      ],
+      "compare": {
+        "pi": "Takes the last reported count and adds an estimate for newer messages.",
+        "opencode": "Mostly trusts the count reported with the last reply.",
+        "codex": "Reported count plus an estimate, and treats only 95% of the window as usable."
+      },
+      "remember": "If it is not in the context window, the model does not know it.",
+      "covers": ["token-estimation"]
+    },
+    {
+      "slug": "taming-long-output",
+      "title": "Keeping long output under control",
+      "summary": "One noisy command can fill the whole window, so the harness shows the model only the useful part.",
+      "scene": {
+        "actors": [
+          { "id": "tests", "prop": "terminal", "label": "Test run", "at": [0, 1] },
+          { "id": "harness", "prop": "harness", "label": "Harness", "at": [1, 1] },
+          { "id": "file", "prop": "file", "label": "Full output", "at": [1, 2] },
+          { "id": "window", "prop": "context", "label": "Context window", "at": [2, 1], "level": 0.3 },
+          { "id": "bin", "prop": "trash", "label": "Cleared results", "at": [2, 0] }
+        ],
+        "flows": [
+          { "id": "long", "from": "tests", "to": "harness", "label": "huge output", "kind": "data" },
+          { "id": "save", "from": "harness", "to": "file", "label": "saves it all", "kind": "data" },
+          { "id": "short", "from": "harness", "to": "window", "label": "last part", "kind": "result" },
+          { "id": "clear", "from": "window", "to": "bin", "label": "old result", "kind": "control" }
+        ],
+        "steps": [
+          { "text": "The test run prints thousands of lines. Most of them say “passed”.", "focus": ["tests", "harness"], "flows": ["long"], "states": { "tests": "busy" } },
+          { "text": "The harness saves the full output to a file, so nothing is lost.", "focus": ["harness", "file"], "flows": ["save"], "states": { "file": "ok" } },
+          { "text": "The model gets only the end, where the errors are, and a note saying where the file is.", "focus": ["harness", "window"], "flows": ["short"], "levels": { "window": 0.5 } },
+          { "text": "Later, when that result is no longer needed, it can be cleared to free space.", "focus": ["window", "bin"], "flows": ["clear"], "levels": { "window": 0.3 } }
+        ]
+      },
+      "intro": "An agent runs your tests and gets thousands of lines back. Almost all of them are useless. But if they go into the context window, they use up space in every request that follows.",
+      "sections": [
+        {
+          "heading": "Three ways to save space",
+          "text": "Harnesses use some or all of these:",
+          "list": [
+            "**Cut**: set a size limit, and keep the part that matters. Errors are usually at the end of command output.",
+            "**Save**: put the full output in a file, so the model can look up more.",
+            "**Clear**: replace old results with a short note once they are no longer useful."
+          ]
+        },
+        {
+          "heading": "Always say what is missing",
+          "text": "If output is cut, the model must be told, and told how to get the rest. Otherwise it may act as if it has seen everything."
+        }
+      ],
+      "compare": {
+        "pi": "Cuts at 2,000 lines or 50 KB, and saves the full command output to a file.",
+        "opencode": "Same limits, also saves a file. Clearing old results is available but off by default.",
+        "codex": "Cuts out the middle. It does not give the model a file with the rest."
+      },
+      "remember": "Show the model the useful part, and tell it where to find the rest.",
+      "covers": ["tool-output-truncation", "tool-output-spill", "tool-output-pruning"]
+    },
+    {
+      "slug": "compaction",
+      "title": "Shrinking a long conversation",
+      "summary": "When the window is nearly full, the harness swaps old messages for a short summary and keeps the recent ones.",
+      "scene": {
+        "actors": [
+          { "id": "old", "prop": "log", "label": "Old messages", "at": [0, 0] },
+          { "id": "press", "prop": "compressor", "label": "Summarising", "at": [1, 0] },
+          { "id": "summary", "prop": "file", "label": "Short summary", "at": [2, 0] },
+          { "id": "recent", "prop": "message", "label": "Recent messages", "at": [0, 1] },
+          { "id": "window", "prop": "context", "label": "Context window", "at": [2, 1], "level": 0.95 }
+        ],
+        "flows": [
+          { "id": "in", "from": "old", "to": "press", "label": "a long story", "kind": "data" },
+          { "id": "out", "from": "press", "to": "summary", "label": "key points", "kind": "result" },
+          { "id": "place", "from": "summary", "to": "window", "label": "replaces old", "kind": "data" },
+          { "id": "keep", "from": "recent", "to": "window", "label": "kept as is", "kind": "data" }
+        ],
+        "steps": [
+          { "text": "You have been fixing the failing test for an hour. The window is almost full.", "focus": ["window", "old", "recent"], "levels": { "window": 0.95 } },
+          { "text": "The old messages are turned into a short summary: what was tried, and what is left.", "focus": ["old", "press", "summary"], "flows": ["in", "out"], "states": { "press": "busy" } },
+          { "text": "The summary takes their place in the window. That frees a lot of space.", "focus": ["summary", "window"], "flows": ["place"], "states": { "old": "off", "summary": "ok" }, "levels": { "window": 0.2 } },
+          { "text": "The recent messages stay word for word, so the agent can carry on with the fix.", "focus": ["recent", "window"], "flows": ["keep"], "states": { "old": "off" }, "levels": { "window": 0.4 } }
+        ]
+      },
+      "intro": "After an hour of work, the conversation no longer fits in the context window. Starting again would lose everything. So the harness shrinks the old part. This is called **compaction**.",
+      "sections": [
+        {
+          "heading": "Summarise the old, keep the recent",
+          "text": "A model writes a summary of the older messages. The latest ones usually stay exactly as they were, because the agent is still working with them. A request for a tool and its result must stay together, or the provider may reject the conversation."
+        },
+        {
+          "heading": "Timing matters",
+          "text": "A summary always loses some detail, so doing it too early is wasteful. Too late, and the next request does not fit. Most harnesses act when the window is nearly full. You normally wait while this happens. One version of pi can also start early, in the background."
+        }
+      ],
+      "compare": {
+        "pi": "Keeps about the last 20,000 tokens exactly as they were.",
+        "opencode": "Keeps recent messages too. Bigger windows keep more, up to 15,000 tokens by default.",
+        "codex": "Starts at 90% full or earlier. Keeps your recent messages, but drops tool results and most of the agent's replies."
+      },
+      "remember": "Compaction trades old detail for room to keep working.",
+      "covers": ["auto-compaction", "compaction-cut-point", "background-compaction"]
+    },
+    {
+      "slug": "what-makes-a-good-summary",
+      "title": "What makes a good summary?",
+      "summary": "A summary replaces real history, so it needs a clear structure and a check before it is trusted.",
+      "scene": {
+        "actors": [
+          { "id": "old", "prop": "file", "label": "Last summary", "at": [0, 0] },
+          { "id": "new", "prop": "message", "label": "New messages", "at": [0, 1] },
+          { "id": "model", "prop": "model", "label": "Model", "at": [1, 0] },
+          { "id": "check", "prop": "gate", "label": "Quality check", "at": [2, 0] },
+          { "id": "summary", "prop": "checklist", "label": "New summary", "at": [2, 1] }
+        ],
+        "flows": [
+          { "id": "a", "from": "old", "to": "model", "label": "goal, progress", "kind": "data" },
+          { "id": "b", "from": "new", "to": "model", "label": "cause found", "kind": "data" },
+          { "id": "draft", "from": "model", "to": "check", "label": "draft", "kind": "result" },
+          { "id": "save", "from": "check", "to": "summary", "label": "accepted", "kind": "result" }
+        ],
+        "steps": [
+          { "text": "The last summary says “Goal: fix the failing test”. New messages say the cause is found.", "focus": ["old", "new", "model"], "flows": ["a", "b"] },
+          { "text": "The model fills in fixed headings: goal, done, next steps. It keeps old points that still matter.", "focus": ["model"], "states": { "model": "busy" } },
+          { "text": "The harness checks the draft. Was it cut off? Did anything go wrong?", "focus": ["model", "check"], "flows": ["draft"], "states": { "check": "closed" } },
+          { "text": "The draft is complete, so it is saved and takes over from the old one.", "focus": ["check", "summary"], "flows": ["save"], "states": { "check": "open", "summary": "ok", "old": "off" } }
+        ]
+      },
+      "intro": "After compaction, the summary is all the model has left of the early conversation. If it forgets your goal or a file name, the agent forgets too. “Summarise this chat” is not a good enough instruction.",
+      "sections": [
+        {
+          "heading": "Use the same headings every time",
+          "text": "Fixed headings stop important things from slipping away:",
+          "list": [
+            "What is the goal?",
+            "What is done, and what is not?",
+            "What was decided, and why?",
+            "Which files and error messages matter?"
+          ]
+        },
+        {
+          "heading": "Update it, don't start over",
+          "text": "Long sessions are shrunk more than once. Summarising a summary loses a little more each time. It works better to give the model the last summary and the new messages, and ask it to merge them."
+        },
+        {
+          "heading": "Check before saving",
+          "text": "A summary that was cut off halfway should be rejected. The lost half would be gone for the model."
+        }
+      ],
+      "compare": {
+        "pi": "Six fixed headings. The harness also adds lists of files read and changed.",
+        "opencode": "Five fixed headings, including relevant files, written by the model.",
+        "codex": "Often lets the AI provider's server do it. Otherwise the model writes a short free-form note."
+      },
+      "remember": "Treat a summary like a handover note: clear headings, nothing important missing.",
+      "covers": ["structured-compaction-summary", "iterative-summary-update", "summary-validation", "file-op-tracking"]
+    },
+    {
+      "slug": "when-the-window-overflows",
+      "title": "When the window overflows anyway",
+      "summary": "If a request is too long, a good harness shrinks the conversation and tries once more, not forever.",
+      "scene": {
+        "actors": [
+          { "id": "chat", "prop": "context", "label": "Conversation", "at": [0, 1], "level": 1 },
+          { "id": "harness", "prop": "harness", "label": "Harness", "at": [1, 1] },
+          { "id": "provider", "prop": "provider", "label": "AI provider", "at": [2, 1] },
+          { "id": "press", "prop": "compressor", "label": "Summarising", "at": [1, 0] },
+          { "id": "alarm", "prop": "alarm", "label": "Error for you", "at": [1, 2] }
+        ],
+        "flows": [
+          { "id": "send", "from": "harness", "to": "provider", "label": "request", "kind": "request" },
+          { "id": "no", "from": "provider", "to": "harness", "label": "too long", "kind": "error" },
+          { "id": "shrink", "from": "harness", "to": "press", "label": "make it shorter", "kind": "control" },
+          { "id": "smaller", "from": "press", "to": "chat", "label": "summary", "kind": "result" },
+          { "id": "stop", "from": "harness", "to": "alarm", "label": "give up", "kind": "error" }
+        ],
+        "steps": [
+          { "text": "The harness sends the conversation about your failing test. The provider refuses: it is too long.", "focus": ["chat", "harness", "provider"], "flows": ["send", "no"], "states": { "provider": "bad" }, "levels": { "chat": 1 } },
+          { "text": "The harness summarises the older part, so the conversation gets shorter.", "focus": ["harness", "press", "chat"], "flows": ["shrink", "smaller"], "states": { "press": "busy" }, "levels": { "chat": 0.35 } },
+          { "text": "It sends the request again, once. This time it fits.", "focus": ["harness", "provider"], "flows": ["send"], "states": { "provider": "ok" } },
+          { "text": "If it is still too long, the harness stops and tells you. It does not keep trying.", "focus": ["harness", "alarm"], "flows": ["stop"], "states": { "alarm": "bad" } }
+        ]
+      },
+      "intro": "The harness tries to shrink the conversation before it gets too long. But it works with estimates, and one big file can push it over. The provider then refuses the request with an error. This is an **overflow**.",
+      "sections": [
+        {
+          "heading": "Shrink, then try once",
+          "text": "Sending the same request again would fail the same way. So the harness first has to make it smaller, using compaction. Then it can retry. One retry is enough. If a smaller conversation still does not fit, more tries could loop forever and cost money."
+        },
+        {
+          "heading": "Know which error you have",
+          "text": "“Too long” and “too busy” are different problems. If the provider is busy, the harness should wait and retry. Shrinking the conversation would throw away detail for nothing."
+        }
+      ],
+      "compare": {
+        "pi": "Hides the failed attempt, shrinks the conversation and retries once.",
+        "opencode": "Sets your last message aside, summarises what came before, then sends your message again.",
+        "codex": "Ends the turn with an error, then shrinks the conversation at the start of your next one."
+      },
+      "remember": "Make it smaller, try once more, then tell the user.",
+      "covers": ["overflow-recovery"]
+    },
+    {
+      "slug": "remembering-across-sessions",
+      "title": "Remembering things between sessions",
+      "summary": "A new session starts empty. Long-term memory carries useful lessons over from earlier ones.",
+      "scene": {
+        "actors": [
+          { "id": "past", "prop": "log", "label": "Yesterday's chat", "at": [0, 0] },
+          { "id": "writer", "prop": "helper", "label": "Memory writer", "at": [1, 0] },
+          { "id": "bin", "prop": "trash", "label": "Left out", "at": [1, 1] },
+          { "id": "memory", "prop": "book", "label": "Memory notes", "at": [2, 0] },
+          { "id": "today", "prop": "context", "label": "Today's session", "at": [2, 1], "level": 0.05 }
+        ],
+        "flows": [
+          { "id": "read", "from": "past", "to": "writer", "label": "finished chat", "kind": "data" },
+          { "id": "keep", "from": "writer", "to": "memory", "label": "useful lessons", "kind": "data" },
+          { "id": "drop", "from": "writer", "to": "bin", "label": "secrets, noise", "kind": "control" },
+          { "id": "load", "from": "memory", "to": "today", "label": "short summary", "kind": "data" }
+        ],
+        "steps": [
+          { "text": "Yesterday you fixed a failing test together. Later, a background helper reads that chat.", "focus": ["past", "writer"], "flows": ["read"], "states": { "writer": "busy" } },
+          { "text": "It saves what may help next time, and leaves out passwords and small talk.", "focus": ["writer", "memory", "bin"], "flows": ["keep", "drop"] },
+          { "text": "Today's session starts with a short summary of those notes, not an empty page.", "focus": ["memory", "today"], "flows": ["load"], "levels": { "today": 0.2 } }
+        ]
+      },
+      "intro": "Yesterday the agent learned how your tests work. Today you open a new session, and it knows nothing about that. Without some kind of memory, it has to learn it all again.",
+      "sections": [
+        {
+          "heading": "Two ways to remember",
+          "text": "The basic way is a file of instructions that you write yourself. The harness loads it into every session. The other way is automatic. Once a session has gone quiet, a model reads it in the background and writes notes. New sessions get a short summary, and the agent can open the full notes when it needs them."
+        },
+        {
+          "heading": "Memory can be wrong",
+          "text": "A bad note affects every later session, so care is needed:",
+          "list": [
+            "Record what happened, not guesses about the person. “Asked for a plan this time” does not mean “always wants a plan”.",
+            "Check old facts before relying on them. The code may have changed.",
+            "Save nothing when there is nothing useful."
+          ]
+        }
+      ],
+      "compare": {
+        "pi": "No automatic memory. It relies on instruction files you write.",
+        "codex": "Can write notes in the background and load a short summary into each new session."
+      },
+      "remember": "Save few notes, keep them factual, and check them before use.",
+      "covers": ["cross-session-memory"]
+    }
+  ],
+  "cheatsheet": {
+    "idea": "The model can only see what fits in its context window, so the harness keeps that space useful.",
+    "terms": [
+      { "term": "Context window", "meaning": "The most text a model can read in one request." },
+      { "term": "Token", "meaning": "A small piece of text. Roughly four characters." },
+      { "term": "Truncation", "meaning": "Cutting long output down to a size limit." },
+      { "term": "Pruning", "meaning": "Clearing old tool results that are no longer needed." },
+      { "term": "Compaction", "meaning": "Replacing older messages with a short summary." },
+      { "term": "Overflow", "meaning": "A request that is too long, so the provider refuses it." },
+      { "term": "Long-term memory", "meaning": "Notes that carry over from one session to the next." }
+    ],
+    "rules": [
+      "Limit the size of every tool result.",
+      "Tell the model when something was cut, and how to get the rest.",
+      "Shrink the conversation before the window is full.",
+      "Keep a tool request and its result together.",
+      "Update the last summary instead of starting over.",
+      "Retry once after an overflow, then stop."
+    ],
+    "problems": [
+      { "problem": "One command fills the window", "fix": "Cut the output and save the full version to a file." },
+      { "problem": "The conversation gets too long", "fix": "Summarise the old part and keep the recent part." },
+      { "problem": "The agent forgets its goal after a summary", "fix": "Use fixed headings, with the goal first." },
+      { "problem": "The provider says “too long”", "fix": "Shrink the conversation and retry once." },
+      { "problem": "Every session starts from zero", "fix": "Load an instruction file or saved memory notes." }
+    ],
+    "compare": [
+      { "what": "Long output", "pi": "Cut, full copy in a file", "opencode": "Cut, full copy in a file", "codex": "Middle cut out, no file" },
+      { "what": "Kept after compaction", "pi": "Last 20,000 tokens or so", "opencode": "Recent messages, scaled to the window", "codex": "Mostly your own recent messages" },
+      { "what": "Summary style", "pi": "Six fixed headings", "opencode": "Five fixed headings", "codex": "Made by the server, or free-form" },
+      { "what": "After an overflow", "pi": "Shrink and retry once", "opencode": "Shrink and resend your message", "codex": "Stop, shrink on the next turn" }
+    ]
+  }
+}

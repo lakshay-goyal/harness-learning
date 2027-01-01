@@ -4,9 +4,9 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "extract": "node scripts/extract.mjs",
-    "dev": "npm run extract && vite",
-    "build": "npm run extract && tsc -b && vite build",
+    "dev": "vite",
+    "check": "node scripts/check-content.mjs",
+    "build": "npm run check && tsc --noEmit && vite build",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -20,7 +20,6 @@
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
     "typescript": "^5.6.3",
-    "vite": "^6.0.5",
-    "yaml": "^2.6.1"
+    "vite": "^6.0.5"
   }
 }

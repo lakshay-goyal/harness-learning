@@ -1,0 +1,1073 @@
+{
+  "slug": "platform",
+  "title": "Platform",
+  "summary": "Everything around the agent: its screens, plugins, settings, workplaces and tests.",
+  "posts": [
+    {
+      "slug": "one-engine-many-screens",
+      "title": "One engine, many screens",
+      "summary": "Keep the agent separate from the screen, and a terminal, an editor and a browser can share it.",
+      "scene": {
+        "actors": [
+          {
+            "id": "terminal",
+            "prop": "terminal",
+            "label": "Terminal",
+            "at": [
+              0,
+              0
+            ]
+          },
+          {
+            "id": "editor",
+            "prop": "editor",
+            "label": "Code editor",
+            "at": [
+              0,
+              1
+            ]
+          },
+          {
+            "id": "web",
+            "prop": "screen",
+            "label": "Browser",
+            "at": [
+              0,
+              2
+            ]
+          },
+          {
+            "id": "engine",
+            "prop": "harness",
+            "label": "Agent engine",
+            "at": [
+              1,
+              1
+            ]
+          },
+          {
+            "id": "saved",
+            "prop": "database",
+            "label": "Saved session",
+            "at": [
+              2,
+              1
+            ]
+          }
+        ],
+        "flows": [
+          {
+            "id": "ask",
+            "from": "terminal",
+            "to": "engine",
+            "label": "fix the test",
+            "kind": "request"
+          },
+          {
+            "id": "save",
+            "from": "engine",
+            "to": "saved",
+            "label": "save progress",
+            "kind": "data"
+          },
+          {
+            "id": "toEditor",
+            "from": "engine",
+            "to": "editor",
+            "label": "progress",
+            "kind": "result"
+          },
+          {
+            "id": "toWeb",
+            "from": "engine",
+            "to": "web",
+            "label": "progress",
+            "kind": "result"
+          }
+        ],
+        "steps": [
+          {
+            "text": "You type “Fix the failing test” in the terminal. The terminal passes it to the engine.",
+            "focus": [
+              "terminal",
+              "engine"
+            ],
+            "flows": [
+              "ask"
+            ],
+            "states": {
+              "engine": "busy"
+            }
+          },
+          {
+            "text": "The engine does all the work and saves the session. The screens do neither.",
+            "focus": [
+              "engine",
+              "saved"
+            ],
+            "flows": [
+              "save"
+            ],
+            "states": {
+              "engine": "busy",
+              "saved": "ok"
+            }
+          },
+          {
+            "text": "It announces each bit of progress. Every connected screen shows the same story.",
+            "focus": [
+              "engine",
+              "editor",
+              "web"
+            ],
+            "flows": [
+              "toEditor",
+              "toWeb"
+            ],
+            "states": {
+              "engine": "busy"
+            }
+          },
+          {
+            "text": "You close the terminal. The engine keeps going, and you watch the finish in your browser.",
+            "focus": [
+              "terminal",
+              "engine",
+              "web"
+            ],
+            "flows": [
+              "toWeb"
+            ],
+            "states": {
+              "terminal": "off",
+              "engine": "ok",
+              "web": "ok"
+            }
+          }
+        ]
+      },
+      "intro": "You start a task in the terminal. Later you want to follow it in a browser. If the agent lives inside the terminal window, you cannot: close the window and the work stops.",
+      "sections": [
+        {
+          "heading": "Split the work from the view",
+          "text": "The **engine** runs the agent and saves the session. A screen only sends your messages and draws what comes back. When the engine is its own program, a screen can crash or disconnect without ending the task."
+        },
+        {
+          "heading": "Events keep the screens in step",
+          "text": "The engine sends out small updates called **events**, such as “started a tool” or “new text”. Every screen reads the same events, so they all agree on what is happening."
+        },
+        {
+          "heading": "Some screens are not screens",
+          "text": "A script or another app can use the engine too. Running it this way, with nothing to look at, is called **headless** mode."
+        }
+      ],
+      "compare": {
+        "pi": "One program by default. Its separate engine is still an experiment.",
+        "opencode": "One local server does the work, and every screen connects to it.",
+        "codex": "An “app server” powers the terminal and editors."
+      },
+      "remember": "The engine does the work. Screens only show it.",
+      "covers": [
+        "client-server-session-split",
+        "agent-event-stream",
+        "headless-rpc-mode",
+        "sdk-embedding"
+      ]
+    },
+    {
+      "slug": "drawing-in-the-terminal",
+      "title": "Drawing text without flicker",
+      "summary": "While an answer streams in, a good terminal app redraws only the lines that changed.",
+      "scene": {
+        "actors": [
+          {
+            "id": "words",
+            "prop": "message",
+            "label": "New words",
+            "at": [
+              0,
+              0
+            ]
+          },
+          {
+            "id": "next",
+            "prop": "file",
+            "label": "Next picture",
+            "at": [
+              1,
+              0
+            ]
+          },
+          {
+            "id": "last",
+            "prop": "camera",
+            "label": "Last picture",
+            "at": [
+              1,
+              2
+            ]
+          },
+          {
+            "id": "compare",
+            "prop": "search",
+            "label": "Compare",
+            "at": [
+              1,
+              1
+            ]
+          },
+          {
+            "id": "screen",
+            "prop": "terminal",
+            "label": "Your terminal",
+            "at": [
+              2,
+              1
+            ]
+          }
+        ],
+        "flows": [
+          {
+            "id": "add",
+            "from": "words",
+            "to": "next",
+            "label": "“test fixed”",
+            "kind": "data"
+          },
+          {
+            "id": "new",
+            "from": "next",
+            "to": "compare",
+            "label": "20 lines",
+            "kind": "data"
+          },
+          {
+            "id": "old",
+            "from": "last",
+            "to": "compare",
+            "label": "20 lines",
+            "kind": "data"
+          },
+          {
+            "id": "draw",
+            "from": "compare",
+            "to": "screen",
+            "label": "line 20 only",
+            "kind": "result"
+          }
+        ],
+        "steps": [
+          {
+            "text": "The model writes two more words. The harness prepares how the screen should look next.",
+            "focus": [
+              "words",
+              "next"
+            ],
+            "flows": [
+              "add"
+            ],
+            "states": {
+              "next": "busy"
+            }
+          },
+          {
+            "text": "It compares that with what is on the screen now. Nineteen of the twenty lines match.",
+            "focus": [
+              "next",
+              "last",
+              "compare"
+            ],
+            "flows": [
+              "new",
+              "old"
+            ],
+            "states": {
+              "compare": "busy"
+            }
+          },
+          {
+            "text": "Only the changed line is sent to the terminal. The rest stays still, so nothing flickers.",
+            "focus": [
+              "compare",
+              "screen"
+            ],
+            "flows": [
+              "draw"
+            ],
+            "states": {
+              "compare": "ok",
+              "screen": "ok"
+            }
+          }
+        ]
+      },
+      "intro": "An AI answer arrives a few words at a time. Clearing and redrawing the whole screen for each new word makes the text flicker and keeps your computer busy for no reason.",
+      "sections": [
+        {
+          "heading": "Redraw only the difference",
+          "text": "The harness remembers what it drew last. It compares that with the new version and rewrites only the lines that changed. Updates that arrive close together are grouped, so the terminal is not flooded."
+        },
+        {
+          "heading": "Old text is the hard part",
+          "text": "Once a line scrolls off the top, the terminal will not let a program change it. Harnesses choose between two answers:",
+          "list": [
+            "**Take over the full screen** and handle scrolling themselves.",
+            "**Leave finished text alone** in the terminal's own history, and redraw only the small active part at the bottom."
+          ]
+        },
+        {
+          "heading": "What you give up",
+          "text": "The second way keeps your terminal's normal search and copy. In exchange, finished messages cannot be folded or changed later."
+        }
+      ],
+      "compare": {
+        "pi": "Takes the full screen by default. A regular mode keeps the terminal's history.",
+        "codex": "Can leave finished messages in the terminal's history. Full screen is a choice."
+      },
+      "remember": "Draw what changed, and leave the rest alone.",
+      "covers": [
+        "differential-tui-rendering",
+        "terminal-scrollback-tui"
+      ]
+    },
+    {
+      "slug": "plugins-and-hooks",
+      "title": "Add features without changing the core",
+      "summary": "Plugins can add new tools, or step in at set moments called hooks.",
+      "scene": {
+        "actors": [
+          {
+            "id": "model",
+            "prop": "model",
+            "label": "Model",
+            "at": [
+              0,
+              0
+            ]
+          },
+          {
+            "id": "core",
+            "prop": "harness",
+            "label": "Harness core",
+            "at": [
+              1,
+              0
+            ]
+          },
+          {
+            "id": "guard",
+            "prop": "plugin",
+            "label": "Guard plugin",
+            "at": [
+              2,
+              0
+            ]
+          },
+          {
+            "id": "extra",
+            "prop": "plugin",
+            "label": "Database plugin",
+            "at": [
+              1,
+              1
+            ]
+          }
+        ],
+        "flows": [
+          {
+            "id": "act",
+            "from": "model",
+            "to": "core",
+            "label": "wants to act",
+            "kind": "request"
+          },
+          {
+            "id": "check",
+            "from": "core",
+            "to": "guard",
+            "label": "is this OK?",
+            "kind": "request"
+          },
+          {
+            "id": "block",
+            "from": "guard",
+            "to": "core",
+            "label": "block it",
+            "kind": "error"
+          },
+          {
+            "id": "use",
+            "from": "core",
+            "to": "extra",
+            "label": "run the tool",
+            "kind": "data"
+          }
+        ],
+        "steps": [
+          {
+            "text": "Two plugins connect. One asks to be called before every edit. The other brings a new tool.",
+            "focus": [
+              "guard",
+              "extra",
+              "core"
+            ],
+            "flows": []
+          },
+          {
+            "text": "To fix the test, the model tries to edit a secrets file. The core pauses and calls the guard.",
+            "focus": [
+              "model",
+              "core",
+              "guard"
+            ],
+            "flows": [
+              "act",
+              "check"
+            ],
+            "states": {
+              "core": "busy"
+            }
+          },
+          {
+            "text": "The guard says no. The edit never happens, and the model is told why.",
+            "focus": [
+              "guard",
+              "core",
+              "model"
+            ],
+            "flows": [
+              "block"
+            ],
+            "states": {
+              "guard": "bad"
+            }
+          },
+          {
+            "text": "The model then uses the new database tool, as if it had always been there.",
+            "focus": [
+              "model",
+              "core",
+              "extra"
+            ],
+            "flows": [
+              "act",
+              "use"
+            ],
+            "states": {
+              "extra": "ok"
+            }
+          }
+        ]
+      },
+      "intro": "Your team wants the agent to leave `.env` files alone and to look things up in your database. No harness can include every team's wishes. It can leave places for you to connect your own.",
+      "sections": [
+        {
+          "heading": "Two ways to plug in",
+          "text": "A **plugin** is a small add-on. It usually does one of two things:",
+          "list": [
+            "**Add a tool** that the model can call like any other.",
+            "**Add a hook**, which is code the harness runs at a set moment, such as before each tool call. Some hooks can change or block what happens next."
+          ]
+        },
+        {
+          "heading": "The core can use plugins too",
+          "text": "pi builds some of its own features as plugins. You can switch them off or replace them. It also proves that plugins are powerful enough for real work."
+        },
+        {
+          "heading": "Plugins need care",
+          "text": "A plugin in pi has all your permissions, so install only ones you trust. If a safety hook crashes, the action should be blocked, not waved through."
+        }
+      ],
+      "compare": {
+        "pi": "41 hook moments. If a hook that checks tool calls crashes, the call is blocked.",
+        "opencode": "Plugins add hooks and tools. A tool can be one file in a folder.",
+        "codex": "Hooks run as separate programs. Plugins cannot carry their own code for new tools."
+      },
+      "remember": "Keep the core small, and let plugins add the rest.",
+      "covers": [
+        "extension-event-hooks",
+        "plugin-tools",
+        "runtime-plugin-loading",
+        "replaceable-builtin-extension"
+      ]
+    },
+    {
+      "slug": "settings-in-layers",
+      "title": "Which setting wins?",
+      "summary": "Settings come from several places, and the one closest to the current task usually wins.",
+      "scene": {
+        "actors": [
+          {
+            "id": "yours",
+            "prop": "user",
+            "label": "Your settings",
+            "at": [
+              0,
+              0
+            ]
+          },
+          {
+            "id": "project",
+            "prop": "folder",
+            "label": "Project settings",
+            "at": [
+              1,
+              0
+            ]
+          },
+          {
+            "id": "run",
+            "prop": "terminal",
+            "label": "This run",
+            "at": [
+              2,
+              0
+            ]
+          },
+          {
+            "id": "final",
+            "prop": "checklist",
+            "label": "What gets used",
+            "at": [
+              1,
+              1
+            ]
+          }
+        ],
+        "flows": [
+          {
+            "id": "a",
+            "from": "yours",
+            "to": "final",
+            "label": "model A",
+            "kind": "data"
+          },
+          {
+            "id": "b",
+            "from": "project",
+            "to": "final",
+            "label": "model B",
+            "kind": "data"
+          },
+          {
+            "id": "c",
+            "from": "run",
+            "to": "final",
+            "label": "model C",
+            "kind": "data"
+          },
+          {
+            "id": "theme",
+            "from": "yours",
+            "to": "final",
+            "label": "dark theme",
+            "kind": "data"
+          }
+        ],
+        "steps": [
+          {
+            "text": "Your own settings say “use model A”. That applies in every project.",
+            "focus": [
+              "yours",
+              "final"
+            ],
+            "flows": [
+              "a"
+            ],
+            "states": {
+              "yours": "ok"
+            }
+          },
+          {
+            "text": "This project's file says “use model B”. It is more specific, so B replaces A here.",
+            "focus": [
+              "project",
+              "final"
+            ],
+            "flows": [
+              "b"
+            ],
+            "states": {
+              "project": "ok"
+            }
+          },
+          {
+            "text": "You start one run with model C. That beats both files, but only this time.",
+            "focus": [
+              "run",
+              "final"
+            ],
+            "flows": [
+              "c"
+            ],
+            "states": {
+              "run": "ok",
+              "project": "off"
+            }
+          },
+          {
+            "text": "Nobody else mentioned the theme, so your dark theme still counts.",
+            "focus": [
+              "yours",
+              "final"
+            ],
+            "flows": [
+              "theme"
+            ],
+            "states": {
+              "yours": "ok",
+              "final": "ok"
+            }
+          }
+        ]
+      },
+      "intro": "You like one model for everyday work. One project needs another. Today you want to try a third. You should not have to rewrite your settings each time.",
+      "sections": [
+        {
+          "heading": "Stack them, then read from the top",
+          "text": "A harness reads settings in layers. Later layers replace earlier ones:",
+          "list": [
+            "Your personal settings, used everywhere.",
+            "The project's settings, used in that folder.",
+            "Options you give for a single run."
+          ]
+        },
+        {
+          "heading": "Layers mix, they do not wipe",
+          "text": "A project file that changes the model changes nothing else. Every setting it leaves out still comes from the layer below."
+        },
+        {
+          "heading": "Two exceptions",
+          "text": "A downloaded project's settings came from a stranger, so a careful harness ignores them until you trust the folder. And a company can set limits that no one on the team can override."
+        }
+      ],
+      "compare": {
+        "pi": "Three layers: yours, the project's, and this run's. Project settings need trust.",
+        "opencode": "Ten layers. Company-managed settings sit near the top.",
+        "codex": "Also ten layers, plus a separate list of company limits to check against."
+      },
+      "remember": "The most specific setting wins, unless a safety rule says otherwise.",
+      "covers": [
+        "layered-settings"
+      ]
+    },
+    {
+      "slug": "working-somewhere-else",
+      "title": "Working outside your main folder",
+      "summary": "An agent can work in a second copy, on another machine, or on GitHub, away from your open files.",
+      "scene": {
+        "actors": [
+          {
+            "id": "yours",
+            "prop": "folder",
+            "label": "Your folder",
+            "at": [
+              0,
+              1
+            ]
+          },
+          {
+            "id": "agent",
+            "prop": "agent",
+            "label": "Agent",
+            "at": [
+              1,
+              1
+            ]
+          },
+          {
+            "id": "copy",
+            "prop": "branch",
+            "label": "Second copy",
+            "at": [
+              1,
+              0
+            ]
+          },
+          {
+            "id": "remote",
+            "prop": "server",
+            "label": "Another machine",
+            "at": [
+              2,
+              1
+            ]
+          },
+          {
+            "id": "github",
+            "prop": "message",
+            "label": "GitHub comment",
+            "at": [
+              1,
+              2
+            ]
+          }
+        ],
+        "flows": [
+          {
+            "id": "edit",
+            "from": "agent",
+            "to": "copy",
+            "label": "edits here",
+            "kind": "data"
+          },
+          {
+            "id": "run",
+            "from": "agent",
+            "to": "remote",
+            "label": "run the tests",
+            "kind": "request"
+          },
+          {
+            "id": "result",
+            "from": "remote",
+            "to": "agent",
+            "label": "results",
+            "kind": "result"
+          },
+          {
+            "id": "mention",
+            "from": "github",
+            "to": "agent",
+            "label": "/oc fix the test",
+            "kind": "request"
+          },
+          {
+            "id": "pr",
+            "from": "agent",
+            "to": "github",
+            "label": "proposed fix",
+            "kind": "result"
+          }
+        ],
+        "steps": [
+          {
+            "text": "Second copy: the agent fixes the test in its own folder. You keep working in yours.",
+            "focus": [
+              "yours",
+              "agent",
+              "copy"
+            ],
+            "flows": [
+              "edit"
+            ],
+            "states": {
+              "yours": "ok",
+              "copy": "busy"
+            }
+          },
+          {
+            "text": "Another machine: the agent stays with you, but its commands run on a remote computer.",
+            "focus": [
+              "agent",
+              "remote"
+            ],
+            "flows": [
+              "run",
+              "result"
+            ],
+            "states": {
+              "remote": "busy"
+            }
+          },
+          {
+            "text": "GitHub: a teammate leaves a comment. The agent starts there and sends back a proposed fix.",
+            "focus": [
+              "github",
+              "agent"
+            ],
+            "flows": [
+              "mention",
+              "pr"
+            ],
+            "states": {
+              "github": "ok"
+            }
+          }
+        ]
+      },
+      "intro": "You are halfway through an edit when the agent starts changing the same files. Two agents in one folder are worse: one can wipe out the other's unsaved work. The fix is to give the agent its own place.",
+      "sections": [
+        {
+          "heading": "Three places to send it",
+          "text": "Each one solves a different problem:",
+          "list": [
+            "**A worktree** is a second working folder for the same Git project. It is quick to make, and keeps file changes apart.",
+            "**A remote machine** runs the commands. The agent and its keys can stay on your computer.",
+            "**CI** is a service that runs jobs when a project changes. There, a comment can start the agent."
+          ]
+        },
+        {
+          "heading": "Separate is not the same as safe",
+          "text": "A worktree separates files, nothing else. Programs, network and passwords are still shared. In CI the agent can change the project, so check who is allowed to start it. And nobody is there to answer its questions."
+        }
+      ],
+      "compare": {
+        "pi": "Makes no worktrees. It has a toolkit for running commands on a remote machine.",
+        "opencode": "Makes worktrees, and can start from a GitHub comment by someone with write access.",
+        "codex": "Makes worktrees and cleans up old ones. It can also run tools remotely."
+      },
+      "remember": "Give each agent its own workspace, so nobody overwrites anybody.",
+      "covers": [
+        "git-worktree-isolation",
+        "remote-execution-env",
+        "ci-agent-integration"
+      ]
+    },
+    {
+      "slug": "testing-the-harness",
+      "title": "Did that change really help?",
+      "summary": "To know if a change helps, run the same task with and without it, then compare.",
+      "scene": {
+        "actors": [
+          {
+            "id": "task",
+            "prop": "prompt",
+            "label": "Same task",
+            "at": [
+              0,
+              1
+            ]
+          },
+          {
+            "id": "without",
+            "prop": "sandbox",
+            "label": "Without the guide",
+            "at": [
+              1,
+              0
+            ]
+          },
+          {
+            "id": "with",
+            "prop": "sandbox",
+            "label": "With the guide",
+            "at": [
+              1,
+              2
+            ]
+          },
+          {
+            "id": "checker",
+            "prop": "checklist",
+            "label": "Checker",
+            "at": [
+              2,
+              1
+            ]
+          }
+        ],
+        "flows": [
+          {
+            "id": "t1",
+            "from": "task",
+            "to": "without",
+            "label": "add a tool",
+            "kind": "request"
+          },
+          {
+            "id": "t2",
+            "from": "task",
+            "to": "with",
+            "label": "add a tool",
+            "kind": "request"
+          },
+          {
+            "id": "r1",
+            "from": "without",
+            "to": "checker",
+            "label": "tool fails",
+            "kind": "error"
+          },
+          {
+            "id": "r2",
+            "from": "with",
+            "to": "checker",
+            "label": "tool works",
+            "kind": "result"
+          },
+          {
+            "id": "crash",
+            "from": "without",
+            "to": "checker",
+            "label": "run crashed",
+            "kind": "error"
+          }
+        ],
+        "steps": [
+          {
+            "text": "Two agents get the same task: add a small tool. Only one can read the new guide.",
+            "focus": [
+              "task",
+              "without",
+              "with"
+            ],
+            "flows": [
+              "t1",
+              "t2"
+            ],
+            "states": {
+              "without": "closed",
+              "with": "closed"
+            }
+          },
+          {
+            "text": "A checker tries out each tool. The one built with the guide works, so the guide helped.",
+            "focus": [
+              "without",
+              "with",
+              "checker"
+            ],
+            "flows": [
+              "r1",
+              "r2"
+            ],
+            "states": {
+              "without": "bad",
+              "with": "ok",
+              "checker": "busy"
+            }
+          },
+          {
+            "text": "If a run crashes, that is not a low score. No overall result is given until both runs work.",
+            "focus": [
+              "without",
+              "checker"
+            ],
+            "flows": [
+              "crash"
+            ],
+            "states": {
+              "without": "off",
+              "checker": "bad"
+            }
+          }
+        ]
+      },
+      "intro": "You rewrite the agent's guide, try it once, and it seems better. Was it the guide, or luck? Models do not give the same answer every time, so a good feeling is not proof.",
+      "sections": [
+        {
+          "heading": "Compare two runs of one task",
+          "text": "A test of how well an agent does a job is called an **eval**. A fair one gives the same task to two agents and changes one thing between them. The difference in results is what your change was worth."
+        },
+        {
+          "heading": "Keep it fair",
+          "text": "Evals are easy to spoil. A few habits help:",
+          "list": [
+            "Run each agent in its own box, so the one without the guide cannot find it.",
+            "Hide the checker, so an agent cannot read the answers.",
+            "Check what was built by using it, not by reading the agent's claims.",
+            "Keep crashes apart from low scores."
+          ]
+        }
+      ],
+      "compare": {
+        "pi": "Includes evals that test whether its own guides help the model.",
+        "codex": "Has no evals in its public code. Its history mentions private ones."
+      },
+      "remember": "Change one thing, run both versions, and check the real result.",
+      "covers": [
+        "harness-evals"
+      ]
+    }
+  ],
+  "cheatsheet": {
+    "idea": "The platform is everything around the agent that lets people use, extend and trust it.",
+    "terms": [
+      {
+        "term": "Engine",
+        "meaning": "The part that runs the agent and saves the session."
+      },
+      {
+        "term": "Event",
+        "meaning": "A small update from the engine, such as “tool started”."
+      },
+      {
+        "term": "Headless",
+        "meaning": "Running the agent from a script, with no screen."
+      },
+      {
+        "term": "Plugin",
+        "meaning": "An add-on that brings new tools or behaviour."
+      },
+      {
+        "term": "Hook",
+        "meaning": "Code the harness runs at a set moment, such as before a tool call."
+      },
+      {
+        "term": "Worktree",
+        "meaning": "A second working folder for the same Git project."
+      },
+      {
+        "term": "CI",
+        "meaning": "A service that runs jobs when something happens in a project."
+      },
+      {
+        "term": "Eval",
+        "meaning": "A repeatable test of how well an agent does a task."
+      }
+    ],
+    "rules": [
+      "Keep the engine separate from the screens.",
+      "Redraw only what changed.",
+      "Add features as plugins before you touch the core.",
+      "The most specific setting wins, except for safety limits.",
+      "Give each agent its own workspace.",
+      "Compare with and without a change before you trust it."
+    ],
+    "problems": [
+      {
+        "problem": "Closing the terminal stops the work",
+        "fix": "Run the engine as its own program."
+      },
+      {
+        "problem": "The screen flickers while text streams in",
+        "fix": "Compare with the last version, and redraw the changed lines."
+      },
+      {
+        "problem": "Two agents overwrite each other's work",
+        "fix": "Give each one a worktree."
+      },
+      {
+        "problem": "A safety plugin crashes",
+        "fix": "Block the action, and report the error."
+      },
+      {
+        "problem": "An automated run waits for an answer",
+        "fix": "Refuse its questions by default when nobody is there."
+      }
+    ],
+    "compare": [
+      {
+        "what": "Engine and screens",
+        "pi": "One program, split is experimental",
+        "opencode": "One server, many screens",
+        "codex": "App server behind terminal and editors"
+      },
+      {
+        "what": "Plugins",
+        "pi": "Run inside the harness",
+        "opencode": "Run inside the harness",
+        "codex": "No plugin code, hooks run separately"
+      },
+      {
+        "what": "Setting layers",
+        "pi": "3",
+        "opencode": "10",
+        "codex": "10, plus company limits"
+      },
+      {
+        "what": "Worktrees",
+        "pi": "None",
+        "opencode": "Yes, each on a new branch",
+        "codex": "Yes, old ones are cleaned up"
+      },
+      {
+        "what": "Public evals",
+        "pi": "Yes",
+        "opencode": "Not covered in our notes",
+        "codex": "None"
+      }
+    ]
+  }
+}

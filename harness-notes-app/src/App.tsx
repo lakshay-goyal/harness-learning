@@ -1,61 +1,47 @@
-import React from "react";
-import { Link, Route, Routes } from "react-router-dom";
-import { AppShell } from "./components/Layout";
+import React, { useEffect } from "react";
+import { Moon, Sun } from "lucide-react";
+import { Link, NavLink, Route, Routes, useLocation } from "react-router-dom";
+import { useTheme } from "./lib/theme";
+import CategoryPage from "./pages/CategoryPage";
+import { CheatsheetIndex, CheatsheetPage } from "./pages/Cheatsheets";
 import Home from "./pages/Home";
-import { StageIndex } from "./pages/StageIndex";
-import StagePage from "./pages/StagePage";
-import ConceptPage from "./pages/ConceptPage";
-import Harnesses from "./pages/Harnesses";
-import HarnessPage from "./pages/HarnessPage";
-import Failures from "./pages/Failures";
-import FailureDetail from "./pages/FailureDetail";
-import { Tradeoffs, TradeoffDetail } from "./pages/Tradeoffs";
-import Absences from "./pages/Absences";
-import Graph from "./pages/Graph";
-import About from "./pages/About";
-import { Compare, Glossary, InsightsIndex, LearnIndex, TopicPage } from "./pages/LearnPages";
-import Legend from "./pages/Legend";
-
-function NotFound() {
-  return (
-    <div className="page not-found">
-      <div className="not-found-code">404</div>
-      <h1>That page is not in the atlas</h1>
-      <p>The link may be from an older note. Start from the map and follow the concepts.</p>
-      <div className="hero-ctas">
-        <Link to="/" className="btn primary">Back to overview</Link>
-        <Link to="/stages" className="btn ghost">Browse stages</Link>
-      </div>
-    </div>
-  );
-}
+import NotFound from "./pages/NotFound";
+import PostPage from "./pages/PostPage";
 
 export default function App() {
+  const { theme, toggle } = useTheme();
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    const heading = document.querySelector("h1")?.textContent;
+    document.title = pathname === "/" || !heading ? "Harness Notes" : `${heading} · Harness Notes`;
+  }, [pathname]);
+
   return (
-    <AppShell>
+    <>
+      <header className="site-header">
+        <Link to="/" className="site-name">
+          Harness Notes
+        </Link>
+        <nav>
+          <NavLink to="/" end>
+            Posts
+          </NavLink>
+          <NavLink to="/cheatsheets">Cheatsheets</NavLink>
+          <button className="icon" onClick={toggle} aria-label={theme === "dark" ? "Use light theme" : "Use dark theme"}>
+            {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
+          </button>
+        </nav>
+      </header>
       <Routes>
         <Route path="/" element={<Home />} />
-        <Route path="/stages" element={<StageIndex />} />
-        <Route path="/stage/:slug" element={<StagePage />} />
-        <Route path="/concept/:slug" element={<ConceptPage />} />
-        <Route path="/harnesses" element={<Harnesses />} />
-        <Route path="/harness/:slug" element={<HarnessPage />} />
-        <Route path="/failures" element={<Failures />} />
-        <Route path="/failure/:slug" element={<FailureDetail />} />
-        <Route path="/tradeoffs" element={<Tradeoffs />} />
-        <Route path="/tradeoff/:slug" element={<TradeoffDetail />} />
-        <Route path="/absences" element={<Absences />} />
-        <Route path="/graph" element={<Graph />} />
-        <Route path="/about" element={<About />} />
-        <Route path="/legend" element={<Legend />} />
-        <Route path="/learn" element={<LearnIndex />} />
-        <Route path="/learn/:slug" element={<TopicPage kind="learn" />} />
-        <Route path="/insights" element={<InsightsIndex />} />
-        <Route path="/insights/:slug" element={<TopicPage kind="insights" />} />
-        <Route path="/glossary" element={<Glossary />} />
-        <Route path="/compare" element={<Compare />} />
+        <Route path="/category/:slug" element={<CategoryPage />} />
+        <Route path="/post/:slug" element={<PostPage />} />
+        <Route path="/cheatsheets" element={<CheatsheetIndex />} />
+        <Route path="/cheatsheet/:slug" element={<CheatsheetPage />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
-    </AppShell>
+    </>
   );
 }

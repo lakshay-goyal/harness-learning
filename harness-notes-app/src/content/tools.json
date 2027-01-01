@@ -1,0 +1,333 @@
+{
+  "slug": "tools",
+  "title": "Tools",
+  "summary": "How a model that can only write text gets to read files, change code and run commands.",
+  "posts": [
+    {
+      "slug": "what-is-a-tool",
+      "title": "What is a tool?",
+      "summary": "A tool is an action the model can ask for, described in a few lines of text.",
+      "scene": {
+        "actors": [
+          { "id": "list", "prop": "checklist", "label": "Tool list", "at": [0, 0] },
+          { "id": "model", "prop": "model", "label": "Model", "at": [1, 0] },
+          { "id": "read", "prop": "tool", "label": "Read tool", "at": [2, 0] },
+          { "id": "file", "prop": "file", "label": "login.test", "at": [2, 1] }
+        ],
+        "flows": [
+          { "id": "offer", "from": "list", "to": "model", "label": "what you can do", "kind": "data" },
+          { "id": "ask", "from": "model", "to": "read", "label": "read the test", "kind": "request" },
+          { "id": "fail", "from": "read", "to": "model", "label": "file not found", "kind": "error" },
+          { "id": "text", "from": "file", "to": "read", "label": "contents", "kind": "result" }
+        ],
+        "steps": [
+          { "text": "The harness gives the model a list of tools. Each has a name, a description and inputs.", "focus": ["list", "model"], "flows": ["offer"] },
+          { "text": "To fix the failing test, the model asks to read it. But it mistypes the file name.", "focus": ["model", "read"], "flows": ["ask"], "states": { "read": "busy" } },
+          { "text": "Nothing crashes. The error goes back to the model as a normal result.", "focus": ["read", "model"], "flows": ["fail"], "states": { "read": "bad" } },
+          { "text": "The model reads the error, corrects the name, and the tool opens the file.", "focus": ["model", "read", "file"], "flows": ["ask", "text"], "states": { "file": "ok" } }
+        ]
+      },
+      "intro": "You ask an agent to fix a failing test. The model cannot open the test file, because it can only write text. A **tool** is an action it can ask the harness to do, such as “read this file”.",
+      "sections": [
+        {
+          "heading": "A tool is a short description",
+          "text": "The model never sees the code behind a tool. It sees three things:",
+          "list": [
+            "**Name:** what to call it, such as `read`.",
+            "**Description:** what it does and where its limits are.",
+            "**Inputs:** what to fill in, such as a file path."
+          ]
+        },
+        {
+          "heading": "Mistakes become messages",
+          "text": "Models mistype file names and mix up inputs. A good harness sends the error back as the tool's result, so the model can read it and try again. Some small format mistakes are repaired before the tool even runs."
+        },
+        {
+          "heading": "More tools are not always better",
+          "text": "Every description takes up space in every request, and competes for the model's attention. One general tool, such as a command line, can replace many special ones."
+        }
+      ],
+      "compare": {
+        "pi": "Starts with four tools: read, edit, write and run a command.",
+        "opencode": "Turns on a wide set, including search, web and to-do lists.",
+        "codex": "Builds on two: run a command and patch files. Others are added when needed."
+      },
+      "remember": "A tool is a named action with a clear description, and its errors are messages the model can learn from.",
+      "covers": ["tool-description-design", "minimal-default-toolset", "tool-error-as-result", "tool-argument-repair"]
+    },
+    {
+      "slug": "finding-and-reading-code",
+      "title": "How agents find and read code",
+      "summary": "Agents search first, then read only the part of a file they need.",
+      "scene": {
+        "actors": [
+          { "id": "project", "prop": "folder", "label": "Whole project", "at": [0, 0] },
+          { "id": "search", "prop": "search", "label": "Search", "at": [1, 0] },
+          { "id": "file", "prop": "file", "label": "login.ts", "at": [2, 0] },
+          { "id": "memory", "prop": "context", "label": "Model's memory", "at": [2, 1], "level": 0.08 }
+        ],
+        "flows": [
+          { "id": "scan", "from": "project", "to": "search", "label": "every file", "kind": "data" },
+          { "id": "hit", "from": "search", "to": "file", "label": "“login” is here", "kind": "result" },
+          { "id": "page1", "from": "file", "to": "memory", "label": "first page", "kind": "data" },
+          { "id": "page2", "from": "file", "to": "memory", "label": "next page", "kind": "data" }
+        ],
+        "steps": [
+          { "text": "The login test fails. The project is far too big to read, so the agent searches for “login”.", "focus": ["project", "search"], "flows": ["scan"], "states": { "search": "busy" } },
+          { "text": "Search returns a short list of matches. One file looks right.", "focus": ["search", "file"], "flows": ["hit"], "states": { "file": "ok" } },
+          { "text": "The agent reads the first page. A note at the end says there is more.", "focus": ["file", "memory"], "flows": ["page1"], "levels": { "memory": 0.28 } },
+          { "text": "It asks for the next page, finds the bug, and stops there. Most of its memory is still free.", "focus": ["file", "memory"], "flows": ["page2"], "levels": { "memory": 0.42 } }
+        ]
+      },
+      "intro": "A project can have thousands of files. The model's memory is limited, so it cannot read them all. It works the way you would: search for a word, open the right file, and read the part that matters.",
+      "sections": [
+        {
+          "heading": "Search narrows it down",
+          "text": "A search tool looks through names or contents and returns the matching places. It limits the number of results, and usually skips files the project ignores, such as downloaded packages."
+        },
+        {
+          "heading": "Long files come in pages",
+          "text": "In pi and OpenCode, one read returns at most 2,000 lines. The result must say that more is left and how to get it. Without that note, the model may treat half a file as the whole thing."
+        },
+        {
+          "heading": "Some answers are on the web",
+          "text": "A model's knowledge stops at its training date. A web tool lets it look up current documentation. Good ones turn the page into plain text first, because raw web code wastes space."
+        }
+      ],
+      "compare": {
+        "pi": "Has a read tool. Search tools exist but start switched off. No web tools.",
+        "opencode": "Read and search tools are on from the start. It can also fetch web pages.",
+        "codex": "Reads and searches through ordinary shell commands. Web search uses saved pages by default."
+      },
+      "remember": "Search first, read a little, and always say when there is more.",
+      "covers": ["file-read-tool", "search-tools", "web-tools"]
+    },
+    {
+      "slug": "how-agents-edit-files",
+      "title": "How agents edit files",
+      "summary": "Most edits are a careful find-and-replace: this exact text becomes that text.",
+      "scene": {
+        "actors": [
+          { "id": "model", "prop": "model", "label": "Model", "at": [0, 0] },
+          { "id": "edit", "prop": "editor", "label": "Edit tool", "at": [1, 0] },
+          { "id": "file", "prop": "file", "label": "login.ts", "at": [1, 1] },
+          { "id": "check", "prop": "checklist", "label": "Error check", "at": [0, 1] }
+        ],
+        "flows": [
+          { "id": "ask", "from": "model", "to": "edit", "label": "old + new text", "kind": "request" },
+          { "id": "find", "from": "edit", "to": "file", "label": "find old text", "kind": "control" },
+          { "id": "swap", "from": "edit", "to": "file", "label": "put new text", "kind": "data" },
+          { "id": "scan", "from": "file", "to": "check", "label": "changed file", "kind": "data" },
+          { "id": "report", "from": "check", "to": "model", "label": "1 new error", "kind": "error" }
+        ],
+        "steps": [
+          { "text": "The model sends two pieces of text: the old lines and the new lines.", "focus": ["model", "edit"], "flows": ["ask"] },
+          { "text": "The edit tool looks for the old lines. They must appear exactly once, or it refuses.", "focus": ["edit", "file"], "flows": ["find"], "states": { "edit": "busy" } },
+          { "text": "One clear match. Only those lines change, and the rest of the file is untouched.", "focus": ["edit", "file"], "flows": ["swap"], "states": { "file": "ok" } },
+          { "text": "Some harnesses then check the file for errors and tell the model right away.", "focus": ["file", "check", "model"], "flows": ["scan", "report"], "states": { "check": "bad" } }
+        ]
+      },
+      "intro": "Say one line in a long file needs fixing. Writing the whole file again is slow and risky. Saying “change line 42” is fragile, because line numbers move after every edit. So agents usually point at the text itself.",
+      "sections": [
+        {
+          "heading": "The match must be clear",
+          "text": "If the old text appears twice, the tool cannot know which one is meant. It refuses and asks for more surrounding lines. That is safer than editing the wrong place."
+        },
+        {
+          "heading": "A little forgiveness helps",
+          "text": "Models often get small things wrong, such as a space at the end of a line or a curly quote. If the exact text is missing, the tool can search again and ignore those differences. It should still change only the lines it was asked to."
+        },
+        {
+          "heading": "Patches change many files",
+          "text": "A **patch** is one message listing the lines to add and remove, across several files. It can also create, move or delete files. Some models are trained to write this format."
+        }
+      ],
+      "compare": {
+        "pi": "Find-and-replace, with several changes to one file in a single call.",
+        "opencode": "Find-and-replace, or patches for most GPT models. Error checks can be switched on.",
+        "codex": "Patches only. It checks that the whole patch fits before writing anything."
+      },
+      "remember": "Point at the exact text, change only that, and refuse when the match is unclear.",
+      "covers": ["search-replace-edit", "fuzzy-edit-matching", "patch-envelope-edit", "lsp-diagnostics-feedback", "model-specific-toolset"]
+    },
+    {
+      "slug": "running-commands",
+      "title": "How agents run commands",
+      "summary": "The shell tool can do almost anything, so its output and its running time need limits.",
+      "scene": {
+        "actors": [
+          { "id": "model", "prop": "model", "label": "Model", "at": [0, 1] },
+          { "id": "shell", "prop": "terminal", "label": "Shell", "at": [1, 1] },
+          { "id": "clock", "prop": "clock", "label": "Time limit", "at": [1, 0], "level": 0 },
+          { "id": "log", "prop": "log", "label": "Full output", "at": [2, 1] }
+        ],
+        "flows": [
+          { "id": "run", "from": "model", "to": "shell", "label": "run the tests", "kind": "request" },
+          { "id": "save", "from": "shell", "to": "log", "label": "all the lines", "kind": "data" },
+          { "id": "tail", "from": "shell", "to": "model", "label": "the last lines", "kind": "result" },
+          { "id": "stop", "from": "clock", "to": "shell", "label": "time is up", "kind": "control" }
+        ],
+        "steps": [
+          { "text": "The model asks to run the tests. The harness starts the command, and a timer.", "focus": ["model", "shell", "clock"], "flows": ["run"], "states": { "shell": "busy" }, "levels": { "clock": 0.15 } },
+          { "text": "The tests print thousands of lines. The full output is saved to a file.", "focus": ["shell", "log"], "flows": ["save"], "states": { "shell": "busy" }, "levels": { "clock": 0.4 } },
+          { "text": "The model gets only the last lines, where the errors usually are.", "focus": ["shell", "model"], "flows": ["tail"], "states": { "shell": "ok" }, "levels": { "clock": 0 } },
+          { "text": "Another time, the tests hang. The time limit runs out and the harness stops them.", "focus": ["clock", "shell"], "flows": ["stop"], "states": { "shell": "bad" }, "levels": { "clock": 1 } }
+        ]
+      },
+      "intro": "A **shell** is the program behind your terminal window. Give the model a shell tool and it can run tests, install packages or use git. But commands can print endless text, or never finish.",
+      "sections": [
+        {
+          "heading": "Keep the useful part",
+          "text": "Sending all the output would fill the model's memory. So the harness cuts it down and says that it did. pi and OpenCode keep the end and save the rest to a file the model can open later."
+        },
+        {
+          "heading": "Most commands start fresh",
+          "text": "In pi and OpenCode, every command gets a new shell. If one command moves into a folder, the next one does not start there. Codex also copies your own shell setup once, so that your usual programs are found."
+        },
+        {
+          "heading": "You can run one too",
+          "text": "In pi and Codex, start your message with `!` to run a command yourself. The output joins the conversation, so the model can see it without having to run the command itself."
+        }
+      ],
+      "compare": {
+        "pi": "No time limit unless the model sets one.",
+        "opencode": "Stops a command after two minutes unless the model asks for longer.",
+        "codex": "Waits about ten seconds, then lets the command keep running and checks back later."
+      },
+      "remember": "A shell is the most powerful tool, so limit what it returns and decide what happens when it hangs.",
+      "covers": ["shell-execution", "shell-environment-snapshot", "user-shell-escape"]
+    },
+    {
+      "slug": "many-tools-at-once",
+      "title": "Running many tools at once",
+      "summary": "Independent jobs can run side by side, and a small script can handle the long lists.",
+      "scene": {
+        "actors": [
+          { "id": "model", "prop": "model", "label": "Model", "at": [0, 1] },
+          { "id": "harness", "prop": "harness", "label": "Harness", "at": [1, 1] },
+          { "id": "search", "prop": "search", "label": "Find login code", "at": [1, 0] },
+          { "id": "tests", "prop": "terminal", "label": "Run login test", "at": [1, 2] },
+          { "id": "script", "prop": "sandbox", "label": "Model's script", "at": [2, 1] }
+        ],
+        "flows": [
+          { "id": "ask", "from": "model", "to": "harness", "label": "two jobs", "kind": "request" },
+          { "id": "a", "from": "harness", "to": "search", "label": "job 1", "kind": "data" },
+          { "id": "b", "from": "harness", "to": "tests", "label": "job 2", "kind": "data" },
+          { "id": "back", "from": "harness", "to": "model", "label": "results 1, 2", "kind": "result" },
+          { "id": "start", "from": "harness", "to": "script", "label": "run script", "kind": "request" },
+          { "id": "short", "from": "script", "to": "harness", "label": "short answer", "kind": "result" }
+        ],
+        "steps": [
+          { "text": "The model asks for two jobs in one reply: find the login code and run its test.", "focus": ["model", "harness"], "flows": ["ask"] },
+          { "text": "Neither job needs the other, so the harness runs both at the same time.", "focus": ["harness", "search", "tests"], "flows": ["a", "b"], "states": { "search": "busy", "tests": "busy" } },
+          { "text": "Both results go back together, in the order the model asked.", "focus": ["search", "tests", "harness", "model"], "flows": ["back"] },
+          { "text": "For bigger jobs, the model can write a script. It calls many tools and returns one short answer.", "focus": ["harness", "script"], "flows": ["start", "short"], "states": { "script": "closed" } }
+        ]
+      },
+      "intro": "Every trip between the model and a tool takes time. If an agent needs to read five files, five separate trips are slow. Models can ask for several tools in one reply, and the harness can run them side by side.",
+      "sections": [
+        {
+          "heading": "Some jobs must take turns",
+          "text": "Reading two files at once is safe. Changing the same file twice at once is not: the second save can wipe out the first. So a harness makes those edits wait in line."
+        },
+        {
+          "heading": "Let the model write a script",
+          "text": "In **code mode**, the model writes a small program that calls the tools. Imagine checking a hundred bug reports. The script reads them all and returns the three that matter. The other ninety-seven never reach the model's memory."
+        },
+        {
+          "heading": "Scripts get no special rights",
+          "text": "The script runs in a closed space and can only use the tools it is given. Each tool call inside it still goes through the harness's usual permission checks."
+        }
+      ],
+      "compare": {
+        "pi": "Runs tools together by default. Edits to the same file wait their turn.",
+        "opencode": "Runs tools together. Its experimental code mode reaches only outside (MCP) tools.",
+        "codex": "Only tools marked as safe run together. Patches run alone. Code mode is off by default."
+      },
+      "remember": "Run independent jobs together, and make changes to the same file take turns.",
+      "covers": ["parallel-tool-execution", "per-file-mutation-queue", "code-mode", "nested-tool-calls"]
+    },
+    {
+      "slug": "adding-tools-with-mcp",
+      "title": "Adding outside tools with MCP",
+      "summary": "MCP is a shared standard for plugging new tools into any agent.",
+      "scene": {
+        "actors": [
+          { "id": "memory", "prop": "context", "label": "Model's memory", "at": [0, 1], "level": 0.1 },
+          { "id": "model", "prop": "model", "label": "Model", "at": [1, 1] },
+          { "id": "search", "prop": "search", "label": "Tool search", "at": [1, 0] },
+          { "id": "shelf", "prop": "cache", "label": "Tool shelf", "at": [2, 0], "level": 0 },
+          { "id": "server", "prop": "server", "label": "Bug tracker", "at": [2, 1] }
+        ],
+        "flows": [
+          { "id": "bring", "from": "server", "to": "shelf", "label": "dozens of tools", "kind": "data" },
+          { "id": "ask", "from": "model", "to": "search", "label": "“read a bug”", "kind": "request" },
+          { "id": "look", "from": "search", "to": "shelf", "label": "look it up", "kind": "control" },
+          { "id": "load", "from": "search", "to": "memory", "label": "1 tool loaded", "kind": "result" },
+          { "id": "call", "from": "model", "to": "server", "label": "read bug 12", "kind": "request" },
+          { "id": "answer", "from": "server", "to": "model", "label": "bug report", "kind": "result" }
+        ],
+        "steps": [
+          { "text": "You connect your bug tracker. Its many tools go on a shelf, not into the model's memory.", "focus": ["server", "shelf"], "flows": ["bring"], "levels": { "shelf": 1 } },
+          { "text": "The failing test mentions bug 12. The model searches for a tool that can read bugs.", "focus": ["model", "search", "shelf"], "flows": ["ask", "look"], "states": { "search": "busy" } },
+          { "text": "Only the matching tool is loaded. The model's memory stays mostly free.", "focus": ["search", "memory"], "flows": ["load"], "states": { "memory": "ok" }, "levels": { "memory": 0.25 } },
+          { "text": "Now the model can call that tool and read the bug report.", "focus": ["model", "server"], "flows": ["call", "answer"] }
+        ]
+      },
+      "intro": "Built-in tools cover files and commands. But what if the details of a bug are in your bug tracker? **MCP** (Model Context Protocol) is a shared way to connect outside services. Each one runs as an **MCP server** that offers its own tools.",
+      "sections": [
+        {
+          "heading": "The catch: descriptions take space",
+          "text": "One server can bring dozens of tools with long descriptions. Load them all and they fill the model's memory on every request, even when nobody uses them."
+        },
+        {
+          "heading": "Load tools only when needed",
+          "text": "A better way is to keep the descriptions out at first and give the model one small search tool. It describes what it needs, and the harness loads the few tools that match. This is called **deferred loading**."
+        }
+      ],
+      "compare": {
+        "pi": "The model reaches MCP tools by writing scripts. You can also choose search or load them all.",
+        "opencode": "Normally loads every allowed MCP tool up front, and checks permission for each call.",
+        "codex": "Keeps MCP tools behind search when the model supports it. Otherwise it loads them up front."
+      },
+      "remember": "MCP lets you add any tool. Deferred loading keeps those tools from crowding the model.",
+      "covers": ["mcp-integration", "deferred-tool-loading"]
+    }
+  ],
+  "cheatsheet": {
+    "idea": "Tools are actions the model asks for and the harness carries out.",
+    "terms": [
+      { "term": "Tool", "meaning": "A named action with a description and inputs, such as read a file." },
+      { "term": "Tool result", "meaning": "What the harness sends back: the output, or an error the model can read." },
+      { "term": "Shell", "meaning": "The program that runs terminal commands. The most general tool." },
+      { "term": "Patch", "meaning": "One message that lists changes to one or more files." },
+      { "term": "Parallel calls", "meaning": "Several tools running at the same time." },
+      { "term": "Code mode", "meaning": "The model writes a script that calls tools and returns only the answer." },
+      { "term": "MCP", "meaning": "A shared standard for connecting outside tools to an agent." },
+      { "term": "Deferred loading", "meaning": "Showing the model a tool only after it searches for it." }
+    ],
+    "rules": [
+      "Send errors back to the model. Do not crash.",
+      "Say clearly when output was cut, and how to get the rest.",
+      "Refuse an edit when the old text matches more than one place.",
+      "Change only the lines you were asked to change.",
+      "Make edits to the same file wait in line.",
+      "Load extra tools only when they are needed."
+    ],
+    "problems": [
+      { "problem": "The model acts on half a file", "fix": "End each page with a note that says more is left." },
+      { "problem": "An edit fails because of a stray space", "fix": "Search again and ignore small differences." },
+      { "problem": "A command never finishes", "fix": "Set a time limit, or let it run and check back later." },
+      { "problem": "Two edits overwrite each other", "fix": "Allow one edit at a time for each file." },
+      { "problem": "Outside tools fill the model's memory", "fix": "Put them behind a search tool or a script." }
+    ],
+    "compare": [
+      { "what": "Starting tools", "pi": "Read, edit, write, shell", "opencode": "A wide set", "codex": "Shell and patch, plus extras" },
+      { "what": "Finding code", "pi": "Shell; search tools optional", "opencode": "Built-in search tools", "codex": "Shell commands" },
+      { "what": "Editing", "pi": "Find-and-replace", "opencode": "Find-and-replace, or patches for GPT", "codex": "Patches" },
+      { "what": "Command time limit", "pi": "None by default", "opencode": "Two minutes by default", "codex": "Keeps running, checks back later" },
+      { "what": "Web", "pi": "None", "opencode": "Fetch pages, sometimes search", "codex": "Search, saved pages by default" },
+      { "what": "MCP tools", "pi": "Through scripts", "opencode": "Loaded up front", "codex": "Found by search" }
+    ]
+  }
+}

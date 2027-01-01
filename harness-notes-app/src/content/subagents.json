@@ -1,0 +1,282 @@
+{
+  "slug": "subagents",
+  "title": "Subagents",
+  "summary": "An agent can hand work to helpers, each with its own fresh memory.",
+  "posts": [
+    {
+      "slug": "why-use-a-subagent",
+      "title": "Why use a subagent?",
+      "summary": "A subagent does the messy reading in its own memory and brings back only the answer.",
+      "scene": {
+        "actors": [
+          { "id": "main", "prop": "agent", "label": "Main agent", "at": [0, 0] },
+          { "id": "mainmem", "prop": "context", "label": "Its memory", "at": [0, 1], "level": 0.35 },
+          { "id": "sub", "prop": "helper", "label": "Subagent", "at": [1, 0] },
+          { "id": "submem", "prop": "context", "label": "Separate memory", "at": [1, 1], "level": 0 },
+          { "id": "files", "prop": "folder", "label": "Project files", "at": [2, 0] }
+        ],
+        "flows": [
+          { "id": "task", "from": "main", "to": "sub", "label": "find login test", "kind": "request" },
+          { "id": "read", "from": "files", "to": "sub", "label": "many files", "kind": "data" },
+          { "id": "fill", "from": "sub", "to": "submem", "label": "everything read", "kind": "data" },
+          { "id": "answer", "from": "sub", "to": "main", "label": "short answer", "kind": "result" },
+          { "id": "keep", "from": "main", "to": "mainmem", "label": "one short note", "kind": "data" }
+        ],
+        "steps": [
+          { "text": "The main agent needs to find the login test. It gives that job to a subagent.", "focus": ["main", "sub"], "flows": ["task"], "levels": { "submem": 0.1 } },
+          { "text": "The subagent opens many files. They all pile up in its own memory.", "focus": ["sub", "files", "submem"], "flows": ["read", "fill"], "states": { "sub": "busy" }, "levels": { "submem": 0.85 } },
+          { "text": "It sends back only the answer: where the test is.", "focus": ["sub", "main"], "flows": ["answer"], "states": { "sub": "ok" } },
+          { "text": "The main agent's memory has barely grown, so there is still room to do the fix.", "focus": ["main", "mainmem"], "flows": ["keep"], "levels": { "mainmem": 0.4 } }
+        ]
+      },
+      "intro": "To fix one test, an agent may open twenty files only to find the right one. All that text stays in its limited memory and crowds out the real task. A **subagent** is a helper agent that does the searching somewhere else.",
+      "sections": [
+        {
+          "heading": "It may know nothing about your chat",
+          "text": "A subagent often starts with an empty memory. It sees only the task it was given. “Fix it like we said” means nothing to it. The task has to include every fact it needs, and the answer has to make sense by itself."
+        },
+        {
+          "heading": "What it gets from its parent",
+          "text": "A subagent usually uses the same model, unless you choose another. Many harnesses also offer **profiles**: ready-made helpers with their own instructions and permissions, such as a searcher without editing tools."
+        }
+      ],
+      "compare": {
+        "pi": "None built in, because details get lost in the handover. An example add-on exists.",
+        "opencode": "Includes a general helper and a search helper.",
+        "codex": "Can copy the whole conversation to the subagent. By default, it waits for you to ask for one."
+      },
+      "remember": "Give a subagent a complete task, and get back a short answer instead of a pile of files.",
+      "covers": ["subagent-as-subprocess", "in-process-subagent-threads", "agent-profiles", "subagent-config-inheritance", "task-owned-subagent"]
+    },
+    {
+      "slug": "running-subagents-in-parallel",
+      "title": "Running subagents in parallel",
+      "summary": "Several helpers can work at once, if you limit how many and collect their results calmly.",
+      "scene": {
+        "actors": [
+          { "id": "main", "prop": "agent", "label": "Main agent", "at": [0, 1] },
+          { "id": "a", "prop": "helper", "label": "Login tests", "at": [1, 0] },
+          { "id": "b", "prop": "helper", "label": "Payment tests", "at": [1, 2] },
+          { "id": "mail", "prop": "queue", "label": "Mailbox", "at": [1, 1], "level": 0 },
+          { "id": "c", "prop": "helper", "label": "Search tests", "at": [2, 1] }
+        ],
+        "flows": [
+          { "id": "ta", "from": "main", "to": "a", "label": "task 1", "kind": "request" },
+          { "id": "tb", "from": "main", "to": "b", "label": "task 2", "kind": "request" },
+          { "id": "ra", "from": "a", "to": "mail", "label": "result", "kind": "result" },
+          { "id": "rb", "from": "b", "to": "mail", "label": "result", "kind": "result" },
+          { "id": "get", "from": "mail", "to": "main", "label": "2 results", "kind": "data" },
+          { "id": "rc", "from": "c", "to": "mail", "label": "result", "kind": "result" }
+        ],
+        "steps": [
+          { "text": "Tests fail in three areas. Two helpers start at once. The limit is two, so the third waits.", "focus": ["main", "a", "b"], "flows": ["ta", "tb"], "states": { "a": "busy", "b": "busy", "c": "off" } },
+          { "text": "Each helper puts its result in a mailbox when it finishes. The main agent keeps working.", "focus": ["a", "b", "mail"], "flows": ["ra", "rb"], "states": { "a": "ok", "b": "ok", "c": "off", "main": "busy" }, "levels": { "mail": 0.4 } },
+          { "text": "The main agent reads the mail between two of its own steps.", "focus": ["mail", "main"], "flows": ["get"], "states": { "c": "off" }, "levels": { "mail": 0 } },
+          { "text": "A place is free, so the third helper runs. Its result arrives the same way.", "focus": ["c", "mail"], "flows": ["rc"], "states": { "c": "ok" }, "levels": { "mail": 0.2 } }
+        ]
+      },
+      "intro": "Tests are failing in three separate parts of a project. One agent would fix them one after another. Three helpers could work at the same time. But every helper costs money, and their results can arrive at any moment.",
+      "sections": [
+        {
+          "heading": "Set two limits",
+          "text": "Models tend to start more helpers than they need, so harnesses limit:",
+          "list": [
+            "**How many:** the number of helpers running at once.",
+            "**How deep:** whether a helper may start helpers of its own."
+          ]
+        },
+        {
+          "heading": "Results wait for a good moment",
+          "text": "The main agent should not keep asking “are you done yet?” Each question wastes a step. Instead, results go to a **mailbox**, and the main agent picks them up between steps."
+        },
+        {
+          "heading": "Split the work cleanly",
+          "text": "Helpers often share the same files. Give each one its own files to change, so they do not overwrite each other."
+        }
+      ],
+      "compare": {
+        "pi": "Its example add-on takes up to 8 tasks and runs 4 at once.",
+        "opencode": "Normally waits for each helper. By default, helpers cannot start helpers.",
+        "codex": "Allows up to 6 helpers, or 3 in its newer version. Results arrive in a mailbox."
+      },
+      "remember": "Limit the helpers, separate their work, and let results come to you.",
+      "covers": ["subagent-concurrency-limits", "subagent-result-mailbox", "task-owned-subagent", "agent-profiles"]
+    },
+    {
+      "slug": "plan-first-then-build",
+      "title": "Plan first, then build",
+      "summary": "In plan mode the agent may look but not edit, until you approve its plan.",
+      "scene": {
+        "actors": [
+          { "id": "agent", "prop": "agent", "label": "Agent", "at": [0, 1] },
+          { "id": "plan", "prop": "checklist", "label": "Plan", "at": [0, 0] },
+          { "id": "you", "prop": "user", "label": "You", "at": [1, 0] },
+          { "id": "gate", "prop": "gate", "label": "Edits", "at": [1, 1] },
+          { "id": "code", "prop": "folder", "label": "Your project", "at": [2, 1] }
+        ],
+        "flows": [
+          { "id": "try", "from": "agent", "to": "gate", "label": "edits blocked", "kind": "error" },
+          { "id": "write", "from": "agent", "to": "plan", "label": "3 steps", "kind": "data" },
+          { "id": "show", "from": "plan", "to": "you", "label": "please check", "kind": "request" },
+          { "id": "approve", "from": "you", "to": "gate", "label": "approved", "kind": "control" },
+          { "id": "go", "from": "agent", "to": "gate", "label": "follow the plan", "kind": "request" },
+          { "id": "edit", "from": "gate", "to": "code", "label": "edit the code", "kind": "data" }
+        ],
+        "steps": [
+          { "text": "You ask it to plan a fix for the failing test. It can read the project, but not edit.", "focus": ["agent", "gate", "code"], "flows": ["try"], "states": { "gate": "closed" } },
+          { "text": "The agent studies the code and writes a short plan.", "focus": ["agent", "plan"], "flows": ["write"], "states": { "gate": "closed", "plan": "busy" } },
+          { "text": "You read the plan. Fixing a bad idea is cheap now. When it looks right, you approve.", "focus": ["plan", "you", "gate"], "flows": ["show", "approve"], "states": { "gate": "open", "plan": "ok" } },
+          { "text": "Editing is now allowed. The agent changes the code by following the plan.", "focus": ["agent", "gate", "code"], "flows": ["go", "edit"], "states": { "gate": "open", "code": "ok" } }
+        ]
+      },
+      "intro": "You ask for a fix, and the agent starts editing ten files. Halfway through, you see that it misunderstood you. **Plan mode** avoids this. The agent looks around and proposes a plan, and nothing changes until you agree.",
+      "sections": [
+        {
+          "heading": "Asking is weaker than blocking",
+          "text": "You could write “please don't edit yet”, but models do not always obey. Taking the editing tools away is stronger. Watch for side doors too. An agent without an edit tool can still change a file with a shell command, or ask a subagent to do it."
+        },
+        {
+          "heading": "Put the plan in a file",
+          "text": "A saved plan stays around when the agent switches from planning to building. It becomes the instructions for the next phase. You can even start a fresh session with only the plan."
+        }
+      ],
+      "compare": {
+        "pi": "None built in. Ask for a plan in a file, then start fresh.",
+        "opencode": "Blocks the edit tools, except for plan files. Shell commands are limited only by instructions.",
+        "codex": "Relies mostly on instructions telling the model not to edit."
+      },
+      "remember": "Agree on the plan before the agent touches the code.",
+      "covers": ["plan-mode"]
+    },
+    {
+      "slug": "a-second-pair-of-eyes",
+      "title": "A second pair of eyes",
+      "summary": "A separate agent reviews code more fairly, because it did not write it.",
+      "scene": {
+        "actors": [
+          { "id": "author", "prop": "agent", "label": "Main agent", "at": [0, 0] },
+          { "id": "diff", "prop": "editor", "label": "Code changes", "at": [1, 0] },
+          { "id": "reviewer", "prop": "search", "label": "Reviewer", "at": [1, 1] },
+          { "id": "rules", "prop": "book", "label": "Review rules", "at": [2, 1] },
+          { "id": "list", "prop": "checklist", "label": "Problems found", "at": [0, 1] }
+        ],
+        "flows": [
+          { "id": "write", "from": "author", "to": "diff", "label": "fix login test", "kind": "data" },
+          { "id": "look", "from": "diff", "to": "reviewer", "label": "what changed", "kind": "data" },
+          { "id": "guide", "from": "rules", "to": "reviewer", "label": "what to look for", "kind": "control" },
+          { "id": "report", "from": "reviewer", "to": "list", "label": "1 real bug", "kind": "result" },
+          { "id": "back", "from": "list", "to": "author", "label": "fix this", "kind": "request" }
+        ],
+        "steps": [
+          { "text": "The main agent changes the code to fix the failing login test.", "focus": ["author", "diff"], "flows": ["write"], "states": { "author": "busy" } },
+          { "text": "A separate reviewer reads the changes. It follows its own rules, not the main agent's instructions.", "focus": ["diff", "rules", "reviewer"], "flows": ["look", "guide"], "states": { "reviewer": "busy" } },
+          { "text": "It writes down the problems it finds. Its job is to report them, not to fix them.", "focus": ["reviewer", "list"], "flows": ["report"], "states": { "list": "bad" } },
+          { "text": "The list goes back to the main agent, which can now fix the bug.", "focus": ["list", "author"], "flows": ["back"], "states": { "author": "busy" } }
+        ]
+      },
+      "intro": "The agent says the login test is fixed. You ask it to check its own work, and it says everything looks good. An agent that wrote the code tends to favor its own choices. A fresh reviewer does not have that problem.",
+      "sections": [
+        {
+          "heading": "Give it one narrow job",
+          "text": "A good review agent has:",
+          "list": [
+            "Its own rules about what counts as a real bug.",
+            "Only the tools it needs.",
+            "A fixed format for findings, with a priority for each."
+          ]
+        },
+        {
+          "heading": "Report, don't repair",
+          "text": "Codex once had a reviewer that sometimes changed the code instead of reporting on it. Instructions alone were not enough, so some of its tools were switched off as well."
+        },
+        {
+          "heading": "Bring the findings back",
+          "text": "The findings must go into the main conversation. If they only appear on your screen, the main agent cannot see them, and “fix the second one” makes no sense to it."
+        }
+      ],
+      "compare": {
+        "pi": "Nothing built in. Its example subagent add-on includes a reviewer.",
+        "opencode": "Has a `/review` command that runs in a subagent.",
+        "codex": "Also has `/review`, with its own rules. It can check recent edits, a branch or one commit."
+      },
+      "remember": "Let one agent write, another review, and send the findings back to the writer.",
+      "covers": ["review-subagent"]
+    },
+    {
+      "slug": "handing-work-over",
+      "title": "Handing work over",
+      "summary": "A clear note lets a fresh session, or an agent in the cloud, take over the work.",
+      "scene": {
+        "actors": [
+          { "id": "old", "prop": "context", "label": "Old session", "at": [0, 0], "level": 0.8 },
+          { "id": "note", "prop": "message", "label": "Handover note", "at": [1, 0] },
+          { "id": "fresh", "prop": "context", "label": "New session", "at": [2, 0], "level": 0 },
+          { "id": "cloud", "prop": "server", "label": "Cloud agent", "at": [1, 1] },
+          { "id": "you", "prop": "user", "label": "You", "at": [1, 2] }
+        ],
+        "flows": [
+          { "id": "pull", "from": "old", "to": "note", "label": "what matters", "kind": "data" },
+          { "id": "start", "from": "note", "to": "fresh", "label": "start here", "kind": "request" },
+          { "id": "send", "from": "note", "to": "cloud", "label": "same task", "kind": "request" },
+          { "id": "result", "from": "cloud", "to": "you", "label": "code changes", "kind": "result" }
+        ],
+        "steps": [
+          { "text": "The test is fixed, and this session is nearly full. Next, you want to update the docs.", "focus": ["old"], "levels": { "old": 0.95 } },
+          { "text": "A short note collects what matters: decisions made, files involved, and the next task.", "focus": ["old", "note"], "flows": ["pull"], "states": { "note": "ok" } },
+          { "text": "A new session starts from the note. It has the facts, and plenty of room.", "focus": ["note", "fresh"], "flows": ["start"], "levels": { "fresh": 0.12 } },
+          { "text": "Or a cloud agent gets the task. It works elsewhere, and you check its changes later.", "focus": ["note", "cloud", "you"], "flows": ["send", "result"], "states": { "cloud": "busy" } }
+        ]
+      },
+      "intro": "You have worked with an agent all afternoon. Its memory is nearly full of old test output, and now you want something new. A handover moves the work to an agent with a clear head.",
+      "sections": [
+        {
+          "heading": "Write for someone new",
+          "text": "The next agent has not seen your conversation. So the **handover note** must be complete: what was decided, which files matter, and what to do now. Read it before you send it, because a missing fact is easy to add at this point."
+        },
+        {
+          "heading": "Or send it to the cloud",
+          "text": "A cloud agent runs on another computer, so yours stays free. You can also ask for several attempts at the same task and keep the best one. That costs more, but gives you a choice. Nothing changes on your computer until you apply the result."
+        }
+      ],
+      "compare": {
+        "pi": "An example add-on writes the note and lets you edit it first.",
+        "codex": "Can run a task in the cloud, with up to four attempts to choose from."
+      },
+      "remember": "Write the note as if the reader knows nothing, because it does not.",
+      "covers": ["session-handoff", "cloud-task-delegation"]
+    }
+  ],
+  "cheatsheet": {
+    "idea": "Give work to a helper with a fresh memory, and bring back only what matters.",
+    "terms": [
+      { "term": "Subagent", "meaning": "A helper agent started by another agent, with its own memory." },
+      { "term": "Parent", "meaning": "The agent that started the helper." },
+      { "term": "Profile", "meaning": "A ready-made helper with its own instructions and permissions." },
+      { "term": "Mailbox", "meaning": "Where helpers leave results for the main agent." },
+      { "term": "Plan mode", "meaning": "The agent may look and plan, but not edit." },
+      { "term": "Review agent", "meaning": "A separate agent that checks changes and reports problems." },
+      { "term": "Handover note", "meaning": "A short summary that lets a new agent continue the work." }
+    ],
+    "rules": [
+      "Write each task so that someone new could do it.",
+      "Return the answer, not everything that was read.",
+      "Give each helper its own files to change.",
+      "Limit how many helpers run, and how deep they go.",
+      "Block edits in plan mode. Do not only ask."
+    ],
+    "problems": [
+      { "problem": "Searching fills the agent's memory", "fix": "Let a subagent search and return a short answer." },
+      { "problem": "The agent starts too many helpers", "fix": "Set a limit, and say when helpers are allowed." },
+      { "problem": "The agent edits before you agree", "fix": "Use plan mode, and approve the plan first." },
+      { "problem": "The agent approves its own mistakes", "fix": "Use a separate reviewer with its own rules." },
+      { "problem": "A session is full of old details", "fix": "Write a handover note and start a new one." }
+    ],
+    "compare": [
+      { "what": "Subagents", "pi": "Example add-on", "opencode": "Built in", "codex": "Built in" },
+      { "what": "Helpers at once", "pi": "4 in the add-on", "opencode": "No limit found", "codex": "6, or 3 in newer version" },
+      { "what": "Plan mode", "pi": "Example add-on", "opencode": "Blocks the edit tools", "codex": "Mostly instructions" },
+      { "what": "Review agent", "pi": "In the example add-on", "opencode": "Built in", "codex": "Built in" },
+      { "what": "Cloud tasks", "pi": "None", "opencode": "Not in the notes", "codex": "Yes" }
+    ]
+  }
+}
